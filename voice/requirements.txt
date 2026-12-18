@@ -1,0 +1,5 @@
+numpy==2.2.6
+sounddevice==0.5.2
+sherpa-onnx==1.12.40
+kokoro-onnx==0.4.9
+onnxruntime==1.22.1

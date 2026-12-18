@@ -8,3 +8,10 @@
 *.log
 Thumbs.db
 .DS_Store
+/.voice/
+/models/
+/panel/node_modules/
+/panel/dist/
+/panel/src-tauri/target/
+/panel/src-tauri/gen/
+__pycache__/

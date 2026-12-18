@@ -1,0 +1,198 @@
+"""Local speech engine. One worker consumes requests, stdin cancels stale audio."""
+import base64
+import os
+from pathlib import Path
+import queue
+import re
+import sys
+import threading
+import time
+
+ROOT = Path(__file__).resolve().parents[1] / "models"
+os.environ.setdefault("OMP_NUM_THREADS", "2")
+current = None
+requests = queue.Queue()
+speaker = recognizer = None
+
+
+def emit(ticket, message):
+    print(f"{ticket} {message}", flush=True)
+
+
+def read_commands():
+    global current
+    for line in sys.stdin:
+        fields = line.strip().split()
+        if current:
+            current.set()
+        if not fields or fields[0] == "stop":
+            continue
+        current = threading.Event()
+        requests.put((current, fields))
+    if current:
+        current.set()
+    requests.put(None)
+
+
+def load_speaker():
+    global speaker
+    if speaker is None:
+        from kokoro_onnx import Kokoro
+        speaker = Kokoro(str(ROOT / "kokoro-v1.0.int8.onnx"), str(ROOT / "voices-v1.0.bin"))
+    return speaker
+
+
+def load_recognizer():
+    global recognizer
+    if recognizer is None:
+        import sherpa_onnx
+        p = ROOT / "parakeet"
+        recognizer = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(p / "encoder.int8.onnx"), decoder=str(p / "decoder.int8.onnx"),
+            joiner=str(p / "joiner.int8.onnx"), tokens=str(p / "tokens.txt"),
+            model_type="nemo_transducer", num_threads=3)
+    return recognizer
+
+
+def detector():
+    import sherpa_onnx
+    config = sherpa_onnx.VadModelConfig()
+    config.silero_vad.model = str(ROOT / "silero_vad.onnx")
+    config.silero_vad.min_silence_duration = 0.48
+    config.silero_vad.min_speech_duration = 0.16
+    config.sample_rate = 16000
+    return sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=12)
+
+
+def transcribe(asr, samples):
+    stream = asr.create_stream()
+    stream.accept_waveform(16000, samples)
+    asr.decode_stream(stream)
+    return stream.result.text.strip()
+
+
+def listen(cancel, ticket, vad=None, microphone=None):
+    import sounddevice as sd
+    asr = load_recognizer()
+    if cancel.is_set():
+        return
+    if vad is None:
+        vad = detector()
+        microphone = sd.InputStream(samplerate=16000, channels=1, dtype="float32", blocksize=512)
+        with microphone:
+            samples = capture(cancel, ticket, vad, microphone)
+    else:
+        samples = capture(cancel, ticket, vad, microphone)
+    if cancel.is_set():
+        return
+    if samples is None:
+        return emit(ticket, "silence")
+    emit(ticket, "thinking")
+    result = transcribe(asr, samples)
+    if not cancel.is_set():
+        emit(ticket, "text " + base64.b64encode(result.encode()).decode() if result else "silence")
+
+
+def capture(cancel, ticket, vad, microphone):
+    emit(ticket, "listening")
+    end = time.monotonic() + 8
+    while not cancel.is_set() and time.monotonic() < end:
+        audio, _ = microphone.read(512)
+        vad.accept_waveform(audio[:, 0])
+        if not vad.empty():
+            return vad.front.samples
+    if not cancel.is_set() and vad.is_speech_detected():
+        vad.flush()
+        if not vad.empty():
+            return vad.front.samples
+
+
+def speak(cancel, ticket, voice, encoded, interrupt):
+    import sounddevice as sd
+    text = base64.b64decode(encoded).decode("utf-8")
+    tts = load_speaker()
+    if interrupt:
+        load_recognizer()
+    if cancel.is_set():
+        return
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        if not sentence or cancel.is_set():
+            continue
+        audio, rate = tts.create(sentence, voice=voice, speed=1.0, lang="it")
+        if cancel.is_set():
+            return
+        vad = detector() if interrupt else None
+        mic = None
+        try:
+            if interrupt:
+                mic = sd.InputStream(samplerate=16000, channels=1, dtype="float32", blocksize=512)
+                mic.start()
+            emit(ticket, "duplex" if interrupt else "speaking")
+            sd.play(audio, rate)
+            while sd.get_stream().active:
+                if cancel.is_set():
+                    return
+                if mic is None:
+                    cancel.wait(.025)
+                else:
+                    block, _ = mic.read(512)
+                    vad.accept_waveform(block[:, 0])
+                    if vad.is_speech_detected():
+                        sd.stop()
+                        return listen(cancel, ticket, vad, mic)
+        finally:
+            sd.stop()
+            if mic is not None:
+                mic.close()
+    emit(ticket, "done")
+
+
+def check():
+    import numpy as np
+    import sounddevice
+    tts = load_speaker()
+    asr = load_recognizer()
+    for voice in ["if_sara", "im_nicola"]:
+        audio, rate = tts.create("Ciao Lucy, che cosa sto indicando?", voice=voice, lang="it")
+        if len(audio) < rate * .6 or not np.isfinite(audio).all():
+            raise ValueError("Sintesi non valida")
+        # In-memory loopback: exercise all three models without opening a device.
+        data = np.interp(np.arange(0, len(audio), rate / 16000), np.arange(len(audio)), audio)
+        vad = detector()
+        samples = np.pad(data.astype(np.float32), (4096, 16000))
+        for i in range(0, len(samples) - 511, 512):
+            vad.accept_waveform(samples[i:i+512])
+        if vad.empty():
+            raise ValueError("Silero non ha rilevato la voce")
+        result = transcribe(asr, vad.front.samples)
+        print(voice, "->", result, flush=True)
+        if not result:
+            raise ValueError("Trascrizione vuota")
+    (ROOT / "ready").write_text("0.2", encoding="ascii")
+
+
+def serve():
+    threading.Thread(target=read_commands, daemon=True).start()
+    while True:
+        work = requests.get()
+        if work is None:
+            return
+        cancel, fields = work
+        if cancel.is_set():
+            continue
+        ticket, command, *args = fields
+        try:
+            if command == "listen":
+                listen(cancel, ticket)
+            else:
+                speak(cancel, ticket, args[0], args[1], command == "duplex")
+        except Exception as error:
+            if not cancel.is_set():
+                emit(ticket, "error " + type(error).__name__)
+
+
+if __name__ == "__main__":
+    if "--check" in sys.argv:
+        check()
+    else:
+        serve()
