@@ -28,6 +28,8 @@ namespace LucyAI
         [DllImport("user32.dll")] internal static extern uint GetDpiForWindow(IntPtr hwnd);
         [DllImport("user32.dll")] internal static extern bool IsChild(IntPtr parent, IntPtr child);
         [DllImport("user32.dll")] internal static extern bool DestroyIcon(IntPtr icon);
+        [DllImport("user32.dll")] internal static extern short GetAsyncKeyState(int key);
+        [DllImport("user32.dll")] internal static extern int GetSystemMetrics(int index);
     }
 
     internal sealed class Target
@@ -109,6 +111,8 @@ namespace LucyAI
             if (type == ControlType.RadioButton) return Lang.T("Pulsante di opzione", "Radio button");
             if (type == ControlType.Hyperlink) return Lang.T("Collegamento", "Link");
             if (type == ControlType.SplitButton) return Lang.T("Pulsante diviso", "Split button");
+            if (type == ControlType.ListItem) return Lang.T("Elemento dell’elenco", "List item");
+            if (type == ControlType.TreeItem) return Lang.T("Elemento dell’albero", "Tree item");
             if (type == ControlType.Text) return Lang.T("Testo", "Text");
             if (type == ControlType.Edit) return Lang.T("Campo di testo", "Text field");
             if (type == ControlType.Document) return Lang.T("Documento", "Document");
@@ -180,12 +184,15 @@ namespace LucyAI
         internal bool Paused { get; private set; }
         internal IntPtr Window { get; private set; }
         internal long Revision { get; private set; }
+        // Changes only when the watched window changes, unlike Revision which every request bumps.
+        internal long Epoch { get; private set; }
 
         internal void Focus(IntPtr window)
         {
             if (Paused || window == Window) return;
             Window = window;
             Revision++;
+            Epoch++;
         }
 
         internal void SetPaused(bool paused)
@@ -193,6 +200,7 @@ namespace LucyAI
             Paused = paused;
             Window = IntPtr.Zero;
             Revision++;
+            Epoch++;
         }
 
         internal long Next() { return ++Revision; }

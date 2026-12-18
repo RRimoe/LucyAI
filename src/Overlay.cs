@@ -50,7 +50,8 @@ namespace LucyAI
     internal sealed class Overlay
     {
         private readonly Grid root;
-        private readonly Glass panel, marker;
+        private readonly Glass panel, marker, beacon;
+        private readonly Border pulse;
         private readonly Canvas mascot;
         private readonly TranslateTransform move;
         private readonly ScaleTransform eyes;
@@ -78,6 +79,15 @@ namespace LucyAI
                                      CornerRadius = new CornerRadius(5) }
             };
             marker = new Glass(outline, 40, 40);
+            // Guide me: a warmer, pulsing frame so it is never confused with the inspection outline.
+            pulse = new Border {
+                BorderThickness = new Thickness(4), CornerRadius = new CornerRadius(10),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(255, 190, 60)),
+                Background = new SolidColorBrush(Color.FromArgb(40, 255, 190, 60)),
+                Child = new Border { BorderBrush = Brushes.MidnightBlue, BorderThickness = new Thickness(1),
+                                     CornerRadius = new CornerRadius(7) }
+            };
+            beacon = new Glass(pulse, 40, 40);
             expire = new System.Windows.Threading.DispatcherTimer();
             expire.Tick += delegate { Clear(); };
             Animate(true);
@@ -180,6 +190,24 @@ namespace LucyAI
             marker.Show();
         }
 
+        // Separate lifetime from bubbles: messages may change while Lucy waits for the click.
+        internal void Beacon(Rect bounds)
+        {
+            pulse.BeginAnimation(UIElement.OpacityProperty, null);
+            if (bounds.IsEmpty || bounds.Width < 1 || bounds.Height < 1)
+            {
+                if (beacon.IsVisible) beacon.Hide();
+                return;
+            }
+            beacon.Place((int)Math.Floor(bounds.Left) - 7, (int)Math.Floor(bounds.Top) - 7,
+                         (int)Math.Ceiling(bounds.Width) + 14, (int)Math.Ceiling(bounds.Height) + 14);
+            beacon.Show();
+            if (SystemParameters.ClientAreaAnimation)
+                pulse.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, .35, TimeSpan.FromSeconds(.7)) {
+                    AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever
+                });
+        }
+
         internal void Clear()
         {
             expire.Stop();
@@ -192,7 +220,9 @@ namespace LucyAI
         internal void Close()
         {
             Clear();
+            Beacon(Rect.Empty);
             marker.Close();
+            beacon.Close();
             panel.Close();
         }
     }

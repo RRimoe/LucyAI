@@ -82,6 +82,7 @@ namespace LucyAI
             Check(!Target.CanMark(new Rect(-1920, 0, 1920, 1080), point, monitor), "skip large surfaces");
             Check(!Target.CanMark(Rect.Empty, point, monitor), "skip empty rect");
             Check(!Target.CanMark(new Rect(0, 0, 70, 80), point, monitor), "skip moved target");
+            GuideTests.Run(Check);
 
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var hud = new Overlay();
