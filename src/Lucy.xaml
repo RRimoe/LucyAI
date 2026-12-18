@@ -1,0 +1,81 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Width="392" Height="178" TextElement.FontFamily="Segoe UI" IsHitTestVisible="False">
+  <Grid.Resources>
+    <LinearGradientBrush x:Key="Shell" StartPoint="0.35,0" EndPoint="0.6,1">
+      <GradientStop Color="#FFFFFF" Offset="0"/>
+      <GradientStop Color="#F3EDFF" Offset=".55"/>
+      <GradientStop Color="#B29BFA" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="Visor" StartPoint="0,0" EndPoint=".2,1">
+      <GradientStop Color="#544781" Offset="0"/>
+      <GradientStop Color="#191835" Offset="1"/>
+    </LinearGradientBrush>
+    <Style x:Key="Line" TargetType="TextBlock">
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+      <Setter Property="Foreground" Value="#FDFBFF"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+  </Grid.Resources>
+
+  <Grid x:Name="Bubble" Width="249" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+        Margin="9,0,0,27" Visibility="Collapsed">
+    <Border CornerRadius="19" Background="#FB211F38" Padding="16,13,16,15"
+            BorderThickness="1" BorderBrush="#8976BF">
+      <Border.Effect>
+        <DropShadowEffect Color="#0D0929" BlurRadius="12" ShadowDepth="3" Opacity=".27"/>
+      </Border.Effect>
+      <StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+          <Path Fill="#90FFEB" Data="M6,0 Q7,5 12,6 Q7,7 6,12 Q5,7 0,6 Q5,5 6,0" VerticalAlignment="Center"/>
+          <TextBlock x:Name="Kicker" Margin="7,0,0,0" FontSize="11" FontWeight="SemiBold" Foreground="#A1F9EB"/>
+        </StackPanel>
+        <TextBlock x:Name="Headline" Style="{StaticResource Line}" FontWeight="SemiBold" FontSize="16"/>
+        <TextBlock x:Name="Detail" Style="{StaticResource Line}" Foreground="#D9D3F2"
+                   Margin="0,3,0,0" TextWrapping="Wrap" MaxHeight="38" LineHeight="18" LineStackingStrategy="BlockLineHeight"/>
+        <TextBlock x:Name="Hint" Style="{StaticResource Line}" Foreground="#BEA7FF" FontSize="11" Margin="0,9,0,0"/>
+      </StackPanel>
+    </Border>
+    <Path Data="M0,0 L11,8 L0,14" Fill="#25213F" Stroke="#8976BF" StrokeThickness="1"
+          HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-10,28"/>
+  </Grid>
+
+  <Canvas Width="116" Height="116" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,31">
+    <Ellipse Width="62" Height="8" Canvas.Left="28" Canvas.Top="107" Fill="#49201844"/>
+    <Canvas x:Name="Mascot" Width="116" Height="112">
+      <Canvas.RenderTransform><TranslateTransform x:Name="Float"/></Canvas.RenderTransform>
+      <!-- Rounded ceramic shell, little ears and a floating four-point star. -->
+      <Path Data="M25,71 C22,82 26,99 38,102 Q47,103 51,98 Q59,107 67,98 Q80,104 87,92 L92,69 Z"
+            Stroke="#544080" StrokeThickness="2.4" Fill="{StaticResource Shell}"/>
+      <Path Data="M54,89 L59,94 L64,89 Q64,84 59,87 Q54,84 54,89" Fill="#9462ED"/>
+      <Path Data="M16,56 Q10,39 16,18 Q19,10 27,16 L42,27 Q58,22 74,27 L90,16 Q98,11 101,20 Q105,37 101,53 C111,94 10,96 16,56 Z"
+            Fill="{StaticResource Shell}" Stroke="#50417F" StrokeThickness="2.6" StrokeLineJoin="Round"/>
+      <Path Data="M20,35 L21,21 Q21,19 24,21 L34,29 Z M82,29 L93,21 Q95,19 95,23 L96,35 Z" Fill="#F5A7D4"/>
+      <Path Data="M23,55 C23,31 93,31 93,55 C95,84 21,84 23,55 Z"
+            Fill="{StaticResource Visor}" Stroke="#9184CB" StrokeThickness="1.7"/>
+      <Canvas x:Name="Eyes" Width="116" Height="112" RenderTransformOrigin=".5,.496">
+        <Canvas.RenderTransform><ScaleTransform x:Name="Blink"/></Canvas.RenderTransform>
+        <Rectangle Width="8" Height="15" RadiusX="4" RadiusY="4" Canvas.Left="38" Canvas.Top="48" Fill="#81FFED"/>
+        <Rectangle Width="8" Height="15" RadiusX="4" RadiusY="4" Canvas.Left="70" Canvas.Top="48" Fill="#81FFED"/>
+        <Ellipse Width="4" Height="4" Canvas.Left="39" Canvas.Top="49" Fill="White"/>
+        <Ellipse Width="4" Height="4" Canvas.Left="71" Canvas.Top="49" Fill="White"/>
+      </Canvas>
+      <Path x:Name="Sleeping" Visibility="Collapsed" Data="M37,56 Q42,62 47,56 M69,56 Q74,62 79,56"
+            Stroke="#D4BDFF" StrokeThickness="2.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+      <Path Data="M53,61 Q58,67 63,61" Stroke="#DDFEFF" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+      <Ellipse Width="9" Height="4" Canvas.Left="30" Canvas.Top="62" Fill="#E890C5"/>
+      <Ellipse Width="9" Height="4" Canvas.Left="77" Canvas.Top="62" Fill="#E890C5"/>
+      <Path Data="M20,75 Q10,70 13,82 Q17,95 26,91 Q32,83 20,75 Z M96,75 Q106,70 103,82 Q99,95 90,91 Q84,83 96,75 Z"
+            Fill="{StaticResource Shell}" Stroke="#574781" StrokeThickness="2"/>
+      <Path x:Name="Star" Data="M63,2 Q65,12 73,13 Q65,15 63,23 Q61,15 53,13 Q61,12 63,2 Z"
+            Fill="#FFDA73" Stroke="#674991" StrokeThickness="1.6" StrokeLineJoin="Round"/>
+    </Canvas>
+  </Canvas>
+  <Border x:Name="Badge" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,3"
+          Width="124" Background="#F224203C" CornerRadius="14" Padding="10,5" BorderThickness="1" BorderBrush="#8976BF">
+    <DockPanel>
+      <Ellipse x:Name="Status" Width="6" Height="6" Fill="#81FFED" Margin="0,0,7,0"/>
+      <TextBlock x:Name="AppName" Style="{StaticResource Line}" FontSize="12" TextAlignment="Center" FontWeight="SemiBold"/>
+    </DockPanel>
+  </Border>
+</Grid>
