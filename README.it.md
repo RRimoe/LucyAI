@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, una gattina con una stellina"></p>
 
-# LucyAI · 0.4.0
+# LucyAI · 0.5.0
 
 [English](README.md) · **Italiano**
 
@@ -33,6 +33,9 @@ Scegli **Lingua / Language** dal menu dell’icona vicino all’orologio. Lucy p
 | Identifica il processo attivo | «Dove sono?» |
 | Guidami a un comando | «Dov’è il pulsante Esporta?» · «Dove clicco per salvare?» · «Come faccio a stampare?» · «Mostrami Inserisci» |
 | Elenca i comandi principali | «Cosa posso cliccare qui?» |
+| Leggi il testo sotto il puntatore | «Leggi qui» · «Cosa c’è scritto qui?» |
+| Leggi un messaggio di errore | «Leggi l’errore» · «Cosa dice il messaggio?» |
+| Descrivi un’immagine (visione locale facoltativa) | «Cosa vedi?» · «Descrivi questa immagine» |
 | Interrompi la guida | Ctrl + Alt + X · «Lascia stare» · cambia finestra |
 | Cambia modalità | Menu → **Modalità / Mode** · «Modalità agisci» · «Guidami» · «Solo osserva» |
 | Premi un comando (Agisci) | «Clicca Salva» · «Premi OK» |
@@ -64,6 +67,10 @@ Scegli la modalità dal menu (**Modalità / Mode**) o a voce. **Osserva** rispon
 
 **Sicurezza in modalità Agisci.** Ctrl + Alt + X ferma subito qualsiasi azione. Prima di ogni passo Lucy controlla che in primo piano ci sia ancora la stessa finestra della stessa app; se stai muovendo il mouse o scrivendo aspetta un attimo e poi rinuncia: le tue mani hanno sempre la precedenza. Chiudere una finestra, o premere qualcosa che si chiama invia, elimina, cancella, acquista, paga, ordina, pubblica, esci, disinstalla o «non salvare», richiede un «sì» a voce entro 10 secondi. Lucy rifiuta i campi password, le app avviate come amministratore, i terminali (per Ctrl + C) e le proprie finestre, e chiude le finestre in modo gentile (come la × della barra del titolo), mai terminando un processo. Dopo ogni azione verifica il risultato quando può e te lo dice. Ogni azione viene scritta in una riga (ora, modalità, azione, app, tipo e nome del comando, esito; mai testo digitato o contenuti dei campi) in `%LOCALAPPDATA%\LucyAI\actions.log`, tenuto intorno a 1 MB; aprilo dal menu con **Registro azioni / Action log**.
 
+### Leggi e guarda
+
+Alcuni testi non sono esposti a UI Automation: immagini con scritte, PDF, aree disegnate, finestre particolari. Punta il testo e chiedi «Leggi qui», oppure «Leggi l’errore» per la finestra di dialogo in primo piano: Lucy fa **una** foto solo di quell’area, la legge con il riconoscimento del testo (OCR) su questo PC e ti dice al massimo circa due frasi. Quando «Dov’è …?» non trova un comando con quel nome, Lucy legge anche la finestra ed evidenzia il testo corrispondente allo stesso modo (solo Guidami: non clicca mai su un testo trovato così, in nessuna modalità). Lucy usa l’OCR integrato in Windows 10/11 (niente da scaricare; legge italiano e inglese se la lingua è installata in Windows). Se Windows non ha l’OCR per queste lingue, esegui **InstallaOCR.cmd** (circa 85 MB) per un OCR locale di riserva. Con il modello locale facoltativo e la sua parte visiva (**InstallaVisione.cmd**, circa 0,7–0,9 GB in più), «Cosa vedi?» descrive in una o due frasi l’immagine sotto il puntatore. Le immagini non vengono mai salvate: restano in memoria, o per un attimo in un file temporaneo privato cancellato subito dopo la lettura. I campi password e le finestre di Lucy vengono oscurati prima; gestori di password e finestre di banche non vengono letti affatto. Il testo letto viene detto e mostrato, mai registrato.
+
 **Modello locale facoltativo (spento di default).** Se una richiesta non è capita, Lucy può chiedere a un modello linguistico in esecuzione su questo PC. Il modo semplice: doppio clic su **InstallaModello.cmd**. Controlla memoria e scheda video del PC, sceglie un modello Qwen3.5 adatto (circa 1,3 GB su un PC con 8 GB, circa 3 GB con 16 GB, circa 6 GB con una scheda video da 8 GB), lo scarica con llama.cpp nella cartella di Lucy (SHA-256 verificato) e chiede conferma prima di scaricare. Lucy poi avvia il modello solo quando serve, solo su questo PC. Puoi anche usare un tuo server compatibile OpenAI e scrivere tu `models\llm.json`: vedi [docs/INSTALL.md](docs/INSTALL.md#modello-locale-facoltativo). Sono accettati solo indirizzi locali (loopback), proxy e reindirizzamenti vengono ignorati e il modello riceve la tua frase e l’elenco dei nomi dei comandi, marcati come dati. La risposta deve essere un piano JSON rigoroso che può solo indicare un comando dell’elenco, chiedere di premerlo (eseguito solo in modalità Agisci, con gli stessi controlli; altrimenti viene solo evidenziato) o rispondere con una breve frase. Richiede la voce installata. Cancella `models\llm.json` per disattivarlo.
 
 **Interrompimi parlando** è disattivato all’avvio. Se lo abiliti, Lucy ascolta durante le risposte alle richieste vocali. Usa le cuffie per evitare l’eco. Puoi dire «Basta» o fare un’altra domanda supportata. Il punto giallo indica che il microfono è attivo.
@@ -76,8 +83,8 @@ Lucy tiene una breve cronologia di ciò che succede sul desktop: a quale app o f
 
 - Il badge mostra il processo in primo piano. Su richiesta Lucy visualizza il titolo della finestra, il tipo di controllo e alcune etichette dei comandi. Le etichette possono contenere dati personali e vengono lette ad alta voce. Metti in pausa prima di condividere lo schermo. Lucy esclude i campi password dall’evidenziazione e non richiede i valori dei campi.
 - La memoria registra solo nomi delle app, titoli delle finestre e messaggi degli avvisi: mai tasti premuti, contenuti dei campi, documenti o campi password, e niente da gestori di password (1Password, Bitwarden, KeePass e altri), pagine di banca o password, navigazione privata (InPrivate, In incognito). Aggiungi le tue app con `"privateApps": "Signal, MiaBanca"` (nomi dei processi, separati da virgole) in `%APPDATA%\LucyAI\settings.json`. I titoli possono comunque contenere dati personali: scegli **Spenta** se condividi lo schermo o il PC.
-- Lucy non cattura schermate, non invia audio a servizi remoti e non salva registrazioni o trascrizioni. Simula clic e tasti solo in modalità Agisci, per le azioni elencate sopra. Cambiare finestra interrompe la richiesta in corso.
-- Il riconoscimento dipende dai dati che ogni app espone a Windows. Lucy controlla l’appartenenza dei controlli ospitati da processi diversi, risale dai contenuti interni al pulsante e riconosce gli identificatori delle cifre della Calcolatrice. Browser, app con privilegi elevati e superfici disegnate possono dare risultati parziali. Non è presente OCR. Se un’app non risponde entro due secondi, compare un avviso. Se resta bloccata, riapri Lucy.
+- Lucy non cattura schermate, tranne la singola immagine su richiesta per «Leggi…» e «Cosa vedi?» (vedi Leggi e guarda), non invia audio a servizi remoti e non salva registrazioni o trascrizioni. Simula clic e tasti solo in modalità Agisci, per le azioni elencate sopra. Cambiare finestra interrompe la richiesta in corso.
+- Il riconoscimento dipende dai dati che ogni app espone a Windows. Lucy controlla l’appartenenza dei controlli ospitati da processi diversi, risale dai contenuti interni al pulsante e riconosce gli identificatori delle cifre della Calcolatrice. Browser, app con privilegi elevati e superfici disegnate possono dare risultati parziali. L’OCR legge solo su richiesta; testi piccoli o molto decorati possono essere letti male. Se un’app non risponde entro due secondi, compare un avviso. Se resta bloccata, riapri Lucy.
 - Verifica permessi e dispositivi predefiniti se l’audio non funziona. L’ingresso richiede 16 kHz mono. Per reinstallare tutto, chiudi Lucy, rinomina le cartelle models e .voice ed esegui di nuovo lo script di installazione.
 
 ## Sviluppo

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+**Leggi e guarda / Read and see**
+- «Leggi qui», «leggi l'errore»: una sola immagine dell'area richiesta, letta con l'OCR integrato in Windows (nessun download). "Read this text", "read the error" with the OCR built into Windows.
+- `InstallaOCR.cmd`: OCR locale di riserva (RapidOCR, circa 85 MB) se Windows non ha la lingua OCR. Optional local OCR fallback.
+- «Dov'è…» usa l'OCR quando UI Automation non trova il comando, solo in modalità guida. "Where is…" falls back to OCR, guide only.
+- `InstallaVisione.cmd`: parte visiva del modello locale; «cosa vedi?» descrive l'immagine sotto il puntatore. Optional local vision.
+- Le immagini non vengono salvate; campi password e finestre di Lucy oscurati, password manager e banche esclusi. Pictures are never saved; sensitive windows are excluded.
+
+**Memoria temporale / Temporal memory**
+- Cronologia locale di app, finestre e messaggi di errore: «torna alla finestra di prima», «cosa diceva l'errore?», «che programma avevo aperto cinque minuti fa?», «cosa ho fatto negli ultimi 10 minuti?». Local timeline of apps, windows and error dialogs.
+- Solo RAM per impostazione predefinita; su disco solo se scelto, cifrata con DPAPI, massimo 24 ore. «Dimentica tutto» dal menu. RAM-only by default; opt-in encrypted disk storage; Forget everything.
+- App private configurabili (`privateApps`), navigazione in incognito e password manager mai registrati. Private apps are never recorded.
+
 ## 0.4.0
 
 **Controllo di finestre, mouse e tastiera / Window, mouse and keyboard control**

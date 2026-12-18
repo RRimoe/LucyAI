@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1] / "models"
 os.environ.setdefault("OMP_NUM_THREADS", "2")
 current = None
 requests = queue.Queue()
-speaker = recognizer = brain = None
+speaker = recognizer = brain = reader = None
 
 
 def emit(ticket, message):
@@ -181,6 +181,60 @@ def think(cancel, ticket, encoded):
         emit(ticket, "plan-none")
 
 
+def ocr_module():
+    """Optional ocr.py, loaded by path like brain.py."""
+    global reader
+    if reader is None:
+        spec = importlib.util.spec_from_file_location("lucy_ocr", Path(__file__).with_name("ocr.py"))
+        reader = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(reader)
+    return reader
+
+
+def capture_request(encoded):
+    """{"png": path, "lang": "it"|"en", ...} from the desktop, and the PNG bytes.
+
+    The capture file is deleted as soon as it is read, also when it is refused or anything fails.
+    """
+    request = json.loads(base64.b64decode(encoded).decode("utf-8"))
+    if not isinstance(request, dict) or not isinstance(request.get("png"), str):
+        raise ValueError("bad request")
+    try:
+        return request, ocr_module().consume(request["png"])
+    except OSError:
+        raise ValueError("capture unreadable")
+
+
+def read_text(cancel, ticket, encoded):
+    """OCR fallback: replies "ocr <base64 json {"lines": [...]}>" or "ocr-none". Text is never logged."""
+    try:
+        request, data = capture_request(encoded)
+        lines = ocr_module().recognize(data, "en" if request.get("lang") == "en" else "it")
+    except Exception:
+        lines = None
+    if cancel.is_set():
+        return
+    if lines is None:
+        emit(ticket, "ocr-none")
+    else:
+        emit(ticket, "ocr " + base64.b64encode(json.dumps({"lines": lines}).encode()).decode())
+
+
+def see(cancel, ticket, encoded):
+    """Optional vision: replies "seen <base64 json {"say": ...}>" or "seen-none"."""
+    try:
+        request, data = capture_request(encoded)
+        say = planner().describe(data, request.get("lang"), request.get("question"))
+    except Exception:
+        say = None
+    if cancel.is_set():
+        return
+    if say:
+        emit(ticket, "seen " + base64.b64encode(json.dumps({"say": say}).encode()).decode())
+    else:
+        emit(ticket, "seen-none")
+
+
 def check():
     import numpy as np
     import sounddevice
@@ -203,7 +257,7 @@ def check():
         print(voice, "->", result, flush=True)
         if not result:
             raise ValueError("Trascrizione vuota")
-    (ROOT / "ready").write_text("0.4", encoding="ascii")
+    (ROOT / "ready").write_text("0.5", encoding="ascii")
 
 
 def serve():
@@ -221,6 +275,10 @@ def serve():
                 listen(cancel, ticket)
             elif command == "think":
                 think(cancel, ticket, args[0])
+            elif command == "read":
+                read_text(cancel, ticket, args[0])
+            elif command == "see":
+                see(cancel, ticket, args[0])
             else:
                 speak(cancel, ticket, args[0], args[1], command == "duplex")
         except Exception as error:

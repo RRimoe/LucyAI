@@ -70,7 +70,7 @@ namespace LucyAI
                 check(Settings.Load(path).Mode == Settings.Guide, "settings: corrupt file");
                 File.WriteAllText(path, "{\"mode\":\"observe\",\"pad\":\"" + new string('x', Settings.MaxBytes) + "\"}");
                 check(Settings.Load(path).Mode == Settings.Guide, "settings: oversized file ignored");
-                check(!saved.Save(Path.Combine(folder, "a\0b")), "settings: bad path does not throw");
+                check(!saved.Save(folder + "\\a\0b"), "settings: bad path does not throw");
             }
             finally
             {

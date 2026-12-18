@@ -22,7 +22,7 @@ namespace LucyAI
 {
     internal sealed class LocalModelConfig
     {
-        internal string Url, Model, Server, Gguf;
+        internal string Url, Model, Server, Gguf, Mmproj; // Mmproj: optional vision projector (full path)
         internal int Port, Ctx;
     }
 
@@ -52,6 +52,34 @@ namespace LucyAI
 
         internal bool Running { get { return process != null && !HasExited(process); } }
 
+        // Optional vision ("cosa vedi?"): llm.json names a projector file that exists (InstallaVisione.cmd),
+        // or, for a server you run yourself, says "vision": true.
+        internal bool Vision
+        {
+            get
+            {
+                try
+                {
+                    var info = new FileInfo(ConfigPath);
+                    if (!info.Exists || info.Length > Settings.MaxBytes) return false;
+                    return VisionConfigured(File.ReadAllText(ConfigPath), root);
+                }
+                catch (Exception) { return false; }
+            }
+        }
+
+        internal static bool VisionConfigured(string json, string root)
+        {
+            var values = LooseJson.Flat(json);
+            string url, vision, mmproj;
+            if (values == null || !values.TryGetValue("url", out url) || LoopbackPort(url) <= 0) return false;
+            if (values.TryGetValue("vision", out vision) && vision == "true" && !values.ContainsKey("server")) return true;
+            if (!values.TryGetValue("mmproj", out mmproj) || !mmproj.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
+                return false;
+            string full = Inside(root, mmproj);
+            return full != null && File.Exists(full);
+        }
+
         internal LocalModelConfig Load()
         {
             try
@@ -69,12 +97,13 @@ namespace LucyAI
         {
             var values = LooseJson.Flat(json);
             if (values == null) return null;
-            string url, server, gguf, model, ctx;
+            string url, server, gguf, model, ctx, mmproj;
             values.TryGetValue("url", out url);
             values.TryGetValue("server", out server);
             values.TryGetValue("gguf", out gguf);
             values.TryGetValue("model", out model);
             values.TryGetValue("ctx", out ctx);
+            values.TryGetValue("mmproj", out mmproj);
             int port = LoopbackPort(url);
             if (port <= 0 || server == null || gguf == null) return null;
             if (!server.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
@@ -84,6 +113,9 @@ namespace LucyAI
                 Model = model != null && ModelName.IsMatch(model) ? model : null, Ctx = DefaultCtx
             };
             if (config.Server == null || config.Gguf == null) return null;
+            // A projector that is not a .gguf inside the folder is ignored: the text planner still works.
+            if (mmproj != null && mmproj.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
+                config.Mmproj = Inside(root, mmproj);
             int size;
             if (ctx != null && Int32.TryParse(ctx, NumberStyles.None, CultureInfo.InvariantCulture, out size))
                 config.Ctx = Math.Max(MinCtx, Math.Min(MaxCtx, size));
@@ -124,6 +156,7 @@ namespace LucyAI
                 "-c", config.Ctx.ToString(CultureInfo.InvariantCulture), "-np", "1", "--no-webui"
             };
             if (config.Model != null) { parts.Add("-a"); parts.Add(config.Model); }
+            if (config.Mmproj != null) { parts.Add("--mmproj"); parts.Add("\"" + config.Mmproj + "\""); }
             return String.Join(" ", parts.ToArray());
         }
 
@@ -137,6 +170,7 @@ namespace LucyAI
             Close();
             var config = Load();
             if (config == null || !File.Exists(config.Server) || !File.Exists(config.Gguf)) return false;
+            if (config.Mmproj != null && !File.Exists(config.Mmproj)) config.Mmproj = null;
             if (PortOpen(config.Port)) return true; // Already running (a previous Lucy, or the user's own server).
             if (DateTime.UtcNow - started < TimeSpan.FromSeconds(30)) return false; // Crashed just now: do not loop.
             started = DateTime.UtcNow;

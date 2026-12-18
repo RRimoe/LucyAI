@@ -278,6 +278,29 @@ namespace LucyAI
                 case "ciao": case "ciao lucy": case "ciao luci": case "ciao lusi":
                 case "lucy": case "luci": case "mi senti": return "hello";
                 case "help": case "what can you do": case "aiuto": case "cosa sai fare": case "cosa puoi fare": return "help";
+                // 0.5, reading (OCR) and looking (optional vision). "read this" and "leggi" stay inspection.
+                case "leggi qui": case "leggi qua": case "leggimi qui": case "leggimi qua": case "leggi il testo":
+                case "leggi questo testo": case "leggimi il testo": case "leggimi questo": case "leggimi questo testo":
+                case "cosa c e scritto": case "cosa c e scritto qui": case "cosa c e scritto qua":
+                case "che cosa c e scritto": case "che cosa c e scritto qui": case "che c e scritto": case "che c e scritto qui":
+                case "cosa dice qui": case "cosa dice questo": case "che cosa dice qui": case "cosa dice questo testo":
+                case "read this text": case "read the text": case "read here": case "read it out": case "read this out":
+                case "read me this": case "read me the text": case "what does this say": case "what does it say":
+                case "what does this text say": case "what s written here": case "what is written here": return "read";
+                case "leggi l errore": case "leggimi l errore": case "leggi questo errore": case "leggi il messaggio":
+                case "leggimi il messaggio": case "leggi il messaggio di errore": case "leggi l avviso":
+                case "cosa dice l errore": case "che cosa dice l errore": case "cosa dice il messaggio":
+                case "cosa dice questo errore": case "cosa dice l avviso":
+                case "read the error": case "read the error message": case "read the message": case "read me the error":
+                case "read this error": case "read the warning": case "what does the error say": case "what does the message say":
+                case "what does this error say": return "read-error";
+                case "cosa vedi": case "che cosa vedi": case "cosa vedi qui": case "che cosa vedi qui": case "cosa vedi qua":
+                case "descrivi questa immagine": case "descrivi l immagine": case "descrivimi questa immagine":
+                case "descrivimi l immagine": case "cosa c e in questa immagine": case "cosa mostra questa immagine":
+                case "what do you see": case "what can you see": case "what do you see here": case "describe this image":
+                case "describe the image": case "describe this picture": case "describe the picture":
+                case "what s in this image": case "what is in this image": case "what s in this picture":
+                case "what is in this picture": return "see";
                 default: return null;
             }
         }

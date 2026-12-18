@@ -122,7 +122,8 @@ namespace LucyAI
                     if (e.Data != null && !e.Data.StartsWith(prefix, StringComparison.Ordinal)) return;
                     string result = e.Data == null ? "error process" : e.Data.Substring(prefix.Length);
                     if (result == "done" || result == "silence" || result.StartsWith("text ") ||
-                        result.StartsWith("error") || result == "plan-none" || result.StartsWith("plan "))
+                        result.StartsWith("error") || result == "plan-none" || result.StartsWith("plan ") ||
+                        result == "ocr-none" || result.StartsWith("ocr ") || result == "seen-none" || result.StartsWith("seen "))
                     {
                         Active = false;
                         watchdog.Stop();
@@ -151,6 +152,26 @@ namespace LucyAI
         internal void Think(string request)
         {
             Send("think " + Convert.ToBase64String(Encoding.UTF8.GetBytes(request)));
+        }
+
+        // OCR fallback (voice\ocr.py): replies "ocr <base64 json {"lines":[...]}>" or "ocr-none".
+        // The worker deletes the capture as soon as it has read it; Program deletes it too.
+        internal void Read(string png, string lang)
+        {
+            Send("read " + Capture64(png, lang, null));
+        }
+
+        // Optional vision (voice\brain.py describe): replies "seen <base64 json {"say":...}>" or "seen-none".
+        internal void See(string png, string lang, string question)
+        {
+            Send("see " + Capture64(png, lang, question));
+        }
+
+        private static string Capture64(string png, string lang, string question)
+        {
+            string json = "{\"png\":" + Json.Quote(png) + ",\"lang\":" + Json.Quote(lang == "en" ? "en" : "it") +
+                (question == null ? "" : ",\"question\":" + Json.Quote(question)) + "}";
+            return Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
         }
 
         private void Send(string command)

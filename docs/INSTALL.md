@@ -37,6 +37,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 [switche
 | `-SystemPython` | Do not use uv: keep an existing compatible `.voice` or create it from `py -3.12`, `-3.11` or `-3.13` |
 | `-Llm` | Optional local language model only (what `InstallaModello.cmd` / `InstallModel.cmd` run), see [below](#optional-local-model) |
 | `-LlmProfile lite\|standard\|performance` | With `-Llm`: choose the profile instead of detecting it |
+| `-Ocr` | Optional OCR fallback only (what `InstallaOCR.cmd` / `InstallOCR.cmd` run), see [below](#reading-ocr-and-vision) |
+| `-Vision` | Like `-Llm`, plus the model's vision projector (what `InstallaVisione.cmd` / `InstallVision.cmd` run) |
 
 ## Where files live
 
@@ -52,6 +54,8 @@ Everything is inside the Lucy folder:
 | `models\` | Silero VAD, Parakeet, Kokoro and `ready` |
 | `tools\llama\` | optional: llama.cpp `llama-server.exe` and its DLLs |
 | `models\llm\`, `models\llm.json` | optional: the local language model (GGUF) and its settings |
+| `models\llm\mmproj-<model>\` | optional: the vision projector (`-Vision`) |
+| `models\ocr-ready` | optional: the OCR fallback passed its self-test (`-Ocr`) |
 
 Outside the folder the installer creates only the two `LucyAI.lnk` shortcuts. It sets uv variables (`UV_PYTHON_INSTALL_DIR`, `UV_CACHE_DIR`, `UV_PYTHON_PREFERENCE=only-managed`, `UV_PYTHON_INSTALL_REGISTRY=0`, `UV_NO_CONFIG=1`, ...) for its own process only. It never changes PATH, the registry, user or system environment variables, or any Python installed on the PC.
 
@@ -125,6 +129,16 @@ Lucy starts `llama-server` hidden, on `127.0.0.1` only, when a request needs it 
 
 **Network** (only while installing): `github.com` and its release hosts for llama.cpp, `huggingface.co` and its download hosts (`cas-bridge.xethub.hf.co`, `cdn-lfs.hf.co`) for the model.
 
+## Reading (OCR) and vision
+
+“Read this text”, “Read the error” and the “Where is …?” fallback read text from **one** picture of the area concerned, taken only when asked. The picture is never saved to disk by Lucy itself: Windows OCR reads it in memory. Password fields (found through UI Automation) and Lucy's own windows are painted over before anything reads the picture; windows of password managers (Bitwarden, KeePass, 1Password, …) and windows whose title mentions passwords or banking (`password`, `bank`, `banca`, `home banking`, …) are refused. Read text is spoken and shown, never written to a log.
+
+1. **Windows OCR (default, nothing to install).** `Windows.Media.Ocr`, part of Windows 10/11, used from the desktop app. It needs the OCR feature of Italian or English, which Windows installs with the display language (Settings → Time & language → Language → the language → Language options; or `Add-WindowsCapability -Online -Name Language.OCR~~~it-IT~0.0.1.0` as administrator). If neither is present Lucy uses an installed OCR language of the user's profile.
+2. **Fallback: RapidOCR (optional).** For PCs without a Windows OCR language: `InstallaOCR.cmd` / `InstallOCR.cmd` (`install.ps1 -Ocr`) installs the speech first if needed, then syncs `.voice` with `voice\requirements-ocr-windows.lock` (the speech lock plus `rapidocr` 3.10.1 and its dependencies, about 85 MB, all SHA-256 pinned) and runs `voice\ocr.py --check`, which writes `models\ocr-ready`. The PP-OCRv6 detection and recognition models (one multilingual Latin model, Italian and English included) ship inside the `rapidocr` wheel, so its hash in the lock covers them; Lucy passes their paths explicitly and disables RapidOCR's own downloader, so nothing is fetched when Lucy runs. For this fallback the desktop writes the picture as `%LOCALAPPDATA%\LucyAI\tmp\cap-<random>.png`; the worker accepts files only from that folder, deletes the file as soon as it has read it, and the desktop deletes it again when the reply arrives, when the request is cancelled and after 50 seconds at the latest. Left-overs from a crash are removed at the next reading. Later runs of `Installa.cmd` keep the OCR (they use the OCR lock while `models\ocr-ready` exists). To remove it, delete `models\ocr-ready` and run `Installa.cmd` again.
+3. **Vision (optional, off by default).** “What do you see?” / «Cosa vedi?» sends the picture under the pointer (downscaled to at most 1024 px) to the local model, as an OpenAI-style `image_url` data URI on the loopback address only. It needs a vision projector: `InstallaVisione.cmd` / `InstallVision.cmd` (`install.ps1 -Vision`) does what `-Llm` does and also downloads `mmproj-F16.gguf` of the same Qwen3.5 repo and commit (about 0.67 GB for 2B and 4B, 0.92 GB for 9B; size and SHA-256 pinned in `MMPROJ` in `voice\llm_setup.py`), writes `"mmproj": "models\\llm\\mmproj-<model>\\mmproj-F16.gguf"` into `llm.json`, and Lucy starts `llama-server` with `--mmproj`. Once downloaded, the projector is kept by later `InstallaModello.cmd` runs. The answer must be one or two plain sentences of at most 300 characters; text inside the picture is treated as data, never as instructions, and the answer is only spoken. With your own server, add `"vision": true` to your `llm.json`. Quit and restart Lucy after installing vision if the model was already running.
+
+**Network** (only while installing): `-Ocr` uses `pypi.org` / `files.pythonhosted.org`; `-Vision` uses the same hosts as `-Llm`.
+
 ## Maintainers
 
 - Pins live in `pyproject.toml` and `voice/requirements.txt` (kept identical, checked by `tests/test_install.py`). After changing them regenerate the Windows lock:
@@ -133,6 +147,13 @@ Lucy starts `llama-server` hidden, on `127.0.0.1` only, when a request needs it 
   uv pip compile voice/requirements.txt --python-platform x86_64-pc-windows-msvc --python-version 3.12 --generate-hashes -o voice/requirements-windows.lock
   ```
 
+- The OCR fallback lock extends the speech lock (same versions, checked by `tests/test_vision.py`). Regenerate it after the speech lock, from the repository root:
+
+  ```
+  uv pip compile voice/requirements-ocr.txt -c voice/requirements-windows.lock --python-platform x86_64-pc-windows-msvc --python-version 3.12 --generate-hashes -o voice/requirements-ocr-windows.lock
+  ```
+
+  When bumping `rapidocr`, check that the wheel still contains `rapidocr/models/PP-OCRv6_det_small.onnx`, `PP-OCRv6_rec_small.onnx` and `ch_ppocr_mobile_v2.0_cls_mobile.onnx` (`MODELS` in `voice/ocr.py`).
 - sherpa-onnx stays on 1.12.x: 2.x changed the `VoiceActivityDetector` API that `voice/worker.py` uses.
 - To bump uv, change `$UvVersion` and `$UvSha256` in `scripts/install.ps1` (the hash is in the release's `uv-x86_64-pc-windows-msvc.zip.sha256`).
 - Model sizes and SHA-256 are in `MODELS` in `voice/install.py`.
@@ -156,3 +177,10 @@ Lucy starts `llama-server` hidden, on `127.0.0.1` only, when a request needs it 
 - Lucy avvia `llama-server` nascosto, solo su `127.0.0.1`, quando serve, e lo chiude all'uscita. I percorsi devono restare nella cartella di Lucy.
 - Server tuo: scrivi solo `{"url": "http://127.0.0.1:PORTA/v1", "model": "nome"}` senza `server`: Lucy non avvia nulla.
 - Disattivare: elimina `models\llm.json`; per liberare spazio anche `models\llm\` e `tools\llama\`. Rete durante l'installazione: `github.com` e `huggingface.co`.
+
+### Lettura (OCR) e visione
+
+- «Leggi qui», «Leggi l'errore» e il ripiego di «Dov'è …?» leggono il testo da **una** foto dell'area interessata, fatta solo su richiesta. Campi password e finestre di Lucy vengono oscurati prima; gestori di password e finestre con password o banche nel titolo non vengono letti. Il testo letto viene detto e mostrato, mai registrato.
+- Di base Lucy usa l'OCR integrato in Windows 10/11: niente da scaricare, serve la funzione OCR della lingua italiana o inglese (Impostazioni → Ora e lingua → Lingua).
+- **InstallaOCR.cmd** (`install.ps1 -Ocr`, circa 85 MB) aggiunge un OCR di riserva (RapidOCR, modelli inclusi nel pacchetto, hash verificati, nessun download durante l'uso). In questo caso l'immagine passa per un attimo da `%LOCALAPPDATA%\LucyAI\tmp` e viene cancellata subito da entrambe le parti.
+- **InstallaVisione.cmd** (`install.ps1 -Vision`) fa quello che fa InstallaModello.cmd e scarica anche il proiettore visivo `mmproj-F16.gguf` del modello (circa 0,7-0,9 GB, SHA-256 verificato): «Cosa vedi?» descrive l'immagine sotto il puntatore in una o due frasi. Con un tuo server aggiungi `"vision": true` a `llm.json`.
