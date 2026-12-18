@@ -104,13 +104,21 @@ namespace LucyAI
                 // the worker queries the button, without moving the system cursor.
                 var button = new Button { Content = "Lucy test" };
                 AutomationProperties.SetAutomationId(button, "LucyTestButton");
+                var digitButton = new Button { Content = new TextBlock { Text = "7" } };
+                AutomationProperties.SetAutomationId(digitButton, "num7Button");
+                AutomationProperties.SetName(digitButton, "Seven");
+                var pad = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2 };
+                pad.Children.Add(button);
+                pad.Children.Add(digitButton);
                 var fixture = new Window {
                     Width = 260, Height = 135, Top = 12, Left = 12, Topmost = true,
-                    Content = button, Title = "LucyAI fixture", WindowStartupLocation = WindowStartupLocation.Manual
+                    Content = pad, Title = "LucyAI fixture", WindowStartupLocation = WindowStartupLocation.Manual
                 };
                 fixture.Show();
                 fixture.UpdateLayout();
                 var center = button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
+                var digitCenter = digitButton.PointToScreen(new Point(
+                    digitButton.ActualWidth / 2, digitButton.ActualHeight / 2));
                 var pid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
                 var frame = new DispatcherFrame();
                 var limit = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
@@ -127,6 +135,9 @@ namespace LucyAI
                     Check(direct != null && direct.Label == "Lucy test" && direct.Bounds.Contains(center),
                         "resolve the fixture button by automation ID");
                     Check(Desktop.Resolve(command, pid + 1, handle) == null, "reject unrelated process");
+                    var digitHit = Desktop.Inspect(digitCenter, pid, handle);
+                    Check(digitHit != null && digitHit.Label == "7" && digitHit.Bounds.Contains(digitCenter),
+                        "resolve nested Calculator-style digit by pointer on a live WPF button");
                     return Desktop.Inspect(center, pid, handle);
                 });
                 probe.ContinueWith(delegate(Task<Target> done) {

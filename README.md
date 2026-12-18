@@ -1,62 +1,53 @@
-<p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, una gattina con una stellina"></p>
+<p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, a little desktop cat"></p>
 
-# LucyAI · 0.1.0
+# LucyAI · 0.2.0
 
-Un’assistente per Windows che vive sul desktop. In questa versione Lucy segue la finestra attiva e riconosce a richiesta i controlli sotto il puntatore. Tutto avviene in locale tramite le API di Windows.
+**English** · [Italiano](README.it.md)
 
-## Primo avvio
+Lucy identifies controls under your pointer and answers a small set of spoken questions in English and Italian. Speech runs on the PC. This preview uses Windows UI Automation and local speech models. Free-form chat and autonomous actions are outside this release.
 
-1. Su Windows 10 aggiornato o Windows 11 con .NET Framework 4.8, scarica il [progetto in ZIP](https://github.com/RRimoe/LucyAI/archive/refs/heads/main.zip) ed estrai **tutta** la cartella.
-2. Fai doppio clic su **Avvia.cmd**. Lo script usa il compilatore di .NET Framework installato con Windows e apre Lucy. Non servono privilegi amministrativi, Visual Studio, Python o modelli.
-3. Apri **Calcolatrice**, punta il tasto **7** senza cliccare e premi **Ctrl + Alt + L**. Cerca il contorno verde e il fumetto vicino a Lucy. Passa a un’altra finestra per chiudere il fumetto.
-4. Per gli avvii successivi puoi aprire direttamente **bin\\LucyAI.exe**. Dopo ogni aggiornamento dei sorgenti, esegui di nuovo **Avvia.cmd** con Lucy chiusa.
+## Try it on Windows
 
-L’eseguibile di sviluppo non è firmato. Se il computer è gestito da un’organizzazione che blocca la compilazione o l’esecuzione di app locali, verifica le policy con il tuo amministratore.
+1. Close the previous version from the tray. Extract the entire [source ZIP](https://github.com/RRimoe/LucyAI/archive/refs/heads/main.zip) to a writable folder on Windows 10 or 11 with .NET Framework 4.8.
+2. Double-click **Start.cmd** to compile and start Lucy. No administrator rights needed. The development executable is unsigned. Use the script again after updating the sources.
+3. Bring Calculator to the front, point at **7** and press **Ctrl + Alt + L**. Look for the outline and button name. Without the model pack, Lucy can use an installed English or Italian Windows SAPI voice. The visual display works independently.
+4. For microphone input, install 64-bit [Python 3.12](https://www.python.org/downloads/windows/) with the Python launcher. Run **InstallVoice.cmd** once. Allow about 1 GB of downloads from PyPI and GitHub, and about 3 GB of free disk space. Wait for the four-voice self-test to finish. The installer also accepts Python 3.11. Windows CI uses 3.12.
+5. Press **Ctrl + Alt + V** and wait for **Listening** before asking “What button is this?” Keep the pointer over the control until the reply. The first request loads the models and may take a few seconds.
 
-## Comandi
+Right-click Lucy near the clock and open **Lingua / Language** to switch languages. Lucy starts in Italian on Italian Windows and English elsewhere. The selected language controls replies and UI. Both sets of commands work in either mode. App-provided labels stay in their original language. Settings last until you quit.
 
-| Azione | Comando |
+| Action | Shortcut or phrase |
 | --- | --- |
-| Ispeziona il punto sotto il mouse | **Ctrl + Alt + L** |
-| Pausa o riprendi | **Ctrl + Alt + P** o doppio clic sull’icona vicino all’orologio |
-| Ispeziona se la scorciatoia è già occupata | Tasto destro sull’icona → **Ispeziona tra 3 secondi**, poi attiva la finestra e punta il controllo |
-| Sposta Lucy se copre qualcosa | Tasto destro sull’icona → **Posiziona in alto a destra** |
-| Chiudi completamente | Tasto destro sull’icona → **Esci** |
+| Identify a control | Ctrl + Alt + L · “What am I pointing at?” |
+| Listen for one request | Ctrl + Alt + V · up to eight seconds |
+| Identify the active process | “Where am I?” |
+| Greeting and help | “Can you hear me?” · “What can you do?” |
+| Cancel speech, listening or inspection | Ctrl + Alt + X |
+| Pause or resume monitoring | Ctrl + Alt + P · double-click tray icon |
+| Pause by voice | “Pause” |
+| Quit | Tray → Quit |
 
-L’icona potrebbe essere nella sezione delle icone nascoste della barra delle applicazioni. Il personaggio fluttua e sbatte le palpebre se le animazioni di Windows sono attive. I clic attraversano il personaggio, il fumetto e il contorno.
+If a shortcut is occupied, use the tray’s delayed actions and switch back to the app within three seconds. The tray also offers a voice preview, mute, an alternate voice and the top-right position. **Interrupt by speaking** is off by default. With it enabled, Lucy listens during replies to voice requests. Use headphones to prevent feedback. Say “Stop” or ask another supported question. The yellow indicator means microphone input is active.
 
-## Cosa legge
+## Privacy and limitations
 
-- Il badge mostra il **nome del processo** in primo piano. Lucy segue gli eventi di Windows e ricorre al controllo ogni due secondi solo se il sistema rifiuta la registrazione agli eventi.
-- Su richiesta, il fumetto mostra per sei secondi il **titolo della finestra** e, quando disponibile, il tipo del controllo. I nomi sono ammessi solo per alcuni comandi, tra cui pulsanti e voci di menu. I campi identificati come password vengono esclusi dall’evidenziazione.
-- Anche un titolo o un’etichetta può contenere dati personali. Metti Lucy in pausa prima di condividere lo schermo. La pausa rimuove il fumetto, interrompe il monitoraggio e scarta eventuali risultati ancora in arrivo.
-- Nessuna acquisizione di schermate, registrazione audio, lettura dei valori dei campi, cronologia su disco o richiesta di rete nel programma. Non vengono simulati clic o pressioni di tasti.
+- The badge shows the foreground process. On inspection the bubble displays a window title, role and selected command labels. Labels can contain private information and be read aloud. Mute or pause before sharing your screen. Password controls are excluded from highlighting and field values are never requested.
+- No screenshot capture, remote inference, simulated clicks or keystrokes. Lucy does not save recordings or transcripts. Changing foreground windows cancels the request. The speech worker communicates over local pipes and loads weights from the project folder.
+- UI Automation may omit buttons, especially in elevated apps, browsers and custom canvases. Hosted controls from a different process must have a verified child window. Calculator digit IDs and nested button content receive special handling. No OCR. Slow providers time out after two seconds. Restart Lucy if the provider remains blocked.
+- Check microphone permissions and default audio devices if listening fails. Input expects 16 kHz mono. For a fresh model installation close Lucy, rename the local models and .voice folders, then rerun the installer.
 
-## Limiti della 0.1
+## Development
 
-Il puntatore deve trovarsi sopra un controllo dello stesso processo della finestra attiva. Browser con più processi, giochi, app con privilegi elevati e interfacce disegnate su canvas possono restituire informazioni parziali. I riquadri estesi, vuoti o incoerenti vengono ignorati. L’evidenziazione è un’istantanea e non segue il controllo mentre lo sposti nell’app.
-
-Se un provider UI Automation si blocca, Lucy mostra un avviso dopo due secondi. Accetta una sola lettura alla volta. Se il provider non torna disponibile, chiudi Lucy dal menu e riaprila.
-
-## Sviluppo e verifica
-
-In un prompt dei comandi nella cartella del progetto, esegui `build.cmd test`. Il test apre brevemente una finestra di prova e legge un pulsante tramite UI Automation. Usa una sessione Windows interattiva e lascia libera la parte in alto a sinistra dello schermo.
-
-La [verifica Windows](https://github.com/RRimoe/LucyAI/actions/workflows/windows.yml) viene eseguita a ogni push e pull request. Solo un avvio manuale del workflow richiede anche il caricamento dell’eseguibile, soggetto alla quota di archiviazione di GitHub.
-
-| File | Responsabilità |
+| Component | Purpose |
 | --- | --- |
-| [Lucy.xaml](src/Lucy.xaml) | Disegno vettoriale, badge e fumetto |
-| [Overlay.cs](src/Overlay.cs) | Animazioni, posizionamento e finestre trasparenti |
-| [Desktop.cs](src/Desktop.cs) | Win32, UI Automation e validità delle letture |
-| [Program.cs](src/Program.cs) | Eventi, scorciatoie, area di notifica e pausa |
-| [Tests.cs](tests/Tests.cs) | Test di sessione, riservatezza, geometria e interfaccia |
+| [Desktop](src/Program.cs) · C# / WPF | Click-through mascot, tray, hotkeys and foreground tracking |
+| [UI Automation](src/Desktop.cs) | Win32 host checks, accessible roles and labels |
+| [Speech bridge](src/Voice.cs) | Bilingual command routing and cancellation |
+| [Worker](voice/worker.py) · Python | [Silero VAD](https://github.com/snakers4/silero-vad), [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M) via [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) |
+| [Optional panel](panel/) · Rust / Tauri 2 / React | Model status, setup and voice preferences |
 
-Prima di una distribuzione, provare manualmente il passaggio tra monitor a scale diverse, la pausa durante una lettura, l’uso delle scorciatoie con altre app aperte e il passaggio dei clic dietro Lucy.
+The tray works without the panel. To add it, install Node.js with npm, Rust stable MSVC, Visual Studio C++ Build Tools, Windows SDK and WebView2. Run **CompilaPannello.cmd** from a developer prompt and restart Lucy. Open **Voice and listening** from the tray. Switching language closes the panel. Reopen it to see the new language.
 
-## Prossime tappe
+Run `build.cmd test` in an interactive Windows session, `python -m unittest discover -s tests` for device-free speech tests, and `cargo test --release` in panel/src-tauri after building the frontend. The voice installer tests synthesis, detection and transcription in memory. Verify actual microphones, speakers, mixed-DPI displays and third-party apps manually. [Windows CI](.github/workflows/windows.yml) supports optional model and panel checks through manual dispatch or commit markers `[models]` and `[panel]`.
 
-- **0.2** – voce italiana locale e interruzione della risposta.
-- **0.3** – comprensione contestuale e modalità Guidami con un modello locale.
-
-La 0.1 è una versione preliminare. La scelta della licenza open source è prevista prima della distribuzione pubblica.
+Weights are downloaded separately. Review upstream licenses before redistribution. The project license and public release are pending. The next milestone is local contextual guidance.
