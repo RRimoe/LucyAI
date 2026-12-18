@@ -21,7 +21,7 @@ jobs:
           path: bin/LucyAI.exe
           if-no-files-found: error
   models:
-    if: github.ref == 'refs/heads/voice-0.2' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[models]')
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -37,7 +37,7 @@ jobs:
           python -m venv .voice
           call InstallaVoce.cmd test
   panel:
-    if: github.ref == 'refs/heads/voice-0.2' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[panel]')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:

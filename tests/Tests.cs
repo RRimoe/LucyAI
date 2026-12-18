@@ -46,6 +46,24 @@ namespace LucyAI
             Check(!Target.MayName(ControlType.Edit, false), "editor label blocked");
             Check(!Target.MayName(ControlType.Document, false), "document label blocked");
             Check(Target.Clean("  a\nb\t") == "a b", "single line");
+            for (int digit = 0; digit < 10; digit++)
+                Check(Desktop.CommandLabel(ControlType.Button, false, "num" + digit + "Button", "localized") ==
+                    digit.ToString(), "Calculator button " + digit);
+            Check(Desktop.CommandLabel(ControlType.Button, false, "newTab", "Nuova scheda") == "Nuova scheda",
+                "Chrome named button");
+            Check(Desktop.CommandLabel(ControlType.Button, false, "home", "Home") == "Home", "Home");
+            Check(Desktop.CommandLabel(ControlType.Button, true, "num7Button", "7") == "", "protected digit");
+            Check(Desktop.CommandLabel(ControlType.Edit, false, "num7Button", "7") == "", "not a button");
+            Check(Italian.Describe(new Target { Role = "Pulsante", Label = "7" }) == "Pulsante sette.",
+                "speak digit in Italian");
+            Check(Italian.Command("Lucy, che tasto è?") == "inspect", "request inspection");
+            Check(Italian.Command("Che cos’è?") == "inspect", "spoken apostrophe");
+            Check(Italian.Command("Dove sono?") == "app", "request app");
+            Check(Italian.Command("Ciao Lucy!") == "hello", "greeting");
+            Check(Italian.Command("Ehi Lucy, basta!") == "stop", "stop");
+            Check(Italian.Command("Vai in pausa") == "pause", "pause");
+            Check(Italian.Command("non andare in pausa") == "unknown", "no substring commands");
+            Check(Italian.Command("apri il browser") == "unknown", "no autonomous actions");
             var monitor = new System.Drawing.Rectangle(-1920, 0, 1920, 1080);
             var point = new Point(-70, 50);
             Check(Target.CanMark(new Rect(-90, 40, 60, 20), point, monitor), "negative coordinates");
@@ -62,6 +80,9 @@ namespace LucyAI
             hud.Mark(new Rect(100, 100, 100, 40));
             var style = Native.GetWindowLong(hud.Handle, -20);
             Check((style & 0x08000020) == 0x08000020, "click through and no activation");
+            hud.Audio("listening");
+            hud.Audio("speaking");
+            hud.Audio(null);
             hud.Clear();
             hud.Update("", true);
             hud.Close();
@@ -93,7 +114,8 @@ namespace LucyAI
                         direct == null ? "missing" : direct.Role, direct == null ? Rect.Empty : direct.Bounds);
                     Check(direct != null && direct.Label == "Lucy test" && direct.Bounds.Contains(center),
                         "resolve the fixture button by automation ID");
-                    return Desktop.Inspect(center, pid);
+                    Check(Desktop.Resolve(command, pid + 1, handle) == null, "reject unrelated process");
+                    return Desktop.Inspect(center, pid, handle);
                 });
                 probe.ContinueWith(delegate(Task<Target> done) {
                     fixture.Dispatcher.BeginInvoke(new Action(delegate { frame.Continue = false; }));

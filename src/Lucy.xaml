@@ -62,7 +62,9 @@
       </Canvas>
       <Path x:Name="Sleeping" Visibility="Collapsed" Data="M37,56 Q42,62 47,56 M69,56 Q74,62 79,56"
             Stroke="#D4BDFF" StrokeThickness="2.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-      <Path Data="M53,61 Q58,67 63,61" Stroke="#DDFEFF" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+      <Path x:Name="Mouth" Data="M53,61 Q58,67 63,61" Stroke="#DDFEFF" StrokeThickness="2.1" StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+        <Path.RenderTransform><ScaleTransform CenterY="61"/></Path.RenderTransform>
+      </Path>
       <Ellipse Width="9" Height="4" Canvas.Left="30" Canvas.Top="62" Fill="#E890C5"/>
       <Ellipse Width="9" Height="4" Canvas.Left="77" Canvas.Top="62" Fill="#E890C5"/>
       <Path Data="M20,75 Q10,70 13,82 Q17,95 26,91 Q32,83 20,75 Z M96,75 Q106,70 103,82 Q99,95 90,91 Q84,83 96,75 Z"

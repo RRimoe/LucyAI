@@ -134,9 +134,26 @@ namespace LucyAI
             if (!panel.IsVisible) panel.Show();
         }
 
+        private string badge;
+
+        internal void Audio(string mode)
+        {
+            name.Text = mode == "listening" ? "Ti ascolto" : mode == "duplex" ? "Parlo · mic ON" :
+                        mode == "speaking" ? "Sto parlando" : badge;
+            ((Ellipse)root.FindName("Status")).Fill = mode == "listening" || mode == "duplex" ?
+                Brushes.Gold : badge == "In pausa" ? Brushes.Plum : Brushes.Aquamarine;
+            var mouth = (FrameworkElement)root.FindName("Mouth");
+            var scale = (ScaleTransform)mouth.RenderTransform;
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            if ((mode == "speaking" || mode == "duplex") && SystemParameters.ClientAreaAnimation)
+                scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(.55, 1.65,
+                    TimeSpan.FromSeconds(.125)) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever });
+        }
+
         internal void Update(string app, bool paused)
         {
-            name.Text = paused ? "In pausa" : app;
+            badge = paused ? "In pausa" : app;
+            Audio(null);
             ((Ellipse)root.FindName("Status")).Fill = paused ? Brushes.Plum : Brushes.Aquamarine;
             ((Canvas)root.FindName("Eyes")).Visibility = paused ? Visibility.Hidden : Visibility.Visible;
             ((FrameworkElement)root.FindName("Sleeping")).Visibility = paused ? Visibility.Visible : Visibility.Hidden;
