@@ -83,6 +83,7 @@ def listen(cancel, ticket, vad=None, microphone=None):
             samples = capture(cancel, ticket, vad, microphone)
     else:
         samples = capture(cancel, ticket, vad, microphone)
+        microphone.stop()
     if cancel.is_set():
         return
     if samples is None:
@@ -153,7 +154,7 @@ def check():
     tts = load_speaker()
     asr = load_recognizer()
     for voice in ["if_sara", "im_nicola"]:
-        audio, rate = tts.create("Ciao Lucy, che cosa sto indicando?", voice=voice, lang="it")
+        audio, rate = tts.create("Ciao Lucy, che cosa sto indicando?", voice=voice, speed=1.0, lang="it")
         if len(audio) < rate * .6 or not np.isfinite(audio).all():
             raise ValueError("Sintesi non valida")
         # In-memory loopback: exercise all three models without opening a device.

@@ -10,7 +10,7 @@ set "python=.voice\Scripts\python.exe"
 "%python%" -c "import sys; sys.exit(not ((3,11) <= sys.version_info[:2] <= (3,12) and sys.maxsize > 2**32))" || goto :missing
 "%python%" -m pip install --disable-pip-version-check -r voice\requirements.txt || goto :failed
 "%python%" voice\install.py || goto :failed
-"%python%" voice\worker.py --check || goto :failed
+"%python%" -I voice\worker.py --check || goto :failed
 echo Voce pronta. Apri Avvia.cmd e premi Ctrl+Alt+V.
 if /i not "%~1"=="test" pause
 exit /b 0
