@@ -4,7 +4,7 @@
 
 [English](README.md) · **Italiano**
 
-Lucy riconosce i controlli sotto il puntatore e risponde in italiano e inglese a un insieme di comandi vocali. La voce funziona in locale. La conversazione libera e il controllo autonomo del PC sono previsti per versioni successive.
+Lucy riconosce i controlli sotto il puntatore e risponde in italiano e inglese a un insieme di comandi vocali. La voce funziona in locale. Nella modalità facoltativa **Agisci** può anche premere un pulsante, aprire un’app o gestire le finestre al posto tuo, sempre con le regole di sicurezza descritte sotto. La conversazione libera è prevista per versioni successive.
 
 ## Primo avvio
 
@@ -34,6 +34,13 @@ Scegli **Lingua / Language** dal menu dell’icona vicino all’orologio. Lucy p
 | Guidami a un comando | «Dov’è il pulsante Esporta?» · «Dove clicco per salvare?» · «Come faccio a stampare?» · «Mostrami Inserisci» |
 | Elenca i comandi principali | «Cosa posso cliccare qui?» |
 | Interrompi la guida | Ctrl + Alt + X · «Lascia stare» · cambia finestra |
+| Cambia modalità | Menu → **Modalità / Mode** · «Modalità agisci» · «Guidami» · «Solo osserva» |
+| Premi un comando (Agisci) | «Clicca Salva» · «Premi OK» |
+| Apri un’app dal menu Start (Agisci) | «Apri Blocco note» · «Apri Calcolatrice» |
+| Gestisci la finestra (Agisci) | «Chiudi questa finestra» · «Riduci a icona» · «Ingrandisci» · «Ripristina» · «Passa a Chrome» |
+| Pagina, appunti e volume (Agisci) | «Scorri giù/su» · «Torna indietro» · «Copia» · «Alza/abbassa il volume» · «Muto» |
+| Conferma o rifiuta un’azione delicata | «Sì» · «Conferma» · «Procedi» · «No» (entro 10 secondi) |
+| Ferma qualsiasi azione | Ctrl + Alt + X · «Basta» |
 | Saluto e aiuto | «Mi senti?» · «Cosa sai fare?» |
 | Interrompi voce, ascolto e ispezione | Ctrl + Alt + X |
 | Pausa o ripresa | Ctrl + Alt + P · doppio clic sull’icona |
@@ -44,16 +51,22 @@ Se una scorciatoia è occupata, usa i comandi ritardati del menu e torna nell’
 
 ### Guidami
 
-Chiedi dov’è un comando: Lucy legge i pulsanti, i menu, le schede, le caselle e i collegamenti con un nome nella finestra attiva, sceglie il più adatto (tollera accenti, sinonimi come salva/save e piccoli errori) e lo circonda con un contorno ambra pulsante: «Eccolo: pulsante Esporta. Clicca quando sei pronto.» Poi aspetta fino a 30 secondi che sia **tu** a cliccarlo e dice «Fatto!». Lucy non clicca mai al posto tuo. Se più comandi corrispondono, li elenca e ti chiede di ripetere il nome completo. Cambiare finestra, Ctrl + Alt + X o «Lascia stare» chiudono la guida. Lucy non legge il contenuto dei campi, i documenti né i campi password; i menu a comparsa aperti sono finestre separate e per ora non vengono cercati.
+Chiedi dov’è un comando: Lucy legge i pulsanti, i menu, le schede, le caselle e i collegamenti con un nome nella finestra attiva, sceglie il più adatto (tollera accenti, sinonimi come salva/save e piccoli errori) e lo circonda con un contorno ambra pulsante: «Eccolo: pulsante Esporta. Clicca quando sei pronto.» Poi aspetta fino a 30 secondi che sia **tu** a cliccarlo e dice «Fatto!». In modalità Guidami Lucy non clicca mai al posto tuo. Se più comandi corrispondono, li elenca e ti chiede di ripetere il nome completo. Cambiare finestra, Ctrl + Alt + X o «Lascia stare» chiudono la guida. Lucy non legge il contenuto dei campi, i documenti né i campi password; i menu a comparsa aperti sono finestre separate e per ora non vengono cercati.
 
-**Modello locale facoltativo (spento di default).** Se una richiesta non è capita, Lucy può chiedere a un modello linguistico in esecuzione su questo PC. Avvia un server compatibile OpenAI come `llama-server` di llama.cpp e crea `models\llm.json` con `{"url": "http://127.0.0.1:8080/v1", "model": "nome-modello"}`. Sono accettati solo indirizzi locali (loopback), proxy e reindirizzamenti vengono ignorati e il modello riceve la tua frase e l’elenco dei nomi dei comandi, marcati come dati. La risposta deve essere un piano JSON rigoroso che può solo indicare un comando dell’elenco o rispondere con una breve frase. Richiede la voce installata. Cancella il file per disattivarlo.
+### Modalità
+
+Scegli la modalità dal menu (**Modalità / Mode**) o a voce. **Osserva** risponde soltanto: se le chiedi di agire, Lucy dice cosa farebbe e non tocca nulla. **Guidami** (predefinita) evidenzia il comando e aspetta il tuo clic, come sopra; per le azioni su finestre e sistema spiega cosa serve e propone la modalità Agisci. **Agisci** permette a Lucy un piccolo insieme fisso di azioni: premere un comando con un nome nella finestra attiva (tramite UI Automation, con un clic al centro solo se il comando non offre altro), chiudere, ridurre a icona, ingrandire o ripristinare la finestra, passare a un’altra finestra aperta, scorrere, tornare indietro, copiare la selezione, regolare il volume, oppure aprire un’app **solo** dai collegamenti del tuo menu Start (più Calcolatrice, Blocco note, Paint, Strumento di cattura e Foto di Windows). Lucy non scrive testo, non esegue comandi e non apre percorsi arbitrari.
+
+**Sicurezza in modalità Agisci.** Ctrl + Alt + X ferma subito qualsiasi azione. Prima di ogni passo Lucy controlla che in primo piano ci sia ancora la stessa finestra della stessa app; se stai muovendo il mouse o scrivendo aspetta un attimo e poi rinuncia: le tue mani hanno sempre la precedenza. Chiudere una finestra, o premere qualcosa che si chiama invia, elimina, cancella, acquista, paga, ordina, pubblica, esci, disinstalla o «non salvare», richiede un «sì» a voce entro 10 secondi. Lucy rifiuta i campi password, le app avviate come amministratore, i terminali (per Ctrl + C) e le proprie finestre, e chiude le finestre in modo gentile (come la × della barra del titolo), mai terminando un processo. Dopo ogni azione verifica il risultato quando può e te lo dice. Ogni azione viene scritta in una riga (ora, modalità, azione, app, tipo e nome del comando, esito; mai testo digitato o contenuti dei campi) in `%LOCALAPPDATA%\LucyAI\actions.log`, tenuto intorno a 1 MB; aprilo dal menu con **Registro azioni / Action log**.
+
+**Modello locale facoltativo (spento di default).** Se una richiesta non è capita, Lucy può chiedere a un modello linguistico in esecuzione su questo PC. Avvia un server compatibile OpenAI come `llama-server` di llama.cpp e crea `models\llm.json` con `{"url": "http://127.0.0.1:8080/v1", "model": "nome-modello"}`. Sono accettati solo indirizzi locali (loopback), proxy e reindirizzamenti vengono ignorati e il modello riceve la tua frase e l’elenco dei nomi dei comandi, marcati come dati. La risposta deve essere un piano JSON rigoroso che può solo indicare un comando dell’elenco, chiedere di premerlo (eseguito solo in modalità Agisci, con gli stessi controlli; altrimenti viene solo evidenziato) o rispondere con una breve frase. Richiede la voce installata. Cancella il file per disattivarlo.
 
 **Interrompimi parlando** è disattivato all’avvio. Se lo abiliti, Lucy ascolta durante le risposte alle richieste vocali. Usa le cuffie per evitare l’eco. Puoi dire «Basta» o fare un’altra domanda supportata. Il punto giallo indica che il microfono è attivo.
 
 ## Riservatezza e limiti
 
 - Il badge mostra il processo in primo piano. Su richiesta Lucy visualizza il titolo della finestra, il tipo di controllo e alcune etichette dei comandi. Le etichette possono contenere dati personali e vengono lette ad alta voce. Metti in pausa prima di condividere lo schermo. Lucy esclude i campi password dall’evidenziazione e non richiede i valori dei campi.
-- Lucy non cattura schermate, non invia audio a servizi remoti e non salva registrazioni o trascrizioni. Non simula clic o tasti. Cambiare finestra interrompe la richiesta in corso.
+- Lucy non cattura schermate, non invia audio a servizi remoti e non salva registrazioni o trascrizioni. Simula clic e tasti solo in modalità Agisci, per le azioni elencate sopra. Cambiare finestra interrompe la richiesta in corso.
 - Il riconoscimento dipende dai dati che ogni app espone a Windows. Lucy controlla l’appartenenza dei controlli ospitati da processi diversi, risale dai contenuti interni al pulsante e riconosce gli identificatori delle cifre della Calcolatrice. Browser, app con privilegi elevati e superfici disegnate possono dare risultati parziali. Non è presente OCR. Se un’app non risponde entro due secondi, compare un avviso. Se resta bloccata, riapri Lucy.
 - Verifica permessi e dispositivi predefiniti se l’audio non funziona. L’ingresso richiede 16 kHz mono. Per reinstallare tutto, chiudi Lucy, rinomina le cartelle models e .voice ed esegui di nuovo lo script di installazione.
 

@@ -101,6 +101,26 @@ class BrainTests(unittest.TestCase):
         self.assertEqual(sent["temperature"], 0)
         self.assertEqual(sent["model"], "test")
 
+    def test_invoke_plan(self):
+        plan = self.ask('{"action":"invoke","target":"e2","say":"Premo Esporta."}')
+        self.assertEqual(plan, {"action": "invoke", "target": "e2", "say": "Premo Esporta."})
+        system = Model.seen[0]["messages"][0]["content"]
+        self.assertIn('"action":"invoke"', system)
+        self.assertIn("explicitly asks", system)
+
+    def test_rejects_invalid_invoke(self):
+        for reply in ('{"action":"invoke","target":"e9","say":"x"}', '{"action":"invoke","target":"e2"}',
+                      '{"action":"invoke","say":"x"}', '{"action":"invoke","target":"e2","say":"x","text":"hi"}',
+                      '{"action":"invoke","target":"e2","say":"' + "x" * 201 + '"}',
+                      '{"action":"invoke","target":"e2","say":"a\\nb"}', '{"action":"invoke","target":2,"say":"x"}',
+                      '{"action":"invoke","target":["e2"],"say":"x"}', '{"action":"Invoke","target":"e2","say":"x"}',
+                      '{"action":"type","target":"e2","say":"x"}', '{"action":"open","target":"e2","say":"x"}',
+                      '{"action":"run","say":"x"}'):
+            self.assertIsNone(self.ask(reply), reply)
+        # validate() itself must not raise on odd target types (plan() would hide it).
+        self.assertIsNone(brain.validate('{"action":"invoke","target":["e2"],"say":"x"}', {"e2"}))
+        self.assertIsNone(brain.validate('{"action":"invoke","target":{"a":1},"say":"x"}', {"e2"}))
+
     def test_answer_and_code_fence(self):
         self.assertEqual(self.ask('```json\n{"action":"answer","say":"Non vedo quel comando."}\n```'),
                          {"action": "answer", "say": "Non vedo quel comando."})
@@ -181,6 +201,12 @@ class ThinkProtocolTests(unittest.TestCase):
         kind, payload = message.split(" ", 1)
         self.assertEqual(kind, "plan")
         self.assertEqual(json.loads(base64.b64decode(payload)), {"action": "highlight", "target": "e2", "say": "Eccolo."})
+
+    def test_invoke_plan_message(self):
+        message = self.run_worker({"action": "invoke", "target": "e2", "say": "Premo."})
+        kind, payload = message.split(" ", 1)
+        self.assertEqual(kind, "plan")
+        self.assertEqual(json.loads(base64.b64decode(payload)), {"action": "invoke", "target": "e2", "say": "Premo."})
 
     def test_plan_none(self):
         self.assertEqual(self.run_worker(None), "plan-none")

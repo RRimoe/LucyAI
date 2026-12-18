@@ -4,7 +4,7 @@
 
 **English** · [Italiano](README.it.md)
 
-Lucy identifies controls under your pointer and answers a small set of spoken questions in English and Italian. Speech runs on the PC. This preview uses Windows UI Automation and local speech models. Free-form chat and autonomous actions are outside this release.
+Lucy identifies controls under your pointer and answers a small set of spoken questions in English and Italian. Speech runs on the PC. This preview uses Windows UI Automation and local speech models. In the optional **Act** mode it can also press a button, open an app or handle windows for you, always under the safety rules below. Free-form chat is outside this release.
 
 ## Try it on Windows
 
@@ -34,6 +34,13 @@ Right-click Lucy near the clock and open **Lingua / Language** to switch languag
 | Guide me to a command | “Where is the Export button?” · “Where do I click to save?” · “How do I print?” · “Show me Insert” |
 | List the main commands | “What can I click here?” |
 | Stop guiding | Ctrl + Alt + X · “Never mind” · switch window |
+| Change mode | Tray → **Modalità / Mode** · “Act mode” · “Guide me” · “Observe mode” |
+| Press a control (Act mode) | “Click Save” · “Press OK” |
+| Open an app from the Start menu (Act mode) | “Open Notepad” · “Open Calculator” |
+| Handle the window (Act mode) | “Close this window” · “Minimize” · “Maximize” · “Restore” · “Switch to Chrome” |
+| Page, clipboard and volume (Act mode) | “Scroll down/up” · “Go back” · “Copy” · “Volume up/down” · “Mute” |
+| Confirm or refuse a sensitive action | “Yes” · “Confirm” · “Go ahead” · “No” (within 10 seconds) |
+| Stop any action | Ctrl + Alt + X · “Stop” |
 | Greeting and help | “Can you hear me?” · “What can you do?” |
 | Cancel speech, listening or inspection | Ctrl + Alt + X |
 | Pause or resume monitoring | Ctrl + Alt + P · double-click tray icon |
@@ -44,14 +51,20 @@ If a shortcut is occupied, use the tray’s delayed actions and switch back to t
 
 ### Guide me
 
-Ask where a command is and Lucy reads the named buttons, menus, tabs, checkboxes and links of the active window, picks the best match (accents, synonyms such as save/salva and small spelling slips are tolerated) and frames it with a pulsing amber outline: “Here it is: the Export button. Click when you’re ready.” Lucy then waits up to 30 seconds for **your** click on that control and says “Done!”. Lucy never clicks for you. If several commands match, Lucy names them and asks you to repeat the full name. Switching window, Ctrl + Alt + X or “Never mind” ends the guide. Field contents, documents and password controls are never read; open pop-up menus are separate windows and are not searched yet.
+Ask where a command is and Lucy reads the named buttons, menus, tabs, checkboxes and links of the active window, picks the best match (accents, synonyms such as save/salva and small spelling slips are tolerated) and frames it with a pulsing amber outline: “Here it is: the Export button. Click when you’re ready.” Lucy then waits up to 30 seconds for **your** click on that control and says “Done!”. In Guide me mode Lucy never clicks for you. If several commands match, Lucy names them and asks you to repeat the full name. Switching window, Ctrl + Alt + X or “Never mind” ends the guide. Field contents, documents and password controls are never read; open pop-up menus are separate windows and are not searched yet.
 
-**Optional local model (off by default).** When a request is not understood, Lucy can ask a language model running on this PC. Start an OpenAI-compatible server such as llama.cpp `llama-server` and create `models\llm.json` with `{"url": "http://127.0.0.1:8080/v1", "model": "your-model"}`. Only loopback addresses are accepted, proxies and redirects are ignored, and the model receives your sentence plus the list of command names, marked as data. Its reply must be a strict JSON plan that can only point at a listed control or answer in one short sentence. Requires the speech install. Delete the file to turn it off.
+### Modes
+
+Choose a mode from the tray (**Modalità / Mode**) or by voice. **Observe** only answers: asked to act, Lucy says what she would do and touches nothing. **Guide me** (the default) highlights the control and waits for your click, as above; for window and system actions she explains and offers Act mode. **Act** lets Lucy carry out a small, fixed set of actions: press a named control of the active window (through UI Automation, with a click at its centre only if the control offers nothing else), close, minimize, maximize or restore the window, switch to another open window, scroll, go back, copy the selection, change the volume, or open an app **only** from your Start menu shortcuts (plus built-in Calculator, Notepad, Paint, Snipping Tool and Photos). Lucy never types text, runs commands or opens arbitrary paths.
+
+**Safety in Act mode.** Ctrl + Alt + X stops any action at once. Before each step Lucy checks that the same window of the same app is still in front, and if you are moving the mouse or typing she waits briefly and then gives up: your hands always win. Closing a window, and pressing anything named like send, delete, buy, pay, order, publish, sign out, uninstall or “don’t save”, needs a spoken “yes” within 10 seconds. Lucy refuses password fields, apps running as administrator, terminals (for Ctrl + C) and her own windows, and closes windows the polite way (like the title-bar ×), never by ending a process. After each action she checks the result where she can and tells you. Each action is written as one line (time, mode, action, app, control role and name, outcome; never typed text or field contents) to `%LOCALAPPDATA%\LucyAI\actions.log`, kept to about 1 MB; open it from the tray with **Registro azioni / Action log**.
+
+**Optional local model (off by default).** When a request is not understood, Lucy can ask a language model running on this PC. Start an OpenAI-compatible server such as llama.cpp `llama-server` and create `models\llm.json` with `{"url": "http://127.0.0.1:8080/v1", "model": "your-model"}`. Only loopback addresses are accepted, proxies and redirects are ignored, and the model receives your sentence plus the list of command names, marked as data. Its reply must be a strict JSON plan that can only point at a listed control, ask to press one (carried out only in Act mode, through the same checks; otherwise it is just highlighted) or answer in one short sentence. Requires the speech install. Delete the file to turn it off.
 
 ## Privacy and limitations
 
 - The badge shows the foreground process. On inspection the bubble displays a window title, role and selected command labels. Labels can contain private information and be read aloud. Mute or pause before sharing your screen. Password controls are excluded from highlighting and field values are never requested.
-- No screenshot capture, remote inference, simulated clicks or keystrokes. Lucy does not save recordings or transcripts. Changing foreground windows cancels the request. The speech worker communicates over local pipes and loads weights from the project folder.
+- No screenshot capture or remote inference. Simulated clicks and keys happen only in Act mode, for the actions listed above. Lucy does not save recordings or transcripts. Changing foreground windows cancels the request. The speech worker communicates over local pipes and loads weights from the project folder.
 - UI Automation may omit buttons, especially in elevated apps, browsers and custom canvases. Hosted controls from a different process must have a verified child window. Calculator digit IDs and nested button content receive special handling. No OCR. Slow providers time out after two seconds. Restart Lucy if the provider remains blocked.
 - Check microphone permissions and default audio devices if listening fails. Input expects 16 kHz mono. For a fresh model installation close Lucy, rename the local models and .voice folders, then rerun the installer.
 

@@ -34,6 +34,12 @@ namespace LucyAI
             quitItem, italianItem, englishItem, installItem, otherVoice;
         private readonly DispatcherTimer listenDelay = new DispatcherTimer();
         private readonly DispatcherTimer guideTimer = new DispatcherTimer();
+        private readonly DispatcherTimer confirmTimer = new DispatcherTimer();
+        private readonly Forms.MenuItem observeItem, guideItem, actItem, logItem;
+        private readonly Executor executor = new Executor();
+        private Mode mode = Mode.Guide;
+        private Plan pending;
+        private bool ponderingAct;
         private ClickWatch watch;
         private IntPtr guideWindow;
         private DateTime guideEnd;
@@ -43,6 +49,10 @@ namespace LucyAI
         private int busy;
         private bool disposed, top;
         private string app = "";
+
+        // Guide me by default. The lead's settings code reads ModeChanged to persist the choice.
+        internal Mode CurrentMode { get { return mode; } }
+        internal event Action<Mode> ModeChanged;
 
         [STAThread]
         public static void Main()
@@ -99,13 +109,18 @@ namespace LucyAI
                 Configure(voice.Speaker == Lang.Secondary ? Lang.Primary : Lang.Secondary);
             });
             quitItem = new Forms.MenuItem("", delegate { Dispose(); Application.Current.Shutdown(); });
+            observeItem = new Forms.MenuItem("", delegate { SetMode(Mode.Observe, false); }) { RadioCheck = true };
+            guideItem = new Forms.MenuItem("", delegate { SetMode(Mode.Guide, false); }) { RadioCheck = true };
+            actItem = new Forms.MenuItem("", delegate { SetMode(Mode.Act, false); }) { RadioCheck = true };
+            logItem = new Forms.MenuItem("", delegate { OpenLog(); });
             italianItem = new Forms.MenuItem("Italiano", delegate { Language(false); });
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             var menu = new Forms.ContextMenu(new[] {
                 new Forms.MenuItem("LucyAI   ·   0.3.0") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, stopItem,
+                new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }),
-                panelItem, installItem, previewItem, otherVoice, muteItem, duplexItem,
+                logItem, panelItem, installItem, previewItem, otherVoice, muteItem, duplexItem,
                 new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
             });
             menu.Popup += delegate { LocalizeMenu(); };
@@ -118,6 +133,13 @@ namespace LucyAI
             refresh.Tick += delegate { Sync(false); };
             guideTimer.Interval = TimeSpan.FromMilliseconds(150);
             guideTimer.Tick += delegate { GuideTick(); };
+            confirmTimer.Interval = TimeSpan.FromSeconds(Actions.ConfirmSeconds);
+            confirmTimer.Tick += delegate {
+                if (pending == null) { confirmTimer.Stop(); return; }
+                ActionLog.Write(pending, "expired");
+                DropPending();
+                overlay.Message("LUCY", app, Lang.T("Nessuna conferma: lascio stare.", "No confirmation, so I left it."), "", 4);
+            };
             Resume();
             Welcome();
         }
@@ -137,6 +159,13 @@ namespace LucyAI
 
         private void LocalizeMenu()
         {
+            observeItem.Checked = mode == Mode.Observe;
+            guideItem.Checked = mode == Mode.Guide;
+            actItem.Checked = mode == Mode.Act;
+            observeItem.Text = Lang.T("Osserva (rispondo soltanto)", "Observe (answers only)");
+            guideItem.Text = Lang.T("Guidami (ti mostro dove cliccare)", "Guide me (I show where to click)");
+            actItem.Text = Lang.T("Agisci (posso cliccare per te)", "Act (I may click for you)");
+            logItem.Text = Lang.T("Registro azioni", "Action log");
             italianItem.Checked = !Lang.English;
             englishItem.Checked = Lang.English;
             inspectItem.Text = Lang.T("Ispeziona tra 3 secondi", "Inspect in 3 seconds");
@@ -204,6 +233,7 @@ namespace LucyAI
             IntPtr hwnd = Native.GetForegroundWindow();
             if (!force && hwnd == session.Window) return;
             StopGuide();
+            DropPending(); // A confirmation belongs to the window it was asked in.
             seen = null;
             voice.Stop();
             session.Focus(hwnd);
@@ -261,6 +291,9 @@ namespace LucyAI
                     voice.Duplex = duplexItem.Checked = command == "duplex";
                     break;
                 case "stop": Cancel(); break;
+                case "mode-observe": case "mode-guide": case "mode-act":
+                    SetMode(Actions.ParseMode(command).Value, false);
+                    break;
                 case "preview":
                     if (session.Paused) return;
                     Sync(false);
@@ -286,7 +319,15 @@ namespace LucyAI
             tray.ShowBalloonTip(5000, "LucyAI", message, Forms.ToolTipIcon.Info);
         }
 
+        // Kill switch (Ctrl+Alt+X, "stop", tray): also drops any running or pending action.
         private void Cancel()
+        {
+            executor.Abort();
+            DropPending();
+            Quiet();
+        }
+
+        private void Quiet()
         {
             listenDelay.Stop();
             delay.Stop();
@@ -302,7 +343,7 @@ namespace LucyAI
         {
             if (disposed || session.Paused) return;
             Sync(false);
-            Cancel();
+            Quiet(); // Keep a pending confirmation: the answer comes through this request.
             if (!voice.Ready)
             {
                 overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Attiviamo la voce", "Set up speech"), Lang.T("Esegui InstallaVoce.cmd nella cartella di Lucy.", "Run InstallVoice.cmd in the Lucy folder."),
@@ -363,16 +404,168 @@ namespace LucyAI
                 case "app": Reply(Lang.T("Sei in ", "You’re in ") + app + "."); return;
                 case "hello": Reply(Lang.T("Ciao, ti sento! Sono Lucy.", "Hi, I can hear you! I’m Lucy.")); return;
                 case "help":
-                    Reply(Lang.T("Chiedimi che tasto è, dove sei, oppure dov’è un comando: per esempio «dov’è Salva?». Ti mostro dove cliccare.",
-                                 "Ask me what button this is, where you are, or where a command is, like “where is Save?”. I’ll show you where to click."));
+                    Reply(Lang.T("Chiedimi che tasto è, dove sei, oppure dov’è un comando: per esempio «dov’è Salva?». Ti mostro dove cliccare. " +
+                                 "In modalità Agisci posso anche premere un pulsante, aprire un’app, cambiare finestra o scorrere: per esempio «clicca Salva» o «apri Calcolatrice». " +
+                                 "Ctrl + Alt + X mi ferma sempre.",
+                                 "Ask me what button this is, where you are, or where a command is, like “where is Save?”. I’ll show you where to click. " +
+                                 "In Act mode I can also press a button, open an app, switch windows or scroll, like “click Save” or “open Notepad”. " +
+                                 "Ctrl + Alt + X always stops me."));
                     return;
                 case "guide": Perceive(delegate(Snapshot snapshot) { GuideTo(snapshot, intent.Argument, heard); }); return;
                 case "list": Perceive(ListCommands); return;
+                case "mode": SetMode(Actions.ParseMode(intent.Argument).Value, true); return;
+                case "yes": Confirm(); return;
+                case "no":
+                    if (pending == null) { Reply(Lang.T("Va bene.", "Okay.")); return; }
+                    ActionLog.Write(pending, "declined");
+                    DropPending();
+                    Reply(Lang.T("Va bene, non lo faccio.", "Okay, I won’t."));
+                    return;
+                case "click":
+                    if (mode == Mode.Observe) { Reply(Actions.Describe(Gate.Describe, Verb.Invoke, intent.Argument)); return; }
+                    Perceive(delegate(Snapshot snapshot) {
+                        if (mode == Mode.Act) ActOn(snapshot, intent.Argument, heard);
+                        else GuideTo(snapshot, intent.Argument, heard);
+                    });
+                    return;
                 default:
-                    if (voice.Planner) { Perceive(delegate(Snapshot snapshot) { Think(heard, snapshot); }); return; }
+                    Verb verb;
+                    if (Actions.FromIntent(intent, out verb)) { Request(verb, intent.Argument); return; }
+                    if (voice.Planner) { Perceive(delegate(Snapshot snapshot) { Think(heard, snapshot, true); }); return; }
                     Reply(NotUnderstood());
                     return;
             }
+        }
+
+        // Mode switch from the tray, the settings panel (Configure "mode-…") or by voice.
+        internal void SetMode(Mode value, bool announce)
+        {
+            if (disposed) return;
+            bool changed = value != mode;
+            if (changed) { Cancel(); mode = value; }
+            LocalizeMenu();
+            if (changed && ModeChanged != null) ModeChanged(value);
+            string text = value == Mode.Observe ?
+                Lang.T("Modalità Osserva: rispondo e basta, non tocco nulla.", "Observe mode: I only answer and touch nothing.") :
+                value == Mode.Guide ?
+                Lang.T("Modalità Guidami: ti mostro dove cliccare, clicchi tu.", "Guide me mode: I show you where to click, you click.") :
+                Lang.T("Modalità Agisci: posso cliccare e usare le finestre per te. Ctrl + Alt + X mi ferma.",
+                       "Act mode: I may click and handle windows for you. Ctrl + Alt + X stops me.");
+            if (announce && !session.Paused) Reply(text);
+            else overlay.Message(Lang.T("MODALITÀ", "MODE"), "LucyAI", text, "", 5);
+        }
+
+        private void OpenLog()
+        {
+            if (!System.IO.File.Exists(ActionLog.File)) { Notify(Lang.T("Il registro azioni è vuoto.", "The action log is empty.")); return; }
+            try { System.Diagnostics.Process.Start("notepad.exe", "\"" + ActionLog.File + "\"").Dispose(); }
+            catch (Exception) { Notify(ActionLog.File); }
+        }
+
+        private void DropPending()
+        {
+            confirmTimer.Stop();
+            if (pending == null) return;
+            pending = null;
+            if (watch == null) overlay.Beacon(Rect.Empty);
+        }
+
+        private Plan NewPlan(Verb verb, string label)
+        {
+            var hwnd = session.Window;
+            return new Plan { Verb = verb, Mode = mode, Window = hwnd, Pid = Desktop.ProcessId(hwnd), App = app, Label = label ?? "" };
+        }
+
+        // Window and system actions: resolve the target only when Lucy may really act.
+        private void Request(Verb verb, string spoken)
+        {
+            var plan = NewPlan(verb, spoken);
+            if (mode != Mode.Act) { Propose(plan, null); return; }
+            List<string> ambiguous;
+            if (verb == Verb.Open)
+            {
+                var shortcut = Shortcuts.Find(Shortcuts.List(), spoken, out ambiguous);
+                if (shortcut == null) { NotFound(ambiguous, Lang.T("Non trovo «", "I can’t find “") + spoken + Lang.T("» nel menu Start.", "” in the Start menu.")); return; }
+                plan.Label = shortcut.Name;
+                plan.Launch = shortcut.Launch;
+            }
+            else if (verb == Verb.Switch)
+            {
+                var window = TopWindows.Find(TopWindows.Visible(), spoken, out ambiguous);
+                if (window == null) { NotFound(ambiguous, Lang.T("Non vedo una finestra di «", "I don’t see a “") + spoken + Lang.T("».", "” window.")); return; }
+                plan.Label = TopWindows.TitleApp(window.Title);
+                plan.Destination = window.Handle;
+                plan.DestinationPid = window.Pid;
+            }
+            else plan.Label = "";
+            Propose(plan, null);
+        }
+
+        private void NotFound(List<string> ambiguous, string missing)
+        {
+            if (ambiguous.Count > 1)
+                Reply(Lang.T("Ne vedo più di uno: ", "I see more than one: ") + String.Join(Lang.T(" oppure ", " or "), ambiguous.ToArray()) + ". " +
+                      Lang.T("Ripeti con il nome completo.", "Say the full name."));
+            else Reply(missing);
+        }
+
+        // Act mode, control actions: same matching as Guide me, then the mode gate.
+        private void ActOn(Snapshot snapshot, string target, string heard)
+        {
+            if (snapshot == null) { Reply(Unreadable()); return; }
+            var chosen = Intent.Choose(Intent.Rank(snapshot.Elements, target));
+            if (chosen.Count == 1)
+            {
+                var plan = NewPlan(Verb.Invoke, chosen[0].Name);
+                plan.Element = chosen[0];
+                Propose(plan, null);
+                return;
+            }
+            if (chosen.Count > 1) { GuideTo(snapshot, target, heard); return; }
+            if (voice.Planner) { Think(heard, snapshot, true); return; }
+            Reply(Lang.T("Non trovo «", "I can’t find “") + target + Lang.T("» in questa finestra.", "” in this window."));
+        }
+
+        // The one place where a plan meets the mode: describe, highlight, ask, confirm or execute.
+        private void Propose(Plan plan, string lead)
+        {
+            var gate = Actions.Decide(mode, plan.Verb, Actions.Sensitive(plan));
+            plan.Mode = mode;
+            switch (gate)
+            {
+                case Gate.Highlight: StartGuide(plan.Element, lead); return;
+                case Gate.Describe: case Gate.AskAct: Reply(Actions.Describe(gate, plan.Verb, plan.Label)); return;
+                case Gate.Confirm:
+                    StopGuide();
+                    pending = plan;
+                    confirmTimer.Stop();
+                    confirmTimer.Start();
+                    if (plan.Element != null) overlay.Beacon(plan.Element.Bounds);
+                    Reply(Actions.Describe(gate, plan.Verb, plan.Label));
+                    return;
+                default: Execute(plan, lead); return;
+            }
+        }
+
+        private void Confirm()
+        {
+            var plan = pending;
+            if (plan == null) { Reply(Lang.T("Non c’è niente da confermare.", "There’s nothing to confirm.")); return; }
+            DropPending();
+            if (mode != Mode.Act) { Reply(Actions.Report(plan.Verb, plan.Label, "refused:mode")); return; }
+            Execute(plan, null);
+        }
+
+        private void Execute(Plan plan, string lead)
+        {
+            overlay.Message(Lang.T("AGISCI", "ACT"), String.IsNullOrEmpty(plan.Label) ? app : plan.Label,
+                String.IsNullOrEmpty(lead) ? Lang.T("Ci penso io…", "On it…") : lead,
+                canStop ? Lang.T("Ctrl + Alt + X    ·    Ferma", "Ctrl + Alt + X    ·    Stop") : Lang.T("Ferma dal menu", "Stop from the tray"), 5);
+            executor.Run(plan, delegate(string report) {
+                if (disposed) return;
+                seen = null; // The action probably changed the window.
+                Reply(report);
+            });
         }
 
         private static string NotUnderstood()
@@ -465,9 +658,11 @@ namespace LucyAI
         }
 
         // Level 1, optional: only reached when Level 0 has no answer and models\llm.json exists.
-        private void Think(string heard, Snapshot snapshot)
+        // mayAct: the request asked for an action (or was not a question), so an "invoke" plan may act.
+        private void Think(string heard, Snapshot snapshot, bool mayAct = false)
         {
             pondering = snapshot;
+            ponderingAct = mayAct;
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"), Lang.T("Modello locale", "Local model"), 30);
             voice.Think(Perception.Payload(heard, app, snapshot, 12000));
         }
@@ -493,9 +688,18 @@ namespace LucyAI
             if (say.Length == 0 || say.Length > 200) { Reply(NotUnderstood()); return; }
             if (action == "answer") { Reply(say); return; }
             Element element = null;
-            if (action == "highlight" && snapshot != null && snapshot.Window == session.Window &&
+            if ((action == "highlight" || action == "invoke") && snapshot != null && snapshot.Window == session.Window &&
                 plan.TryGetValue("target", out target)) element = snapshot.Find(target);
             if (element == null) { Reply(NotUnderstood()); return; }
+            // The model may ask to press a control; only Act mode and an action request let it through
+            // the same gate as spoken commands. Everything else is downgraded to pointing.
+            if (action == "invoke" && ponderingAct && mode == Mode.Act)
+            {
+                var invoke = NewPlan(Verb.Invoke, element.Name);
+                invoke.Element = element;
+                Propose(invoke, say);
+                return;
+            }
             StartGuide(element, say);
         }
 

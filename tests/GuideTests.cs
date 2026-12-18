@@ -50,8 +50,8 @@ namespace LucyAI
             check(Is("Dov'è Annulla?", "guide", "annulla"), "annulla as a target, not a command");
             check(Is("Dove sono?", "app", "") && Is("Where am I?", "app", "") && Is("Cosa puoi fare?", "help", ""),
                 "existing whole-sentence commands win");
-            check(Is("Come stai?", "unknown", "") && Is("Apri il browser", "unknown", "") && Is("How are you?", "unknown", ""),
-                "no guide without a guide phrase, no autonomous actions");
+            check(Is("Come stai?", "unknown", "") && Is("Fai tutto tu", "unknown", "") && Is("How are you?", "unknown", ""),
+                "no guide without a guide phrase, no free-form requests");
             check(SpeechText.Command("Lucy, dov'è Salva?") == "guide", "SpeechText.Command exposes the new kind");
 
             var word = new List<Element> {

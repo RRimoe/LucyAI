@@ -6,8 +6,8 @@ using System.Text.RegularExpressions;
 
 namespace LucyAI
 {
-    // Level 0: deterministic Italian + English parsing. Every result only reads, points or talks;
-    // nothing here can make Lucy click, type or launch anything.
+    // Level 0: deterministic Italian + English parsing. Parsing never acts: action kinds (click, open,
+    // switch, do) only become actions through Program's mode gate and the Executor's safety checks.
     internal sealed class Intent
     {
         internal readonly string Kind;
@@ -39,6 +39,46 @@ namespace LucyAI
             new Regex(@"^what can i (?:click|press|do|use|tap)(?: here| on this screen| in this window)?$"),
             new Regex(@"^what (?:buttons|commands|options) (?:are there|can i use|do you see|do i have)(?: here)?$"),
             new Regex(@"^(?:show me|list|tell me) (?:the )?(?:buttons|commands)(?: here)?$")
+        };
+
+        // Whole-sentence commands with a fixed argument ("kind:argument", pattern).
+        private const string WindowTail = @"(?: (?:la|questa) finestra| finestra| (?:this|the) window| window| (?:questa|la|l) app| (?:questo|il) programma| (?:this|the) app)?";
+        private const string PageTail = @"(?: la pagina| nella pagina| the page| un po| a bit)?";
+        private static readonly string[] CommandSpec = {
+            "do:minimize", @"(?:riduci(?: a icona)?|minimizza|minimize|minimise)" + WindowTail,
+            "do:maximize", @"(?:ingrandisci|massimizza|maximize|maximise)" + WindowTail,
+            "do:restore", @"(?:ripristina(?: giu)?|restore(?: down)?)" + WindowTail,
+            "do:close", @"(?:chiudi|close)" + WindowTail,
+            "do:scroll-down", @"(?:scorri(?: in| verso il)? (?:giu|basso)|scendi|vai giu|scroll down|page down)" + PageTail,
+            "do:scroll-up", @"(?:scorri(?: in| verso l)? (?:su|alto)|sali|vai su|scroll up|page up)" + PageTail,
+            "do:back", @"(?:torna indietro|vai indietro|indietro|pagina precedente|go back|back|previous page)",
+            "do:copy", @"(?:copia|copy)(?: (?:questo|questa|quello|il testo|la selezione|this|that|it|the text|the selection))?",
+            "do:volume-up", @"(?:alza(?: il)? volume|alza l audio|aumenta(?: il)? volume|volume su|piu volume|volume up|turn (?:the )?volume up|turn up(?: the)? volume|louder)",
+            "do:volume-down", @"(?:abbassa(?: il)? volume|abbassa l audio|diminuisci(?: il)? volume|volume giu|meno volume|volume down|turn (?:the )?volume down|turn down(?: the)? volume|quieter)",
+            "do:mute", @"(?:muto|metti(?: in| il)? muto|togli(?: l)? audio|togli il muto|silenzia(?: l audio| il volume)?|disattiva(?: l)? audio|riattiva(?: l)? audio|mute|unmute|mute (?:the )?(?:sound|audio|volume))",
+            "mode:observe", @"(?:(?:modalita|modo) osserva|solo osserva|osserva(?: soltanto| e basta| solo)?|observe(?: mode| only)?|just observe|watch only|only watch)",
+            "mode:guide", @"(?:(?:modalita|modo) guid(?:ami|a)|guidami|guide(?: me)?(?: mode)?)",
+            "mode:act", @"(?:(?:modalita|modo) (?:agisci|azione)|agisci|act(?: mode)?|action mode|act for me)",
+            "yes:", @"(?:si|si grazie|si procedi|si conferma|si vai|conferma|confermo|procedi|vai pure|fallo|fallo pure|yes|yes please|yeah|confirm|go ahead|yes go ahead|do it)",
+            "no:", @"(?:no|no grazie|non farlo|non lo fare|no thanks|no thank you|don t|dont|do not|don t do it)"
+        };
+        private static readonly Regex[] Commands = BuildCommands();
+
+        private static Regex[] BuildCommands()
+        {
+            var commands = new Regex[CommandSpec.Length / 2];
+            for (int i = 0; i < commands.Length; i++) commands[i] = new Regex("^" + CommandSpec[2 * i + 1] + "$");
+            return commands;
+        }
+
+        // Actions with a spoken target. Group "t" is the control, app or window name.
+        private static readonly Regex Click = new Regex(@"^(?:clicca|clicchi|clic|cliccami|fai clic|fai click|premi|premimi|schiaccia|tocca|click|press|tap|hit)(?: (?:su|sul|sulla|sullo|sui|sugli|on))? (?<t>.+)$");
+        private static readonly Regex Open = new Regex(@"^(?:apri|aprimi|avvia|lancia|open|launch|start)(?: (?:l app|l applicazione|il programma|the app|the program|app))? (?<t>.+)$");
+        private static readonly Regex Switch = new Regex(@"^(?:passa a|passa ad|passa al|passa alla|vai a|vai ad|vai al|vai alla|vai su|torna a|torna su|switch to|switch over to|go to|change to|bring up) (?<t>.+)$");
+        // Words that mean "a control inside this window", so "apri il menu File" clicks rather than launches.
+        private static readonly Regex InWindow = new Regex(@"\b(?:menu|scheda|tab|pulsante|bottone|button)\b");
+        private static readonly HashSet<string> AppWords = new HashSet<string>(StringComparer.Ordinal) {
+            "finestra", "window", "app", "applicazione", "programma", "program", "application"
         };
 
         // Words that frame a request but never name a control.
@@ -121,6 +161,8 @@ namespace LucyAI
             if (kind != null) return new Intent(kind, "");
             foreach (var list in Lists)
                 if (list.IsMatch(s)) return new Intent("list", "");
+            Intent action = Act(s);
+            if (action != null) return action;
             foreach (var guide in Guides)
             {
                 var match = guide.Match(s);
@@ -129,6 +171,27 @@ namespace LucyAI
                 return target.Length == 0 ? new Intent("unknown", "") : new Intent("guide", target);
             }
             return new Intent("unknown", "");
+        }
+
+        private static Intent Act(string s)
+        {
+            for (int i = 0; i < Commands.Length; i++)
+                if (Commands[i].IsMatch(s))
+                {
+                    string[] spec = CommandSpec[2 * i].Split(':');
+                    return new Intent(spec[0], spec[1]);
+                }
+            var match = Click.Match(s);
+            string kind = "click";
+            if (!match.Success) { match = Open.Match(s); kind = "open"; }
+            if (!match.Success) { match = Switch.Match(s); kind = "switch"; }
+            if (!match.Success) return null;
+            string spoken = match.Groups["t"].Value;
+            if (kind == "open" && InWindow.IsMatch(spoken)) kind = "click";
+            var words = Content(spoken);
+            if (kind != "click") words.RemoveAll(delegate(string word) { return AppWords.Contains(word); });
+            string target = String.Join(" ", words.ToArray());
+            return target.Length == 0 ? new Intent("unknown", "") : new Intent(kind, target);
         }
 
         // Whole-sentence commands only: "non andare in pausa" must not pause.
