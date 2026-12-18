@@ -108,6 +108,14 @@ def capture(cancel, ticket, vad, microphone):
             return vad.front.samples
 
 
+def language(voice):
+    if voice in ("if_sara", "im_nicola"):
+        return "it"
+    if voice in ("af_heart", "am_michael"):
+        return "en-us"
+    raise ValueError("Unsupported voice")
+
+
 def speak(cancel, ticket, voice, encoded, interrupt):
     import sounddevice as sd
     text = base64.b64decode(encoded).decode("utf-8")
@@ -119,7 +127,7 @@ def speak(cancel, ticket, voice, encoded, interrupt):
     for sentence in re.split(r"(?<=[.!?])\s+", text):
         if not sentence or cancel.is_set():
             continue
-        audio, rate = tts.create(sentence, voice=voice, speed=1.0, lang="it")
+        audio, rate = tts.create(sentence, voice=voice, speed=1.0, lang=language(voice))
         if cancel.is_set():
             return
         vad = detector() if interrupt else None
@@ -153,8 +161,9 @@ def check():
     import sounddevice
     tts = load_speaker()
     asr = load_recognizer()
-    for voice in ["if_sara", "im_nicola"]:
-        audio, rate = tts.create("Ciao Lucy, che cosa sto indicando?", voice=voice, speed=1.0, lang="it")
+    for voice in ["if_sara", "im_nicola", "af_heart", "am_michael"]:
+        phrase = "Ciao Lucy, che cosa sto indicando?" if language(voice) == "it" else "Hello Lucy, what am I pointing at?"
+        audio, rate = tts.create(phrase, voice=voice, speed=1.0, lang=language(voice))
         if len(audio) < rate * .6 or not np.isfinite(audio).all():
             raise ValueError("Sintesi non valida")
         # In-memory loopback: exercise all three models without opening a device.

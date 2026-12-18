@@ -5,7 +5,7 @@
   "build": { "frontendDist": "../dist" },
   "app": {
     "windows": [{
-      "title": "LucyAI  ·  Voce e ascolto",
+      "title": "LucyAI  ·  0.2",
       "width": 510, "height": 615, "minWidth": 450, "minHeight": 530,
       "center": true, "resizable": true
     }],

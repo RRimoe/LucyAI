@@ -6,6 +6,7 @@ struct State {
     installed: bool,
     voice: String,
     duplex: bool,
+    english: bool,
 }
 
 fn installed(root: &Path) -> bool {
@@ -23,20 +24,21 @@ fn state() -> Result<State, String> {
         installed: installed(&root),
         voice: env::var("LUCY_VOICE").unwrap_or_else(|_| "if_sara".into()),
         duplex: env::var("LUCY_DUPLEX").as_deref() == Ok("1"),
+        english: env::var("LUCY_LANG").as_deref() == Ok("en"),
     })
 }
 
 fn allowed(message: &str) -> bool {
-    matches!(message, "if_sara" | "im_nicola" | "mute" | "duplex" | "single" | "preview" | "stop" | "install")
+    matches!(message, "if_sara" | "im_nicola" | "af_heart" | "am_michael" | "mute" | "duplex" | "single" | "preview" | "stop" | "install")
 }
 
 #[tauri::command]
 fn send(message: String) -> Result<(), String> {
     if !allowed(&message) {
-        return Err("Comando sconosciuto".into());
+        return Err("Unknown command".into());
     }
     if env::var_os("LUCY_VOICE").is_none() {
-        return Err("Apri il pannello dal menu di Lucy.".into());
+        return Err("Open this panel from LucyAI.".into());
     }
     let mut pipe = io::stdout().lock();
     writeln!(pipe, "lucy:{message}").and_then(|_| pipe.flush()).map_err(|e| e.to_string())
@@ -46,7 +48,7 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![state, send])
         .run(tauri::generate_context!())
-        .expect("Avvio del pannello di Lucy");
+        .expect("Starting LucyAI");
 }
 
 #[cfg(test)]

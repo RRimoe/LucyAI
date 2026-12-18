@@ -4,6 +4,7 @@ cd /d "%~dp0"
 set "fx=%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319"
 if not exist "%fx%\csc.exe" set "fx=%SystemRoot%\Microsoft.NET\Framework\v4.0.30319"
 if not exist "%fx%\csc.exe" (
+  echo Windows 10 or 11 with .NET Framework 4.8 is required.
   echo Serve .NET Framework 4.8 su Windows 10 o 11.
   exit /b 1
 )
