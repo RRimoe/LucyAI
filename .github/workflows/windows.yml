@@ -25,19 +25,28 @@ jobs:
   models:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[models]')
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-      - name: Test offline speech loop without devices
+      # No setup-python: the installer must bring its own Python whatever the runner has.
+      - name: Install with the one-click installer (uv, private Python, models, self-test)
         shell: cmd
+        run: call Install.cmd test
+      - name: Check the private environment
+        shell: pwsh
         run: |
-          python -m venv .voice
-          call InstallaVoce.cmd test
+          $info = & .voice\Scripts\python.exe -I -c "import sys; print(sys.version_info[:2] == (3, 12), sys.base_prefix)"
+          Write-Host $info
+          if (-not $info.StartsWith('True ')) { throw 'Lucy must run on its private Python 3.12' }
+          $private = (Resolve-Path .python).Path
+          if (-not $info.Substring(5).StartsWith($private, [StringComparison]::OrdinalIgnoreCase)) { throw "Base Python is not in $private" }
+          if (-not (Test-Path models\ready)) { throw 'models\ready missing' }
+          if (-not (Test-Path bin\LucyAI.stamp)) { throw 'bin\LucyAI.stamp missing' }
+      - name: Rerun is quick and resumable
+        shell: cmd
+        run: call InstallaVoce.cmd test
   panel:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[panel]')
     runs-on: windows-latest

@@ -15,3 +15,7 @@ Thumbs.db
 /panel/src-tauri/target/
 /panel/src-tauri/gen/
 __pycache__/
+# Private speech runtime created by scripts/install.ps1
+/tools/
+/.python/
+/.uv-cache/

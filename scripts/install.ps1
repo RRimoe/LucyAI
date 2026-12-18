@@ -1,0 +1,527 @@
+<#
+.SYNOPSIS
+    LucyAI installer / Installazione di LucyAI.
+
+.DESCRIPTION
+    Everything stays inside the Lucy folder:
+      bin\LucyAI.exe   desktop app (prebuilt from a release, or compiled with build.cmd)
+      tools\uv.exe     uv, pinned and verified with SHA-256
+      .python\         private Python 3.12 managed by uv
+      .voice\          virtual environment used by Lucy (.voice\Scripts\python.exe)
+      .uv-cache\       package cache
+      models\          speech models
+    PATH, the registry and any system Python are never modified.
+    Uninstall: close Lucy, delete the folder and the two LucyAI shortcuts.
+
+    Windows PowerShell 5.1 compatible. Keep this file ASCII-only.
+
+.EXAMPLE
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -Test
+#>
+[CmdletBinding()]
+param(
+    # Desktop only: no speech models.
+    [switch]$SkipVoice,
+    # Speech only (InstallaVoce.cmd, tray menu).
+    [switch]$VoiceOnly,
+    # Non-interactive check: no shortcuts, no launch, stop at the first error.
+    [switch]$Test,
+    [switch]$NoShortcuts,
+    [switch]$NoLaunch,
+    # Advanced: skip uv and use an existing .voice or a Python 3.12/3.11/3.13 from the py launcher.
+    [switch]$SystemPython
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 2.0
+# The Invoke-WebRequest progress bar makes downloads very slow in Windows PowerShell 5.1.
+$ProgressPreference = 'SilentlyContinue'
+
+# uv release and the SHA-256 of its Windows x64 ZIP, from the published .sha256 file.
+$UvVersion = '0.11.32'
+$UvAsset = 'uv-x86_64-pc-windows-msvc.zip'
+$UvSha256 = 'acfde570451cfdb8689fa159a138ee805ba4e241c466432750302c86254b0984'
+$PythonVersion = '3.12'
+# Fallback interpreters (py launcher) when uv cannot be downloaded, in order of preference.
+$FallbackVersions = @('3.12', '3.11', '3.13')
+$NeededBytes = 3GB
+
+$Root = Split-Path -Parent $PSScriptRoot
+$VoiceDir = Join-Path $Root '.voice'
+$VenvPython = Join-Path $VoiceDir 'Scripts\python.exe'
+$PrivatePython = Join-Path $Root '.python'
+$Exe = Join-Path $Root 'bin\LucyAI.exe'
+
+$script:StepIndex = 0
+$script:StepCount = 5
+if ($VoiceOnly) { $script:StepCount = 2 }
+
+function Write-Step([string]$En, [string]$It) {
+    $script:StepIndex++
+    Write-Host ''
+    Write-Host ('[{0}/{1}] {2}' -f $script:StepIndex, $script:StepCount, $En) -ForegroundColor Cyan
+    Write-Host ('      {0}' -f $It) -ForegroundColor Cyan
+}
+
+function Write-Info([string]$En, [string]$It) {
+    Write-Host ('  ' + $En)
+    if ($It) { Write-Host ('  ' + $It) -ForegroundColor DarkGray }
+}
+
+function Write-Warn([string]$En, [string]$It) {
+    Write-Host ('  ' + $En) -ForegroundColor Yellow
+    if ($It) { Write-Host ('  ' + $It) -ForegroundColor Yellow }
+}
+
+function New-Failure([string]$En, [string]$It) {
+    return New-Object System.Exception ($En + [Environment]::NewLine + $It)
+}
+
+# Runs a native program, shows its output and returns the exit code.
+# stderr is not redirected: in Windows PowerShell 5.1 that would turn progress lines into errors.
+function Invoke-Tool([string]$FilePath, [string[]]$Arguments) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $FilePath @Arguments | Out-Host
+        return $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previous
+    }
+}
+
+# Runs a native program quietly and returns its trimmed stdout, or $null on failure.
+function Get-ToolOutput([string]$FilePath, [string[]]$Arguments) {
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        # Empty stdin: a program that asks a question (for example to install a Python) gets "no".
+        $text = $null | & $FilePath @Arguments 2>$null | Out-String
+        if ($LASTEXITCODE -ne 0) { return $null }
+        return $text.Trim()
+    }
+    catch {
+        return $null
+    }
+    finally {
+        $ErrorActionPreference = $previous
+    }
+}
+
+function Assert-Tool([string]$FilePath, [string[]]$Arguments, [string]$En, [string]$It) {
+    $code = Invoke-Tool $FilePath $Arguments
+    if ($code -ne 0) { throw (New-Failure "$En (exit code $code)" "$It (codice $code)") }
+}
+
+function Initialize-Network {
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    }
+    catch { }
+    # Use the Windows proxy settings, with the signed-in user's credentials.
+    # uv and Python read HTTPS_PROXY, so pass the system proxy on unless one is already set.
+    try {
+        $proxy = [Net.WebRequest]::GetSystemWebProxy()
+        $proxy.Credentials = [Net.CredentialCache]::DefaultCredentials
+        [Net.WebRequest]::DefaultWebProxy = $proxy
+        $target = New-Object Uri 'https://github.com/'
+        if (-not $proxy.IsBypassed($target)) {
+            $address = $proxy.GetProxy($target)
+            if ($address -and $address.AbsoluteUri -ne $target.AbsoluteUri) {
+                $value = $address.AbsoluteUri.TrimEnd('/')
+                if (-not $env:HTTPS_PROXY) { $env:HTTPS_PROXY = $value }
+                if (-not $env:HTTP_PROXY) { $env:HTTP_PROXY = $value }
+                Write-Info "Using the system proxy $value" "Uso il proxy di sistema $value"
+            }
+        }
+    }
+    catch { }
+}
+
+function Save-Url([string]$Url, [string]$Path) {
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            Invoke-WebRequest -Uri $Url -OutFile $Path -UseBasicParsing -UserAgent 'LucyAI-installer' -TimeoutSec 300
+            return
+        }
+        catch {
+            if ($attempt -ge 3) { throw }
+            Write-Warn "Download failed, retrying: $($_.Exception.Message)" 'Download non riuscito, riprovo.'
+            Start-Sleep -Seconds (3 * $attempt)
+        }
+    }
+}
+
+function Test-UnderFolder([string]$Path, [string]$Folder) {
+    if (-not $Path -or -not $Folder) { return $false }
+    $prefix = $Folder.TrimEnd('\') + '\'
+    return $Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)
+}
+
+# Closes this copy of Lucy (and its speech worker) so files can be replaced.
+function Stop-Lucy([switch]$WorkerOnly) {
+    $found = $false
+    foreach ($process in @(Get-Process -ErrorAction SilentlyContinue)) {
+        $path = $null
+        try { $path = $process.Path } catch { }
+        if (-not $path) { continue }
+        $app = (-not $WorkerOnly) -and (Test-UnderFolder $path (Join-Path $Root 'bin'))
+        if ($app -or (Test-UnderFolder $path $VoiceDir)) {
+            if (-not $found) { Write-Info 'Closing Lucy from this folder...' 'Chiudo Lucy di questa cartella...' }
+            $found = $true
+            try { Stop-Process -Id $process.Id -Force -ErrorAction Stop } catch { }
+        }
+    }
+    if ($found) { Start-Sleep -Seconds 1 }
+}
+
+function Test-System {
+    if ($env:OS -ne 'Windows_NT') {
+        throw (New-Failure 'LucyAI runs on Windows 10 or 11.' 'LucyAI funziona su Windows 10 o 11.')
+    }
+    if ([Environment]::OSVersion.Version.Major -lt 10) {
+        throw (New-Failure 'Windows 10 or 11 is required.' 'Serve Windows 10 o 11.')
+    }
+    if (-not [Environment]::Is64BitOperatingSystem) {
+        throw (New-Failure '64-bit Windows is required.' 'Serve Windows a 64 bit.')
+    }
+    $release = 0
+    $key = 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full'
+    try { $release = [int](Get-ItemProperty -Path $key -Name Release -ErrorAction Stop).Release } catch { }
+    if ($release -lt 528040) {
+        throw (New-Failure '.NET Framework 4.8 is required: https://dotnet.microsoft.com/download/dotnet-framework/net48' `
+                'Serve .NET Framework 4.8: https://dotnet.microsoft.com/download/dotnet-framework/net48')
+    }
+    $temp = [IO.Path]::GetTempPath()
+    if (Test-UnderFolder $Root $temp) {
+        throw (New-Failure 'Lucy is running from a temporary folder. Right-click the ZIP, choose "Extract All", then open Installa.cmd from the extracted folder.' `
+                'Lucy si trova in una cartella temporanea. Fai clic destro sullo ZIP, scegli "Estrai tutto" e apri Installa.cmd dalla cartella estratta.')
+    }
+    $probe = Join-Path $Root ('.write-test-' + [Guid]::NewGuid().ToString('N'))
+    try {
+        [IO.File]::WriteAllText($probe, 'ok')
+        Remove-Item -LiteralPath $probe -Force
+    }
+    catch {
+        throw (New-Failure "This folder is not writable: $Root. Move Lucy to Documents or Desktop." `
+                "Questa cartella non e' scrivibile: $Root. Sposta Lucy in Documenti o sul Desktop.")
+    }
+    Write-Info "Windows $([Environment]::OSVersion.Version), .NET Framework 4.8: OK" ''
+    Write-Info "Folder / Cartella: $Root" ''
+    if ($SkipVoice -or (Test-Path -LiteralPath (Join-Path $Root 'models\ready'))) { return }
+    try {
+        $free = (New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($Root))).AvailableFreeSpace
+        $gb = [Math]::Round($free / 1GB, 1)
+        if ($free -lt $NeededBytes) {
+            throw (New-Failure "Not enough disk space: $gb GB free, about 3 GB needed." `
+                    "Spazio su disco insufficiente: $gb GB liberi, ne servono circa 3.")
+        }
+        Write-Info "Free disk space / Spazio libero: $gb GB" ''
+    }
+    catch [System.ArgumentException] { }
+}
+
+# Fingerprint of the desktop sources and build script. bin\LucyAI.stamp records the
+# fingerprint of the sources bin\LucyAI.exe was built from (release ZIPs include it),
+# so the app is compiled only when it is missing or the sources changed.
+function Get-SourceStamp {
+    $files = @(Get-ChildItem -LiteralPath (Join-Path $Root 'src') -File | Sort-Object Name)
+    $files += Get-Item -LiteralPath (Join-Path $Root 'build.cmd')
+    $lines = foreach ($file in $files) {
+        $file.Name + ' ' + (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+    }
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $hash = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($lines -join "`n")))
+        return ([BitConverter]::ToString($hash)).Replace('-', '').ToLowerInvariant()
+    }
+    finally {
+        $sha.Dispose()
+    }
+}
+
+function Install-Desktop {
+    $stampFile = Join-Path $Root 'bin\LucyAI.stamp'
+    $stamp = Get-SourceStamp
+    if ((Test-Path -LiteralPath $Exe) -and (Test-Path -LiteralPath $stampFile)) {
+        if ((Get-Content -LiteralPath $stampFile -Raw).Trim() -eq $stamp) {
+            Write-Info 'bin\LucyAI.exe is up to date.' "bin\LucyAI.exe e' aggiornato."
+            return
+        }
+    }
+    Write-Info 'Compiling Lucy with .NET Framework (build.cmd)...' 'Compilo Lucy con .NET Framework (build.cmd)...'
+    Assert-Tool (Join-Path $Root 'build.cmd') @() 'Compilation failed. See the messages above.' 'Compilazione non riuscita. Leggi i messaggi qui sopra.'
+    if (-not (Test-Path -LiteralPath $Exe)) {
+        throw (New-Failure 'bin\LucyAI.exe was not created.' 'bin\LucyAI.exe non e'' stato creato.')
+    }
+    [IO.File]::WriteAllText($stampFile, $stamp)
+}
+
+function Set-UvEnvironment {
+    # Process-only settings: nothing is written to the user or system environment.
+    $env:UV_PYTHON_INSTALL_DIR = $PrivatePython
+    $env:UV_PYTHON_BIN_DIR = Join-Path $PrivatePython 'bin'
+    $env:UV_CACHE_DIR = Join-Path $Root '.uv-cache'
+    $env:UV_TOOL_DIR = Join-Path $Root '.uv-cache\tools'
+    $env:UV_PYTHON_PREFERENCE = 'only-managed'
+    $env:UV_PYTHON_INSTALL_BIN = '0'
+    $env:UV_PYTHON_INSTALL_REGISTRY = '0'
+    $env:UV_NO_CONFIG = '1'
+    $env:UV_SYSTEM_CERTS = '1'
+    $env:UV_HTTP_TIMEOUT = '300'
+    # Python builds from GitHub, like every other download, unless a mirror is configured.
+    if (-not $env:UV_PYTHON_INSTALL_MIRROR) {
+        $env:UV_PYTHON_INSTALL_MIRROR = 'https://github.com/astral-sh/python-build-standalone/releases/download'
+    }
+    $env:VIRTUAL_ENV = $null
+}
+
+function Install-Uv {
+    $tools = Join-Path $Root 'tools'
+    $uv = Join-Path $tools 'uv.exe'
+    if (Test-Path -LiteralPath $uv) {
+        $current = Get-ToolOutput $uv @('--version')
+        if ($current -and $current -match ('^uv ' + [regex]::Escape($UvVersion) + '(\s|$)')) {
+            Write-Info "$current already present." "$current gia' presente."
+            return $uv
+        }
+    }
+    Write-Info "Downloading uv $UvVersion from GitHub..." "Scarico uv $UvVersion da GitHub..."
+    New-Item -ItemType Directory -Path $tools -Force | Out-Null
+    $work = Join-Path $tools ('download-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $work -Force | Out-Null
+    try {
+        $url = "https://github.com/astral-sh/uv/releases/download/$UvVersion/$UvAsset"
+        $zip = Join-Path $work $UvAsset
+        Save-Url $url $zip
+        Save-Url ($url + '.sha256') ($zip + '.sha256')
+        $published = ((Get-Content -LiteralPath ($zip + '.sha256') -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+        $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actual -ne $published -or $actual -ne $UvSha256) {
+            throw (New-Failure "uv checksum mismatch ($actual)." "Checksum di uv errato ($actual).")
+        }
+        $unpacked = Join-Path $work 'x'
+        Expand-Archive -LiteralPath $zip -DestinationPath $unpacked -Force
+        $found = Get-ChildItem -LiteralPath $unpacked -Recurse -Filter 'uv.exe' | Select-Object -First 1
+        if (-not $found) { throw (New-Failure 'uv.exe missing from the archive.' 'uv.exe assente dall''archivio.') }
+        Copy-Item -LiteralPath $found.FullName -Destination $uv -Force
+    }
+    finally {
+        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Write-Info "uv $UvVersion verified (SHA-256)." "uv $UvVersion verificato (SHA-256)."
+    return $uv
+}
+
+# Returns @{ Version = [version]; Is64 = bool; Base = string } for an interpreter, or $null.
+function Get-PythonInfo([string]$FilePath, [string[]]$Prefix) {
+    $code = 'import sys; print(sys.version_info[0], sys.version_info[1], int(sys.maxsize > 2**32), sys.base_prefix)'
+    $text = Get-ToolOutput $FilePath ($Prefix + @('-I', '-c', $code))
+    if (-not $text) { return $null }
+    $parts = $text.Split([char[]]' ', 4)
+    if ($parts.Count -lt 4) { return $null }
+    return @{ Version = [version]('{0}.{1}' -f $parts[0], $parts[1]); Is64 = ($parts[2] -eq '1'); Base = $parts[3] }
+}
+
+function Test-Supported($Info) {
+    return $Info -and $Info.Is64 -and $Info.Version -ge [version]'3.10' -and $Info.Version -lt [version]'3.14'
+}
+
+function Remove-Venv {
+    if (-not (Test-Path -LiteralPath $VoiceDir)) { return }
+    $item = Get-Item -LiteralPath $VoiceDir -Force
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw (New-Failure '.voice is a link. Remove it by hand, then run the installer again.' `
+                '.voice e'' un collegamento. Rimuovilo a mano e riavvia l''installazione.')
+    }
+    Stop-Lucy -WorkerOnly
+    Write-Info 'Replacing the old .voice environment...' "Sostituisco il vecchio ambiente .voice..."
+    Remove-Item -LiteralPath $VoiceDir -Recurse -Force
+}
+
+# Returns $false when uv or its Python cannot be obtained (then the caller falls back);
+# later errors are thrown, since a fallback would not fix them.
+function Install-VoiceWithUv {
+    try {
+        $uv = @(Install-Uv)[-1]
+        Set-UvEnvironment
+        Write-Info "Private Python $PythonVersion (in .python, system Python untouched)..." `
+            "Python $PythonVersion privato (in .python, il Python di sistema non viene toccato)..."
+        Assert-Tool $uv @('python', 'install', $PythonVersion, '--no-bin', '--no-registry') `
+            "uv could not install Python $PythonVersion." "uv non e' riuscito a installare Python $PythonVersion."
+    }
+    catch {
+        Write-Warn $_.Exception.Message ''
+        return $false
+    }
+    $info = Get-PythonInfo $VenvPython @()
+    if (-not ((Test-Supported $info) -and (Test-UnderFolder $info.Base $PrivatePython))) {
+        Remove-Venv
+        Assert-Tool $uv @('venv', $VoiceDir, '--python', $PythonVersion, '--python-preference', 'only-managed') `
+            'Could not create .voice.' 'Impossibile creare .voice.'
+    }
+    else {
+        Write-Info "Reusing .voice (Python $($info.Version))." "Riuso .voice (Python $($info.Version))."
+    }
+    Write-Info 'Installing the speech libraries (verified hashes)...' 'Installo le librerie vocali (hash verificati)...'
+    Assert-Tool $uv @('pip', 'sync', '--python', $VenvPython, '--require-hashes', (Join-Path $Root 'voice\requirements-windows.lock')) `
+        'Could not install the speech libraries.' 'Impossibile installare le librerie vocali.'
+    return $true
+}
+
+function Find-FallbackPython {
+    if (-not (Get-Command py -CommandType Application -ErrorAction SilentlyContinue)) { return $null }
+    foreach ($version in $FallbackVersions) {
+        $info = Get-PythonInfo 'py' @("-$version")
+        if (Test-Supported $info) { return $version }
+    }
+    return $null
+}
+
+function Install-VoiceWithSystemPython {
+    $info = Get-PythonInfo $VenvPython @()
+    if ((Test-Supported $info) -and -not (Test-UnderFolder $info.Base $PrivatePython)) {
+        Write-Info "Reusing .voice (Python $($info.Version) from $($info.Base))." "Riuso .voice (Python $($info.Version) da $($info.Base))."
+        $version = '{0}.{1}' -f $info.Version.Major, $info.Version.Minor
+    }
+    else {
+        $version = Find-FallbackPython
+        if (-not $version) {
+            throw (New-Failure 'No compatible Python found either. Check the internet connection (GitHub must be reachable) and run the installer again.' `
+                    'Nessun Python compatibile trovato. Controlla la connessione (GitHub deve essere raggiungibile) e riavvia l''installazione.')
+        }
+        Write-Warn "Using the Python $version already installed on this PC (py -$version). It is not modified: packages go into .voice." `
+            "Uso il Python $version gia' installato su questo PC (py -$version). Non viene modificato: i pacchetti vanno in .voice."
+        Remove-Venv
+        Assert-Tool 'py' @("-$version", '-m', 'venv', $VoiceDir) 'Could not create .voice.' 'Impossibile creare .voice.'
+    }
+    $pip = @('-I', '-m', 'pip', 'install', '--disable-pip-version-check', '--only-binary=:all:')
+    if ($version -eq $PythonVersion) {
+        $pip += @('--require-hashes', '-r', (Join-Path $Root 'voice\requirements-windows.lock'))
+    }
+    else {
+        $pip += @('-r', (Join-Path $Root 'voice\requirements.txt'))
+    }
+    Assert-Tool $VenvPython $pip 'Could not install the speech libraries.' 'Impossibile installare le librerie vocali.'
+}
+
+function Install-Voice {
+    Write-Info 'English and Italian offline speech: about 1 GB to download, about 3 GB on disk.' `
+        'Voce offline italiana e inglese: circa 1 GB da scaricare, circa 3 GB su disco.'
+    if ($SystemPython) {
+        Install-VoiceWithSystemPython
+    }
+    elseif (-not @(Install-VoiceWithUv)[-1]) {
+        Write-Warn 'Could not download uv or its private Python. Trying a Python 3.12, 3.11 or 3.13 already installed on this PC...' `
+            "Impossibile scaricare uv o il suo Python privato. Provo un Python 3.12, 3.11 o 3.13 gia' installato su questo PC..."
+        Install-VoiceWithSystemPython
+    }
+    Write-Info 'Downloading the speech models (resumes if interrupted)...' 'Scarico i modelli vocali (riprende se interrotto)...'
+    Assert-Tool $VenvPython @('-I', (Join-Path $Root 'voice\install.py')) `
+        'Model download failed. Run the installer again to resume.' 'Download dei modelli non riuscito. Riavvia l''installazione per riprendere.'
+    Write-Info 'Self-test of the four voices...' 'Test delle quattro voci...'
+    Assert-Tool $VenvPython @('-I', (Join-Path $Root 'voice\worker.py'), '--check') `
+        'Speech self-test failed.' 'Test della voce non riuscito.'
+    Write-Info 'Offline speech ready.' 'Voce offline pronta.'
+}
+
+function New-Shortcuts {
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
+        if (-not $folder -or -not (Test-Path -LiteralPath $folder)) { continue }
+        $path = Join-Path $folder 'LucyAI.lnk'
+        $link = $shell.CreateShortcut($path)
+        $link.TargetPath = $Exe
+        $link.WorkingDirectory = $Root
+        $link.IconLocation = $Exe + ',0'
+        $link.Description = 'LucyAI'
+        $link.Save()
+        Write-Info "Shortcut / Collegamento: $path" ''
+    }
+}
+
+function Invoke-Install {
+    Set-Location -LiteralPath $Root
+    Write-Host 'LucyAI setup / Installazione di LucyAI' -ForegroundColor Green
+    Write-Host 'Nothing outside this folder is changed except the Desktop and Start menu shortcuts.' -ForegroundColor DarkGray
+    Write-Host 'Fuori da questa cartella vengono creati solo i collegamenti su Desktop e menu Start.' -ForegroundColor DarkGray
+
+    Write-Step 'Checking Windows' 'Controllo Windows'
+    Test-System
+    Initialize-Network
+
+    if ($VoiceOnly) {
+        Write-Step 'Offline speech' 'Voce offline'
+        Write-Info 'Close Lucy before updating existing models.' 'Chiudi Lucy prima di aggiornare i modelli.'
+        Install-Voice
+        Write-Host ''
+        Write-Host 'Ready. Start Lucy and press Ctrl+Alt+V.' -ForegroundColor Green
+        Write-Host 'Voce pronta. Avvia Lucy e premi Ctrl+Alt+V.' -ForegroundColor Green
+        return 0
+    }
+
+    Stop-Lucy
+    Write-Step 'Desktop app' 'Applicazione desktop'
+    Install-Desktop
+
+    $result = 0
+    Write-Step 'Offline speech' 'Voce offline'
+    if ($SkipVoice) {
+        Write-Info 'Skipped (-SkipVoice).' 'Saltata (-SkipVoice).'
+    }
+    else {
+        try {
+            Install-Voice
+        }
+        catch {
+            if ($Test) { throw }
+            $result = 2
+            Write-Host ''
+            Write-Host $_.Exception.Message -ForegroundColor Red
+            Write-Warn 'Lucy still works without offline speech. Run Installa.cmd again later to resume.' `
+                'Lucy funziona anche senza voce offline. Riavvia Installa.cmd piu'' tardi per riprendere.'
+        }
+    }
+
+    Write-Step 'Shortcuts' 'Collegamenti'
+    if ($Test -or $NoShortcuts) {
+        Write-Info 'Skipped.' 'Saltati.'
+    }
+    else {
+        try { New-Shortcuts }
+        catch { Write-Warn "Could not create shortcuts: $($_.Exception.Message)" 'Impossibile creare i collegamenti.' }
+    }
+
+    Write-Step 'Starting Lucy' 'Avvio di Lucy'
+    if ($Test -or $NoLaunch) {
+        Write-Info 'Skipped.' 'Saltato.'
+    }
+    else {
+        Start-Process -FilePath $Exe -WorkingDirectory $Root
+        Write-Info 'Lucy is next to the clock. Point at a button and press Ctrl+Alt+L.' `
+            "Lucy e' vicino all'orologio. Punta un pulsante e premi Ctrl+Alt+L."
+    }
+    Write-Host ''
+    if ($result -eq 0) {
+        Write-Host 'Done. / Fatto.' -ForegroundColor Green
+    }
+    return $result
+}
+
+if ($VoiceOnly -and $SkipVoice) {
+    Write-Host '-VoiceOnly and -SkipVoice cannot be used together.' -ForegroundColor Red
+    exit 1
+}
+try {
+    $code = @(Invoke-Install)[-1]
+    exit $code
+}
+catch {
+    Write-Host ''
+    Write-Host $_.Exception.Message -ForegroundColor Red
+    Write-Host 'Installation incomplete. Run it again to resume; see docs\INSTALL.md for help.' -ForegroundColor Red
+    Write-Host 'Installazione incompleta. Riavviala per riprendere; aiuto in docs\INSTALL.md.' -ForegroundColor Red
+    exit 1
+}

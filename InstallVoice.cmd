@@ -1,2 +1,2 @@
 @echo off
-call "%~dp0InstallaVoce.cmd"
+call "%~dp0InstallaVoce.cmd" %*

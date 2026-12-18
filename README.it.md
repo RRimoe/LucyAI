@@ -8,11 +8,21 @@ Lucy riconosce i controlli sotto il puntatore e risponde in italiano e inglese a
 
 ## Primo avvio
 
-1. Chiudi la vecchia versione dal menu vicino all’orologio. Estrai tutto lo [ZIP del progetto](https://github.com/RRimoe/LucyAI/archive/refs/heads/main.zip) in una cartella scrivibile su Windows 10 o 11 con .NET Framework 4.8.
-2. Apri **Avvia.cmd**. Compila e avvia Lucy senza privilegi amministrativi. L’eseguibile di sviluppo non è firmato. Dopo un aggiornamento ripeti questo passaggio.
+1. Chiudi la vecchia versione dal menu vicino all’orologio. Scarica **LucyAI-…-windows.zip** dalle [Release](https://github.com/RRimoe/LucyAI/releases/latest) (oppure lo [ZIP del progetto](https://github.com/RRimoe/LucyAI/archive/refs/heads/main.zip); in quel caso Lucy viene compilata sul tuo PC). Fai clic destro, scegli **Estrai tutto** e indica una tua cartella, per esempio Documenti. Serve Windows 10 o 11 a 64 bit con .NET Framework 4.8 (già incluso nelle versioni attuali di Windows).
+2. Fai doppio clic su **Installa.cmd**. Controlla Windows, prepara Lucy, scarica la voce offline (circa 1 GB da GitHub e PyPI, circa 3 GB su disco), esegue il test delle quattro voci, aggiunge **LucyAI** al Desktop e al menu Start e avvia Lucy. Non servono privilegi amministrativi. **Non devi installare Python**: Lucy scarica un Python privato nella sua cartella e non usa né modifica il Python già presente sul PC, qualunque sia la versione. Se il download si interrompe, riapri Installa.cmd: riprende da dove era rimasto. Senza scaricare lo ZIP a mano puoi usare PowerShell: `powershell -c "irm https://raw.githubusercontent.com/RRimoe/LucyAI/main/scripts/bootstrap.ps1 | iex"` (installa in `%LOCALAPPDATA%\LucyAI`).
 3. Apri Calcolatrice, punta **7** senza cliccare e premi **Ctrl + Alt + L**. Cerca il contorno verde e il nome del pulsante. Se Windows ha una voce SAPI adatta, Lucy può già leggere il nome. Il fumetto funziona anche senza audio.
-4. Per il microfono installa [Python 3.12 a 64 bit](https://www.python.org/downloads/windows/) con il launcher py. Esegui **InstallaVoce.cmd** una volta. Servono circa 1 GB di download da PyPI e GitHub e 3 GB liberi. Attendi il test delle quattro voci. Lo script accetta anche Python 3.11. I test su Windows usano la 3.12.
+4. In seguito avvia Lucy dal collegamento **LucyAI**. Per aggiungere o riparare solo la voce esegui **InstallaVoce.cmd** oppure scegli **Installa i modelli vocali** dal menu dell’icona.
 5. Premi **Ctrl + Alt + V** e aspetta **Ti ascolto**. Chiedi «Che tasto è?» e tieni il mouse sul controllo fino alla risposta. Al primo uso il caricamento può durare qualche secondo.
+
+Se qualcosa non va:
+
+- **Windows ha protetto il PC** (SmartScreen): script ed eseguibile non sono firmati. Scegli **Ulteriori informazioni → Esegui comunque** solo per file scaricati da questo repository.
+- **Antivirus**: alcuni prodotti rallentano o bloccano il download di `tools\uv.exe` o di Python. Consenti la cartella di Lucy e riapri Installa.cmd.
+- **Proxy o firewall**: l’installazione usa le impostazioni proxy di Windows. Devono essere raggiungibili `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `pypi.org` e `files.pythonhosted.org`.
+- **Spazio su disco**: lascia circa 3 GB liberi sull’unità della cartella di Lucy.
+- **Disinstallazione**: chiudi Lucy dal menu, elimina la cartella di Lucy e i due collegamenti LucyAI. Nient’altro viene modificato: niente registro, niente PATH, nessun Python di sistema.
+
+Dettagli per utenti esperti (installazione offline, aggiornamenti, Python personale): [docs/INSTALL.md](docs/INSTALL.md).
 
 Scegli **Lingua / Language** dal menu dell’icona vicino all’orologio. Lucy parte in italiano sui sistemi italiani, in inglese sugli altri. Riconosce i comandi in entrambe le lingue e risponde nella lingua scelta. Le etichette delle app rimangono nella lingua originale. Le preferenze valgono per la sessione.
 
