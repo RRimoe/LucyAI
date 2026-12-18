@@ -26,6 +26,7 @@ namespace LucyAI
         [DllImport("user32.dll")] internal static extern bool SetWindowPos(IntPtr hwnd, IntPtr after,
             int x, int y, int width, int height, uint flags);
         [DllImport("user32.dll")] internal static extern uint GetDpiForWindow(IntPtr hwnd);
+        [DllImport("user32.dll")] internal static extern bool IsChild(IntPtr parent, IntPtr child);
         [DllImport("user32.dll")] internal static extern bool DestroyIcon(IntPtr icon);
     }
 
@@ -88,38 +89,70 @@ namespace LucyAI
             return Target.Clean(title.ToString());
         }
 
-        // UI Automation provider calls can block. Only call this on an MTA worker.
-        internal static Target Inspect(Point pointer, uint pid)
+        internal static string CommandLabel(ControlType type, bool password, string id, string name)
         {
-            return Resolve(AutomationElement.FromPoint(pointer), pid);
+            if (!Target.MayName(type, password)) return "";
+            // Windows Calculator localizes the spoken name but uses num0Button ... num9Button.
+            if (type == ControlType.Button && id != null && id.Length == 10 &&
+                id.StartsWith("num", StringComparison.OrdinalIgnoreCase) &&
+                id.EndsWith("Button", StringComparison.OrdinalIgnoreCase) &&
+                id[3] >= '0' && id[3] <= '9') return id[3].ToString();
+            return Target.Clean(name);
         }
 
-        internal static Target Resolve(AutomationElement element, uint pid)
+        // A packaged app can own the control while a different process hosts its frame.
+        // Require an actual child HWND belonging to the provider, never just overlapping bounds.
+        internal static bool Hosted(AutomationElement element, IntPtr frame, int provider)
         {
-            if (element == null || element.Current.ProcessId != (int)pid) return null;
-            // A hit on an icon or text inside a button may return the child.
-            // Limit ancestor traversal and never cross an editor or process boundary.
+            if (frame == IntPtr.Zero || provider <= 0) return false;
+            for (int i = 0; i < 24 && element != null; i++)
+            {
+                var info = element.Current;
+                if (info.ProcessId != provider || info.IsPassword) break;
+                if (info.NativeWindowHandle != 0)
+                {
+                    var child = new IntPtr(info.NativeWindowHandle);
+                    return ProcessId(child) == (uint)provider && Native.IsChild(frame, child);
+                }
+                element = TreeWalker.RawViewWalker.GetParent(element);
+            }
+            return false;
+        }
+
+        // UI Automation provider calls can block. Only call this on an MTA worker.
+        internal static Target Inspect(Point pointer, uint pid, IntPtr frame = default(IntPtr))
+        {
+            return Resolve(AutomationElement.FromPoint(pointer), pid, frame);
+        }
+
+        internal static Target Resolve(AutomationElement element, uint pid, IntPtr frame = default(IntPtr))
+        {
+            if (element == null || pid == 0) return null;
+            int provider = element.Current.ProcessId;
+            if (provider != (int)pid && (ProcessId(frame) != pid || !Hosted(element, frame, provider)))
+                return null;
             var candidate = element;
-            for (int depth = 0; depth < 4 && candidate != null; depth++)
+            for (int depth = 0; depth < 10 && candidate != null; depth++)
             {
                 var current = candidate.Current;
-                if (current.ProcessId != (int)pid) break;
+                if (current.ProcessId != provider) break;
                 if (current.IsPassword) return new Target { Role = "Campo protetto", Bounds = Rect.Empty };
                 var type = current.ControlType;
                 if (Target.MayName(type, false))
                 {
-                    element = candidate;
-                    break;
+                    string label = CommandLabel(type, false, current.AutomationId, current.Name);
+                    return new Target {
+                        Role = type == ControlType.Button ? "Pulsante" : Target.Clean(current.LocalizedControlType),
+                        Label = label, Bounds = current.BoundingRectangle
+                    };
                 }
-                if (type != ControlType.Text && type != ControlType.Image &&
+                if (type != ControlType.Text && type != ControlType.Image && type != ControlType.Group &&
                     type != ControlType.Custom && type != ControlType.Pane) break;
-                candidate = TreeWalker.ControlViewWalker.GetParent(candidate);
+                candidate = TreeWalker.RawViewWalker.GetParent(candidate);
             }
-            var info = element.Current;
             return new Target {
-                Role = Target.Clean(info.LocalizedControlType),
-                Label = Target.MayName(info.ControlType, false) ? Target.Clean(info.Name) : "",
-                Bounds = info.BoundingRectangle
+                Role = Target.Clean(element.Current.LocalizedControlType),
+                Label = "", Bounds = element.Current.BoundingRectangle
             };
         }
     }

@@ -187,7 +187,7 @@ namespace LucyAI
             timeout.Start();
             ThreadPool.QueueUserWorkItem(delegate {
                 Target target = null;
-                try { target = Desktop.Inspect(pointer, pid); }
+                try { target = Desktop.Inspect(pointer, pid, hwnd); }
                 catch (Exception ex)
                 {
                     // A disappearing, protected or unsupported provider must not take down the UI.

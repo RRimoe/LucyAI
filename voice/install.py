@@ -54,5 +54,5 @@ if __name__ == "__main__":
             extract(archive)
         finally:
             archive.unlink(missing_ok=True)
-    download(TTS + "kokoro-v1.0.int8.onnx", 70_000_000)
+    download(TTS + "kokoro-v1.0.onnx", 300_000_000)
     download(TTS + "voices-v1.0.bin", 20_000_000)

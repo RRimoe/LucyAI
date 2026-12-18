@@ -36,3 +36,22 @@ jobs:
         run: |
           python -m venv .voice
           call InstallaVoce.cmd test
+  panel:
+    if: github.ref == 'refs/heads/voice-0.2' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build React and Tauri
+        shell: cmd
+        run: |
+          call CompilaPannello.cmd || exit /b 1
+          cd panel\src-tauri
+          cargo test --release
+      - uses: actions/upload-artifact@v6
+        with:
+          name: LucyAI-Panel
+          path: bin/lucy-panel.exe
+          retention-days: 7

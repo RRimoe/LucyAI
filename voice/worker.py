@@ -38,7 +38,7 @@ def load_speaker():
     global speaker
     if speaker is None:
         from kokoro_onnx import Kokoro
-        speaker = Kokoro(str(ROOT / "kokoro-v1.0.int8.onnx"), str(ROOT / "voices-v1.0.bin"))
+        speaker = Kokoro(str(ROOT / "kokoro-v1.0.onnx"), str(ROOT / "voices-v1.0.bin"))
     return speaker
 
 
