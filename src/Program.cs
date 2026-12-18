@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("0.3.0.0")]
-[assembly: AssemblyInformationalVersion("0.3.0")]
+[assembly: AssemblyVersion("0.4.0.0")]
+[assembly: AssemblyInformationalVersion("0.4.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -37,6 +37,8 @@ namespace LucyAI
         private readonly DispatcherTimer confirmTimer = new DispatcherTimer();
         private readonly Forms.MenuItem observeItem, guideItem, actItem, logItem;
         private readonly Executor executor = new Executor();
+        private readonly Settings settings = Settings.Load();
+        private readonly LocalModel localModel = new LocalModel(Voice.Root);
         private Mode mode = Mode.Guide;
         private Plan pending;
         private bool ponderingAct;
@@ -50,7 +52,7 @@ namespace LucyAI
         private bool disposed, top;
         private string app = "";
 
-        // Guide me by default. The lead's settings code reads ModeChanged to persist the choice.
+        // Guide me by default; the saved choice is restored at startup and persisted on change.
         internal Mode CurrentMode { get { return mode; } }
         internal event Action<Mode> ModeChanged;
 
@@ -72,7 +74,15 @@ namespace LucyAI
 
         internal Program()
         {
+            // Restore the saved choices before any UI text or voice is produced.
+            Lang.English = settings.Language == "en";
             voice = new Voice(OnVoice);
+            voice.Speaker = settings.Speaker;
+            voice.Duplex = settings.Duplex;
+            top = settings.TopRight;
+            mode = Actions.ParseMode(settings.Mode) ?? Mode.Guide;
+            voice.Mode = Actions.Key(mode);
+            ModeChanged += delegate { Persist(); };
             source = HwndSource.FromHwnd(overlay.Handle);
             source.AddHook(HotKey);
             source.AddHook(BlockAccidentalClose);
@@ -99,6 +109,7 @@ namespace LucyAI
                 top = !top;
                 ((Forms.MenuItem)sender).Checked = top;
                 overlay.Dock(session.Window, top);
+                Persist();
             });
             stopItem = new Forms.MenuItem("", delegate { Cancel(); });
             panelItem = new Forms.MenuItem("", delegate { voice.OpenPanel(Configure); });
@@ -116,7 +127,7 @@ namespace LucyAI
             italianItem = new Forms.MenuItem("Italiano", delegate { Language(false); });
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   0.3.0") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   0.4.0") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }),
@@ -153,8 +164,23 @@ namespace LucyAI
             voice.ResetLanguage();
             if (voice.Speaker != "mute") voice.Speaker = second ? Lang.Secondary : Lang.Primary;
             LocalizeMenu();
+            Persist();
             if (session.Paused) overlay.Update("", true);
             else { Sync(true); Welcome(); }
+        }
+
+        // Writes the user's current choices to %APPDATA%\LucyAI\settings.json. Failures are silent:
+        // Lucy keeps working with the in-memory choices.
+        private void Persist()
+        {
+            settings.Language = Lang.English ? "en" : "it";
+            settings.Mute = voice.Speaker == "mute";
+            if (!settings.Mute) settings.Voice = voice.Speaker;
+            settings.Duplex = voice.Duplex;
+            settings.TopRight = top;
+            settings.Mode = Actions.Key(mode);
+            settings.FirstRunDone = true;
+            settings.Save();
         }
 
         private void LocalizeMenu()
@@ -162,6 +188,10 @@ namespace LucyAI
             observeItem.Checked = mode == Mode.Observe;
             guideItem.Checked = mode == Mode.Guide;
             actItem.Checked = mode == Mode.Act;
+            // Restored settings must show in the menu too, not only after a click.
+            muteItem.Checked = voice.Speaker == "mute";
+            duplexItem.Checked = voice.Duplex;
+            corner.Checked = top;
             observeItem.Text = Lang.T("Osserva (rispondo soltanto)", "Observe (answers only)");
             guideItem.Text = Lang.T("Guidami (ti mostro dove cliccare)", "Guide me (I show where to click)");
             actItem.Text = Lang.T("Agisci (posso cliccare per te)", "Act (I may click for you)");
@@ -192,7 +222,7 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  0.3", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  0.4", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 canInspect ? Lang.T("Punta un pulsante e premi Ctrl + Alt + L per riconoscerlo.", "Point to a button and press Ctrl + Alt + L to identify it.")
                            : Lang.T("Scorciatoia occupata. Usa Ispeziona dal menu vicino all’orologio.", "Shortcut in use. Choose Inspect from the tray menu."),
                 canTalk ? Lang.T("Ctrl + Alt + V    ·    Parla con me", "Ctrl + Alt + V    ·    Talk to me") : Lang.T("Ascolta dal menu di Lucy", "Choose Listen from my menu"), 9);
@@ -285,15 +315,18 @@ namespace LucyAI
                     Cancel();
                     voice.Speaker = command;
                     muteItem.Checked = command == "mute";
+                    Persist();
                     break;
                 case "single": case "duplex":
                     Cancel();
                     voice.Duplex = duplexItem.Checked = command == "duplex";
+                    Persist();
                     break;
                 case "stop": Cancel(); break;
                 case "mode-observe": case "mode-guide": case "mode-act":
                     SetMode(Actions.ParseMode(command).Value, false);
                     break;
+                case "log": OpenLog(); break;
                 case "preview":
                     if (session.Paused) return;
                     Sync(false);
@@ -442,7 +475,7 @@ namespace LucyAI
         {
             if (disposed) return;
             bool changed = value != mode;
-            if (changed) { Cancel(); mode = value; }
+            if (changed) { Cancel(); mode = value; voice.Mode = Actions.Key(value); }
             LocalizeMenu();
             if (changed && ModeChanged != null) ModeChanged(value);
             string text = value == Mode.Observe ?
@@ -664,6 +697,8 @@ namespace LucyAI
             pondering = snapshot;
             ponderingAct = mayAct;
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"), Lang.T("Modello locale", "Local model"), 30);
+            // Starts llama-server on demand when InstallaModello.cmd configured one; brain.py waits for it.
+            localModel.Start();
             voice.Think(Perception.Payload(heard, app, snapshot, 12000));
         }
 
@@ -814,6 +849,7 @@ namespace LucyAI
             disposed = true;
             StopWatching();
             voice.Dispose();
+            localModel.Dispose();
             if (canTalk) Native.UnregisterHotKey(overlay.Handle, TalkKey);
             if (canStop) Native.UnregisterHotKey(overlay.Handle, StopKey);
             if (canInspect) Native.UnregisterHotKey(overlay.Handle, InspectKey);

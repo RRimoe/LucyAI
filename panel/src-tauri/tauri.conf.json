@@ -1,7 +1,7 @@
 {
   "productName": "LucyAI",
   "identifier": "it.lucyai.voice",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "build": { "frontendDist": "../dist" },
   "app": {
     "windows": [{

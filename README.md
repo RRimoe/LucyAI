@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, a little desktop cat"></p>
 
-# LucyAI · 0.3.0
+# LucyAI · 0.4.0
 
 **English** · [Italiano](README.it.md)
 
@@ -59,7 +59,7 @@ Choose a mode from the tray (**Modalità / Mode**) or by voice. **Observe** only
 
 **Safety in Act mode.** Ctrl + Alt + X stops any action at once. Before each step Lucy checks that the same window of the same app is still in front, and if you are moving the mouse or typing she waits briefly and then gives up: your hands always win. Closing a window, and pressing anything named like send, delete, buy, pay, order, publish, sign out, uninstall or “don’t save”, needs a spoken “yes” within 10 seconds. Lucy refuses password fields, apps running as administrator, terminals (for Ctrl + C) and her own windows, and closes windows the polite way (like the title-bar ×), never by ending a process. After each action she checks the result where she can and tells you. Each action is written as one line (time, mode, action, app, control role and name, outcome; never typed text or field contents) to `%LOCALAPPDATA%\LucyAI\actions.log`, kept to about 1 MB; open it from the tray with **Registro azioni / Action log**.
 
-**Optional local model (off by default).** When a request is not understood, Lucy can ask a language model running on this PC. Start an OpenAI-compatible server such as llama.cpp `llama-server` and create `models\llm.json` with `{"url": "http://127.0.0.1:8080/v1", "model": "your-model"}`. Only loopback addresses are accepted, proxies and redirects are ignored, and the model receives your sentence plus the list of command names, marked as data. Its reply must be a strict JSON plan that can only point at a listed control, ask to press one (carried out only in Act mode, through the same checks; otherwise it is just highlighted) or answer in one short sentence. Requires the speech install. Delete the file to turn it off.
+**Optional local model (off by default).** When a request is not understood, Lucy can ask a language model running on this PC. The easy way: double-click **InstallModel.cmd** (**InstallaModello.cmd** in Italian). It checks the PC’s memory and graphics card, picks a Qwen3.5 model that fits (about 1.3 GB on an 8 GB PC, about 3 GB on 16 GB, about 6 GB with an 8 GB graphics card), downloads it with llama.cpp into the Lucy folder (SHA-256 verified) and asks before downloading. Lucy then starts the model only when needed, on this PC only. You can also run your own OpenAI-compatible server and write `models\llm.json` yourself: see [docs/INSTALL.md](docs/INSTALL.md#optional-local-model). Only loopback addresses are accepted, proxies and redirects are ignored, and the model receives your sentence plus the list of command names, marked as data. Its reply must be a strict JSON plan that can only point at a listed control, ask to press one (carried out only in Act mode, through the same checks; otherwise it is just highlighted) or answer in one short sentence. Requires the speech install. Delete `models\llm.json` to turn it off.
 
 ## Privacy and limitations
 

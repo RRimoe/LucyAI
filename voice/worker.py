@@ -203,7 +203,7 @@ def check():
         print(voice, "->", result, flush=True)
         if not result:
             raise ValueError("Trascrizione vuota")
-    (ROOT / "ready").write_text("0.3", encoding="ascii")
+    (ROOT / "ready").write_text("0.4", encoding="ascii")
 
 
 def serve():

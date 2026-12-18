@@ -10,6 +10,8 @@
       .voice\          virtual environment used by Lucy (.voice\Scripts\python.exe)
       .uv-cache\       package cache
       models\          speech models
+      tools\llama\     optional: llama.cpp server (-Llm, InstallaModello.cmd)
+      models\llm\      optional: local language model (GGUF) and models\llm.json
     PATH, the registry and any system Python are never modified.
     Uninstall: close Lucy, delete the folder and the two LucyAI shortcuts.
 
@@ -18,6 +20,7 @@
 .EXAMPLE
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -Test
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -Llm [-LlmProfile standard]
 #>
 [CmdletBinding()]
 param(
@@ -30,7 +33,12 @@ param(
     [switch]$NoShortcuts,
     [switch]$NoLaunch,
     # Advanced: skip uv and use an existing .voice or a Python 3.12/3.11/3.13 from the py launcher.
-    [switch]$SystemPython
+    [switch]$SystemPython,
+    # Optional local language model only (InstallaModello.cmd): llama.cpp + one Qwen GGUF, 1.3 to 6 GB.
+    [switch]$Llm,
+    # With -Llm: force a profile instead of choosing from the PC's memory.
+    [ValidateSet('lite', 'standard', 'performance')]
+    [string]$LlmProfile
 )
 
 $ErrorActionPreference = 'Stop'
@@ -52,10 +60,11 @@ $VoiceDir = Join-Path $Root '.voice'
 $VenvPython = Join-Path $VoiceDir 'Scripts\python.exe'
 $PrivatePython = Join-Path $Root '.python'
 $Exe = Join-Path $Root 'bin\LucyAI.exe'
+$LlamaDir = Join-Path $Root 'tools\llama'
 
 $script:StepIndex = 0
 $script:StepCount = 5
-if ($VoiceOnly) { $script:StepCount = 2 }
+if ($VoiceOnly -or $Llm) { $script:StepCount = 2 }
 
 function Write-Step([string]$En, [string]$It) {
     $script:StepIndex++
@@ -168,7 +177,7 @@ function Stop-Lucy([switch]$WorkerOnly) {
         try { $path = $process.Path } catch { }
         if (-not $path) { continue }
         $app = (-not $WorkerOnly) -and (Test-UnderFolder $path (Join-Path $Root 'bin'))
-        if ($app -or (Test-UnderFolder $path $VoiceDir)) {
+        if ($app -or (Test-UnderFolder $path $VoiceDir) -or (Test-UnderFolder $path $LlamaDir)) {
             if (-not $found) { Write-Info 'Closing Lucy from this folder...' 'Chiudo Lucy di questa cartella...' }
             $found = $true
             try { Stop-Process -Id $process.Id -Force -ErrorAction Stop } catch { }
@@ -427,6 +436,59 @@ function Install-Voice {
     Write-Info 'Offline speech ready.' 'Voce offline pronta.'
 }
 
+# Total memory and the largest dedicated graphics memory, in GB. Win32_VideoController.AdapterRAM
+# stops at 4 GB, so the driver's 64-bit qwMemorySize in the registry is preferred when present.
+function Get-Hardware {
+    $ram = 0
+    try { $ram = [double](Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop).TotalPhysicalMemory / 1GB } catch { }
+    $vram = 0
+    $gpu = $false
+    try {
+        foreach ($card in @(Get-CimInstance -ClassName Win32_VideoController -ErrorAction Stop)) {
+            $name = [string]$card.Name
+            if ($name -match 'Basic Display|Remote|Hyper-V|Virtual|Parsec|Citrix') { continue }
+            $gpu = $true
+            if ($card.AdapterRAM) { $vram = [Math]::Max($vram, [double]$card.AdapterRAM / 1GB) }
+        }
+    }
+    catch { }
+    $class = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+    foreach ($key in @(Get-ChildItem -LiteralPath $class -ErrorAction SilentlyContinue)) {
+        try {
+            $size = (Get-ItemProperty -LiteralPath $key.PSPath -Name 'HardwareInformation.qwMemorySize' -ErrorAction Stop).'HardwareInformation.qwMemorySize'
+            if ($size) { $vram = [Math]::Max($vram, [double]$size / 1GB) }
+        }
+        catch { }
+    }
+    if (-not $gpu) { $vram = 0 }
+    return @{ RamGb = [Math]::Round($ram, 1); VramGb = [Math]::Round($vram, 1); Gpu = $gpu }
+}
+
+function Install-LocalModel {
+    if (-not (Test-Path -LiteralPath (Join-Path $Root 'models\ready'))) {
+        Write-Info 'The local model works together with the offline speech: installing the speech first.' `
+            'Il modello locale lavora insieme alla voce offline: installo prima la voce.'
+        Install-Voice
+    }
+    $hw = Get-Hardware
+    $arguments = @('-I', (Join-Path $Root 'voice\llm_setup.py'),
+        '--ram-gb', $hw.RamGb.ToString([Globalization.CultureInfo]::InvariantCulture),
+        '--vram-gb', $hw.VramGb.ToString([Globalization.CultureInfo]::InvariantCulture))
+    if ($hw.Gpu) { $arguments += '--gpu' }
+    if ($LlmProfile) { $arguments += @('--profile', $LlmProfile) }
+    if ($Test) { $arguments += '--yes' }
+    Stop-Lucy -WorkerOnly
+    $code = Invoke-Tool $VenvPython $arguments
+    if ($code -eq 3 -or $code -eq 4) { return $code }
+    if ($code -ne 0) {
+        throw (New-Failure "Local model setup failed (exit code $code). Run InstallModel.cmd again to resume." `
+                "Installazione del modello locale non riuscita (codice $code). Riavvia InstallaModello.cmd per riprendere.")
+    }
+    Write-Info 'Local model ready. Lucy starts it only when a request needs it.' `
+        "Modello locale pronto. Lucy lo avvia solo quando una richiesta ne ha bisogno."
+    return 0
+}
+
 function New-Shortcuts {
     $shell = New-Object -ComObject WScript.Shell
     foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
@@ -451,6 +513,19 @@ function Invoke-Install {
     Write-Step 'Checking Windows' 'Controllo Windows'
     Test-System
     Initialize-Network
+
+    if ($Llm) {
+        Write-Step 'Optional local model' 'Modello locale facoltativo'
+        Write-Info 'Lucy picks a model that fits this PC: about 1.3 to 6 GB to download. Nothing is sent online when it runs.' `
+            "Lucy sceglie un modello adatto a questo PC: circa 1,3-6 GB da scaricare. Durante l'uso nulla va in rete."
+        $code = @(Install-LocalModel)[-1]
+        if ($code -eq 0) {
+            Write-Host ''
+            Write-Host 'Done. / Fatto.' -ForegroundColor Green
+            return 0
+        }
+        return 0  # 3: PC too small, 4: cancelled by the user. Both already explained.
+    }
 
     if ($VoiceOnly) {
         Write-Step 'Offline speech' 'Voce offline'
@@ -512,6 +587,10 @@ function Invoke-Install {
 
 if ($VoiceOnly -and $SkipVoice) {
     Write-Host '-VoiceOnly and -SkipVoice cannot be used together.' -ForegroundColor Red
+    exit 1
+}
+if ($Llm -and ($VoiceOnly -or $SkipVoice)) {
+    Write-Host '-Llm cannot be combined with -VoiceOnly or -SkipVoice.' -ForegroundColor Red
     exit 1
 }
 try {

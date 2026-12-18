@@ -50,6 +50,7 @@ namespace LucyAI
         private bool disposed;
         internal string Speaker = Lang.Primary;
         internal bool Duplex;
+        internal string Mode = "guide";
         internal bool Ready { get { return File.Exists(Python) && File.Exists(Path.Combine(Root, "models", "ready")); } }
         internal bool Active { get; private set; }
         // Optional Level-1 planner: only when the user created models\llm.json for a local server.
@@ -93,6 +94,7 @@ namespace LucyAI
             info.EnvironmentVariables["LUCY_LANG"] = Lang.T("it", "en");
             info.EnvironmentVariables["LUCY_VOICE"] = Speaker;
             info.EnvironmentVariables["LUCY_DUPLEX"] = Duplex ? "1" : "0";
+            info.EnvironmentVariables["LUCY_MODE"] = Mode;
             panel = new Process { StartInfo = info };
             panel.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e) {
                 if (e.Data == null || !e.Data.StartsWith("lucy:", StringComparison.Ordinal)) return;

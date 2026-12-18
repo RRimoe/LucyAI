@@ -86,6 +86,7 @@ namespace LucyAI
             Check(!Target.CanMark(new Rect(0, 0, 70, 80), point, monitor), "skip moved target");
             GuideTests.Run(Check);
             ActionTests.Run(Check);
+            SettingsTests.Run(Check);
 
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var hud = new Overlay();

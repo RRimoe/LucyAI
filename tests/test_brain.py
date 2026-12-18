@@ -3,8 +3,10 @@ import base64
 import json
 import os
 import queue
+import socket
 import tempfile
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -30,7 +32,10 @@ class Model(BaseHTTPRequestHandler):
 
     def do_POST(self):
         Model.seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-        reply = Model.replies.get_nowait()
+        try:
+            reply = Model.replies.get_nowait()
+        except queue.Empty:
+            reply = 500  # Nothing queued: a request the test did not expect.
         if isinstance(reply, int):
             self.send_response(reply)
             self.send_header("Location", "http://example.invalid/v1/chat/completions")
@@ -163,6 +168,59 @@ class BrainTests(unittest.TestCase):
         self.assertEqual(request["elements"], [{"id": "e1", "role": "button", "name": "Save now"},
                                                {"id": "e3", "role": "button", "name": "Off", "enabled": False}])
         self.assertIsNone(brain.plan({"lang": "it", "text": "", "elements": []}, self.config))
+
+
+class SmallModelTests(unittest.TestCase):
+    """Prompt and request details for small local models, retries included. Same fake server setup."""
+    setUpClass = classmethod(BrainTests.setUpClass.__func__)
+    tearDownClass = classmethod(BrainTests.tearDownClass.__func__)
+    setUp = BrainTests.setUp
+    ask = BrainTests.ask
+
+    def test_retry_once_after_invalid_reply(self):
+        Model.replies.put("Sure! The button is e2.")
+        plan = self.ask('{"action":"highlight","target":"e2","say":"Eccolo."}')
+        self.assertEqual(plan, {"action": "highlight", "target": "e2", "say": "Eccolo."})
+        self.assertEqual(len(Model.seen), 2)
+        retry = Model.seen[1]["messages"]
+        self.assertEqual([m["role"] for m in retry], ["system", "user", "assistant", "user"])
+        self.assertEqual(retry[2]["content"], "Sure! The button is e2.")
+        self.assertEqual(retry[3]["content"], brain.RETRY)
+
+    def test_only_one_retry(self):
+        Model.replies.put("bad")
+        Model.replies.put('{"action":"highlight","target":"e99","say":"x"}')
+        self.assertIsNone(self.ask('{"action":"answer","say":"too late"}'))
+        self.assertEqual(len(Model.seen), 2)
+
+    def test_waits_while_the_model_loads(self):
+        Model.replies.put(503)
+        self.assertEqual(self.ask('{"action":"answer","say":"Ciao."}'), {"action": "answer", "say": "Ciao."})
+        self.assertEqual(len(Model.seen), 2)
+
+    def test_closed_port_gives_up_within_budget(self):
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        started = time.monotonic()
+        with patch.object(brain, "BUDGET", 1.5):
+            self.assertIsNone(brain.plan(REQUEST, {"url": f"http://127.0.0.1:{port}/v1", "model": "m"}))
+        self.assertLess(time.monotonic() - started, 5)
+
+    def test_request_for_small_models(self):
+        self.ask('{"action":"answer","say":"ok"}')
+        sent = Model.seen[0]
+        self.assertEqual(sent["response_format"], {"type": "json_object"})
+        self.assertEqual(sent["chat_template_kwargs"], {"enable_thinking": False})
+        system = sent["messages"][0]["content"]
+        self.assertIn("Italian", system)
+        self.assertIn("Eccolo: il pulsante Stampa.", system)
+        self.assertNotIn("Here it is", system)
+        english = dict(REQUEST, lang="en", text="where is export?")
+        self.ask('{"action":"answer","say":"ok"}', english)
+        system = Model.seen[1]["messages"][0]["content"]
+        self.assertIn("English", system)
+        self.assertIn("Here it is: the Print button.", system)
 
 
 class Feed:

@@ -20,3 +20,5 @@ button:disabled { opacity:.4; cursor:default; }
 input { accent-color:#87edda; margin:0; width:17px; height:17px; }
 footer { text-align:center; }
 [role=status] { color:#ffdaa3; margin-top:10px; text-align:center; }
+button[aria-checked=true] { border-color:#ae93fa; background:#544380; }
+.warn { color:#ffdaa3; background:#3d2f2a; border:1px solid #8a6a3a; border-radius:12px; padding:8px 12px; margin-top:8px; }
