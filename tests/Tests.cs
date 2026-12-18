@@ -70,6 +70,7 @@ namespace LucyAI
                 // A real, local UIA provider. Pump messages on the UI thread while
                 // the worker queries the button, without moving the system cursor.
                 var button = new Button { Content = "Lucy test" };
+                AutomationProperties.SetAutomationId(button, "LucyTestButton");
                 var fixture = new Window {
                     Width = 260, Height = 135, Top = 12, Left = 12, Topmost = true,
                     Content = button, Title = "LucyAI fixture", WindowStartupLocation = WindowStartupLocation.Manual
@@ -86,15 +87,13 @@ namespace LucyAI
                 var probe = Task.Run(delegate {
                     var window = AutomationElement.FromHandle(handle);
                     var command = window.FindFirst(TreeScope.Descendants,
-                        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
+                        new PropertyCondition(AutomationElement.AutomationIdProperty, "LucyTestButton"));
                     var direct = Desktop.Resolve(command, pid);
                     Console.WriteLine("Fixture at {0}, UIA role {1}, bounds {2}", center,
                         direct == null ? "missing" : direct.Role, direct == null ? Rect.Empty : direct.Bounds);
-                    var hit = Desktop.Inspect(center, pid);
-                    Console.WriteLine("Point lookup: {0}", hit == null ? "unavailable" : hit.Role);
-                    // Hosted services may run on a non-interactive window station.
-                    if (!Environment.UserInteractive) return direct;
-                    return hit;
+                    Check(direct != null && direct.Label == "Lucy test" && direct.Bounds.Contains(center),
+                        "resolve the fixture button by automation ID");
+                    return Desktop.Inspect(center, pid);
                 });
                 probe.ContinueWith(delegate(Task<Target> done) {
                     fixture.Dispatcher.BeginInvoke(new Action(delegate { frame.Continue = false; }));
@@ -103,7 +102,7 @@ namespace LucyAI
                 limit.Stop();
                 Check(probe.IsCompleted, "desktop started and UIA probe completed");
                 Check(probe.Result != null && probe.Result.Label == "Lucy test" &&
-                    probe.Result.Bounds.Contains(center), "read live WPF button and bounds");
+                    probe.Result.Bounds.Contains(center), "find live WPF button at screen coordinates and verify bounds");
                 fixture.Close();
             }
             app.Shutdown();
