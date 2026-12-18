@@ -26,18 +26,22 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[models]')
     runs-on: windows-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.12', '3.13', '3.14', '3.15']
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
-          python-version: '3.12'
+          python-version: ${{ matrix.python }}
       - name: Test offline speech loop without devices
         shell: cmd
         run: |
-          python -m venv .voice
-          call InstallaVoce.cmd test
+          call InstallaVoce.cmd test || exit /b 1
+          .voice\Scripts\python.exe -c "import sys; assert sys.version.split()[0].startswith('${{ matrix.python }}.')"
   panel:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[panel]')
     runs-on: windows-latest

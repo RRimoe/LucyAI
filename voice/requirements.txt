@@ -1,5 +1,6 @@
 numpy>=2.2.6,<3
 sounddevice==0.5.2
-sherpa-onnx==1.12.40
+sherpa-onnx==1.12.40; python_version < "3.15"
+sherpa-onnx>=2.0.4,<3; python_version >= "3.15"
 kokoro-onnx==0.6.1
 onnxruntime>=1.22.1,<2

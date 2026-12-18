@@ -54,6 +54,35 @@ def load_recognizer():
     return recognizer
 
 
+class StreamVad:
+    """Adapt sherpa-onnx 2.x explicit streams to the 1.x single-stream interface."""
+    def __init__(self, vad):
+        self.vad = vad
+        self.stream = vad.create_stream()
+
+    def accept_waveform(self, samples):
+        self.stream.accept_waveform(16000, samples)
+        self.process()
+
+    def process(self):
+        while self.vad.is_ready(self.stream):
+            self.vad.process(self.stream)
+
+    def is_speech_detected(self):
+        return self.vad.is_speech_detected(self.stream)
+
+    def flush(self):
+        self.vad.flush(self.stream)
+        self.process()
+
+    def empty(self):
+        return self.vad.empty(self.stream)
+
+    @property
+    def front(self):
+        return self.vad.front_of(self.stream)
+
+
 def detector():
     import sherpa_onnx
     config = sherpa_onnx.VadModelConfig()
@@ -61,7 +90,8 @@ def detector():
     config.silero_vad.min_silence_duration = 0.48
     config.silero_vad.min_speech_duration = 0.16
     config.sample_rate = 16000
-    return sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=12)
+    vad = sherpa_onnx.VoiceActivityDetector(config, buffer_size_in_seconds=12)
+    return StreamVad(vad) if hasattr(vad, "create_stream") else vad
 
 
 def transcribe(asr, samples):
