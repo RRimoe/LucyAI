@@ -11,10 +11,10 @@ if not exist bin mkdir bin
 set "compiler=%fx%\csc.exe"
 set "refs=/r:WindowsBase.dll,PresentationCore.dll,PresentationFramework.dll,System.Xaml.dll,System.Drawing.dll,System.Windows.Forms.dll,UIAutomationClient.dll,UIAutomationTypes.dll"
 set "flags=/nologo /codepage:65001 /optimize+ /platform:anycpu /win32manifest:src\app.manifest /resource:src\Lucy.xaml,Lucy.xaml"
-"%compiler%" /lib:"%fx%,%fx%\WPF" %refs% %flags% /target:winexe /out:bin\LucyAI.exe src\*.cs
+"%compiler%" /lib:"%fx%\WPF" %refs% %flags% /target:winexe /out:bin\LucyAI.exe src\*.cs
 if errorlevel 1 exit /b 1
 if /i not "%~1"=="test" exit /b 0
-"%compiler%" /lib:"%fx%,%fx%\WPF" %refs% %flags% /target:exe /main:LucyAI.Tests /out:bin\Tests.exe src\*.cs tests\*.cs
+"%compiler%" /lib:"%fx%\WPF" %refs% %flags% /target:exe /main:LucyAI.Tests /out:bin\Tests.exe src\*.cs tests\*.cs
 if errorlevel 1 exit /b 1
 bin\Tests.exe
 exit /b %errorlevel%
