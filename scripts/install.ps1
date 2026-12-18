@@ -12,6 +12,7 @@
       models\          speech models
       tools\llama\     optional: llama.cpp server (-Llm, InstallaModello.cmd)
       models\llm\      optional: local language model (GGUF) and models\llm.json
+      models\ocr-ready optional: OCR fallback installed (-Ocr, InstallaOCR.cmd)
     PATH, the registry and any system Python are never modified.
     Uninstall: close Lucy, delete the folder and the two LucyAI shortcuts.
 
@@ -21,6 +22,8 @@
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -Test
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -Llm [-LlmProfile standard]
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -Ocr
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -Vision
 #>
 [CmdletBinding()]
 param(
@@ -38,7 +41,12 @@ param(
     [switch]$Llm,
     # With -Llm: force a profile instead of choosing from the PC's memory.
     [ValidateSet('lite', 'standard', 'performance')]
-    [string]$LlmProfile
+    [string]$LlmProfile,
+    # Optional OCR fallback only (InstallaOCR.cmd): RapidOCR with its bundled models, about 85 MB.
+    # Lucy reads screen text with the OCR built into Windows first; this is for PCs without it.
+    [switch]$Ocr,
+    # Optional vision (InstallaVisione.cmd): like -Llm, plus the model's vision projector (mmproj).
+    [switch]$Vision
 )
 
 $ErrorActionPreference = 'Stop'
@@ -61,10 +69,12 @@ $VenvPython = Join-Path $VoiceDir 'Scripts\python.exe'
 $PrivatePython = Join-Path $Root '.python'
 $Exe = Join-Path $Root 'bin\LucyAI.exe'
 $LlamaDir = Join-Path $Root 'tools\llama'
+$OcrReady = Join-Path $Root 'models\ocr-ready'
+if ($Vision) { $Llm = [switch]$true }
 
 $script:StepIndex = 0
 $script:StepCount = 5
-if ($VoiceOnly -or $Llm) { $script:StepCount = 2 }
+if ($VoiceOnly -or $Llm -or $Ocr) { $script:StepCount = 2 }
 
 function Write-Step([string]$En, [string]$It) {
     $script:StepIndex++
@@ -375,9 +385,19 @@ function Install-VoiceWithUv {
         Write-Info "Reusing .voice (Python $($info.Version))." "Riuso .voice (Python $($info.Version))."
     }
     Write-Info 'Installing the speech libraries (verified hashes)...' 'Installo le librerie vocali (hash verificati)...'
-    Assert-Tool $uv @('pip', 'sync', '--python', $VenvPython, '--require-hashes', (Join-Path $Root 'voice\requirements-windows.lock')) `
+    Assert-Tool $uv @('pip', 'sync', '--python', $VenvPython, '--require-hashes', (Get-VoiceLock)) `
         'Could not install the speech libraries.' 'Impossibile installare le librerie vocali.'
     return $true
+}
+
+# The OCR lock is the speech lock plus RapidOCR, so a later normal install (pip sync) keeps the OCR.
+function Test-OcrWanted {
+    return [bool]($Ocr -or (Test-Path -LiteralPath $OcrReady))
+}
+
+function Get-VoiceLock {
+    if (Test-OcrWanted) { return (Join-Path $Root 'voice\requirements-ocr-windows.lock') }
+    return (Join-Path $Root 'voice\requirements-windows.lock')
 }
 
 function Find-FallbackPython {
@@ -408,7 +428,10 @@ function Install-VoiceWithSystemPython {
     }
     $pip = @('-I', '-m', 'pip', 'install', '--disable-pip-version-check', '--only-binary=:all:')
     if ($version -eq $PythonVersion) {
-        $pip += @('--require-hashes', '-r', (Join-Path $Root 'voice\requirements-windows.lock'))
+        $pip += @('--require-hashes', '-r', (Get-VoiceLock))
+    }
+    elseif (Test-OcrWanted) {
+        $pip += @('-r', (Join-Path $Root 'voice\requirements-ocr.txt'))
     }
     else {
         $pip += @('-r', (Join-Path $Root 'voice\requirements.txt'))
@@ -477,6 +500,7 @@ function Install-LocalModel {
     if ($hw.Gpu) { $arguments += '--gpu' }
     if ($LlmProfile) { $arguments += @('--profile', $LlmProfile) }
     if ($Test) { $arguments += '--yes' }
+    if ($Vision) { $arguments += '--vision' }
     Stop-Lucy -WorkerOnly
     $code = Invoke-Tool $VenvPython $arguments
     if ($code -eq 3 -or $code -eq 4) { return $code }
@@ -487,6 +511,29 @@ function Install-LocalModel {
     Write-Info 'Local model ready. Lucy starts it only when a request needs it.' `
         "Modello locale pronto. Lucy lo avvia solo quando una richiesta ne ha bisogno."
     return 0
+}
+
+# Optional OCR fallback: the speech environment plus RapidOCR (hash-locked, models inside the wheel,
+# nothing downloaded when Lucy runs), then a self-test that writes models\ocr-ready.
+function Install-Ocr {
+    Write-Info 'OCR fallback: about 85 MB to download. Lucy uses the OCR built into Windows first.' `
+        "OCR di riserva: circa 85 MB da scaricare. Lucy usa prima l'OCR integrato in Windows."
+    Stop-Lucy -WorkerOnly
+    if (-not (Test-Path -LiteralPath (Join-Path $Root 'models\ready'))) {
+        Write-Info 'OCR works together with the offline speech: installing the speech first.' `
+            "L'OCR lavora insieme alla voce offline: installo prima la voce."
+        Install-Voice
+    }
+    elseif ($SystemPython) {
+        Install-VoiceWithSystemPython
+    }
+    elseif (-not @(Install-VoiceWithUv)[-1]) {
+        Install-VoiceWithSystemPython
+    }
+    Write-Info 'OCR self-test...' 'Test dell''OCR...'
+    Assert-Tool $VenvPython @('-I', (Join-Path $Root 'voice\ocr.py'), '--check') `
+        'OCR self-test failed.' 'Test dell''OCR non riuscito.'
+    Write-Info 'OCR ready.' 'OCR pronto.'
 }
 
 function New-Shortcuts {
@@ -525,6 +572,14 @@ function Invoke-Install {
             return 0
         }
         return 0  # 3: PC too small, 4: cancelled by the user. Both already explained.
+    }
+
+    if ($Ocr) {
+        Write-Step 'Optional OCR' 'OCR facoltativo'
+        Install-Ocr
+        Write-Host ''
+        Write-Host 'Done. / Fatto.' -ForegroundColor Green
+        return 0
     }
 
     if ($VoiceOnly) {
@@ -587,6 +642,10 @@ function Invoke-Install {
 
 if ($VoiceOnly -and $SkipVoice) {
     Write-Host '-VoiceOnly and -SkipVoice cannot be used together.' -ForegroundColor Red
+    exit 1
+}
+if ($Ocr -and ($VoiceOnly -or $SkipVoice -or $Llm)) {
+    Write-Host '-Ocr cannot be combined with -VoiceOnly, -SkipVoice, -Llm or -Vision.' -ForegroundColor Red
     exit 1
 }
 if ($Llm -and ($VoiceOnly -or $SkipVoice)) {

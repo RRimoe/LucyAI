@@ -71,6 +71,25 @@ PROFILES = {
 }
 HF_URL = "https://huggingface.co/{repo}/resolve/{revision}/{file}"
 
+# Optional vision projector (--vision, install.ps1 -Vision): lets llama-server look at one screen
+# capture for "cosa vedi?" / "what do you see?". Same repo and commit as the profile's model; size and
+# lfs.sha256 from the same Hugging Face API listing. Every repo names it mmproj-F16.gguf, so each one is
+# kept in its own folder, models\llm\mmproj-<model>\.
+MMPROJ = {
+    "lite": {"file": "mmproj-F16.gguf", "size": 668_227_264,
+             "sha256": "7035e9cb8d7c6a9681d07eef9a364783e86ea4cd73faab2eabb4f43a101830c7"},
+    "standard": {"file": "mmproj-F16.gguf", "size": 672_423_616,
+                 "sha256": "cd88edcf8d031894960bb0c9c5b9b7e1fea6ebee02b9f7ce925a00d12891f864"},
+    "performance": {"file": "mmproj-F16.gguf", "size": 918_166_080,
+                    "sha256": "f70dc3509053962b0d0d3ee8a7eacebf5d60aa560cad78254ae8698516ae029f"},
+}
+
+
+def mmproj_relative(profile):
+    """Path of the profile's vision projector inside the Lucy folder, as written to llm.json."""
+    return "models\\llm\\mmproj-" + PROFILES[profile]["model"] + "\\" + MMPROJ[profile]["file"]
+
+
 # Windows reports slightly less than the nominal size (a "16 GB" PC shows about 15.8 GB).
 MIN_RAM_GB = 6
 STANDARD_RAM_GB = 14
@@ -122,9 +141,9 @@ def free_port(ports=PORTS):
     raise OSError("No free local port between 8080 and 8089 / Nessuna porta locale libera tra 8080 e 8089")
 
 
-def config_for(profile, build, port):
+def config_for(profile, build, port, vision=False):
     spec = PROFILES[profile]
-    return {
+    config = {
         "url": f"http://127.0.0.1:{port}/v1",
         "model": spec["model"],
         "server": "tools\\llama\\llama-server.exe",
@@ -133,12 +152,16 @@ def config_for(profile, build, port):
         "profile": profile,
         "build": build,
     }
+    if vision:
+        config["mmproj"] = mmproj_relative(profile)
+    return config
 
 
 def write_config(root, config):
     """Atomically write models/llm.json. A hand-made llm.json (no "server") is kept as llm.json.bak."""
-    for key in ("server", "gguf"):
-        inside(root, config[key])
+    for key in ("server", "gguf", "mmproj"):
+        if key in config or key != "mmproj":
+            inside(root, config[key])
     models = inside(root, "models")
     models.mkdir(parents=True, exist_ok=True)
     target = models / "llm.json"
@@ -211,12 +234,36 @@ def install_model(root, profile):
     return path
 
 
-def needed_bytes(root, profile, build):
+def mmproj_path(root, profile):
+    return inside(root, mmproj_relative(profile).replace("\\", "/"))
+
+
+def has_mmproj(root, profile):
+    spec = MMPROJ[profile]
+    return install.valid(mmproj_path(root, profile), spec["size"], spec["sha256"])
+
+
+def install_mmproj(root, profile):
+    """Download the profile's vision projector (pinned, SHA-256, resumable); drop the other profiles' ones."""
+    spec = dict(PROFILES[profile], **MMPROJ[profile])
+    folder = mmproj_path(root, profile).parent
+    folder.mkdir(parents=True, exist_ok=True)
+    path = install.download(HF_URL.format(**spec), spec["size"], spec["sha256"], folder=folder)
+    for other in PROFILES:
+        stale = inside(root, "models/llm/mmproj-" + PROFILES[other]["model"])
+        if other != profile and stale.is_dir() and not stale.is_symlink():
+            shutil.rmtree(stale)
+    return path
+
+
+def needed_bytes(root, profile, build, vision=False):
     spec = PROFILES[profile]
     need = 300_000_000
     if not install.valid(Path(root) / "models" / "llm" / spec["file"], spec["size"], spec["sha256"]):
         need += spec["size"]
     need += 3 * LLAMA_BUILDS[build][0]
+    if vision and not has_mmproj(root, profile):
+        need += MMPROJ[profile]["size"]
     return need
 
 
@@ -256,6 +303,8 @@ def main(argv=None, root=None):
     parser.add_argument("--profile", choices=sorted(PROFILES))
     parser.add_argument("--cpu-only", action="store_true")
     parser.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    parser.add_argument("--vision", action="store_true",
+                        help="also download the vision projector (mmproj) for 'what do you see?'")
     args = parser.parse_args(argv)
     root = Path(root or ROOT)
     ram = args.ram_gb if args.ram_gb is not None else detect_ram_gb()
@@ -268,11 +317,15 @@ def main(argv=None, root=None):
         return 3
     build = "cpu" if args.cpu_only else pick_build(args.vram_gb, args.gpu)
     spec = PROFILES[profile]
-    total_gb = (spec["size"] + LLAMA_BUILDS[build][0]) / 1e9
+    # A projector downloaded earlier stays in use on later runs, also without --vision.
+    vision = args.vision or has_mmproj(root, profile)
+    total_gb = (spec["size"] + LLAMA_BUILDS[build][0] + (MMPROJ[profile]["size"] if vision else 0)) / 1e9
     print(f"\n  {spec['en']}\n  {spec['it']}\n  llama.cpp {LLAMA_TAG} ({'Vulkan GPU' if build == 'vulkan' else 'CPU'})", flush=True)
+    if vision:
+        print("  + vision / visione: mmproj-F16.gguf", flush=True)
     print(f"  Download: about {total_gb:.1f} GB / circa {total_gb:.1f} GB", flush=True)
     free = shutil.disk_usage(root).free
-    need = needed_bytes(root, profile, build)
+    need = needed_bytes(root, profile, build, vision)
     if free < need:
         print(f"Not enough disk space: {free / 1e9:.1f} GB free, {need / 1e9:.1f} GB needed.\n"
               f"Spazio su disco insufficiente: {free / 1e9:.1f} GB liberi, ne servono {need / 1e9:.1f}.", flush=True)
@@ -282,7 +335,9 @@ def main(argv=None, root=None):
         return 4
     install_llama(root, build)
     install_model(root, profile)
-    path = write_config(root, config_for(profile, build, free_port()))
+    if vision:
+        install_mmproj(root, profile)
+    path = write_config(root, config_for(profile, build, free_port(), vision))
     print(f"\nReady / Pronto: {path}\nTo turn it off delete models\\llm.json. / Per disattivarlo elimina models\\llm.json.",
           flush=True)
     return 0

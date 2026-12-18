@@ -367,6 +367,7 @@ namespace LucyAI
             session.Next();
             StopGuide();
             pondering = null;
+            EndReading();
             voice.Stop();
             overlay.Clear();
             if (!disposed) overlay.Audio(null);
@@ -422,6 +423,11 @@ namespace LucyAI
                 return;
             }
             if (message == "plan-none" || message.StartsWith("plan ")) { OnPlan(message); return; }
+            if (message == "ocr-none" || message.StartsWith("ocr ") || message == "seen-none" || message.StartsWith("seen "))
+            {
+                OnRead(message);
+                return;
+            }
             if (!message.StartsWith("text ")) return;
             string heard;
             try { heard = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.Substring(5))); }
@@ -446,6 +452,9 @@ namespace LucyAI
                     return;
                 case "guide": Perceive(delegate(Snapshot snapshot) { GuideTo(snapshot, intent.Argument, heard); }); return;
                 case "list": Perceive(ListCommands); return;
+                case "read": ReadScreen("here", null, heard, null); return;
+                case "read-error": ReadScreen("error", null, heard, null); return;
+                case "see": ReadScreen("see", null, heard, null); return;
                 case "mode": SetMode(Actions.ParseMode(intent.Argument).Value, true); return;
                 case "yes": Confirm(); return;
                 case "no":
@@ -675,7 +684,14 @@ namespace LucyAI
                       Lang.T("Ripeti con il nome completo.", "Say the full name."));
                 return;
             }
-            if (voice.Planner) { Think(heard, snapshot); return; }
+            // 0.5: a command UI Automation cannot name may still be written on the screen (level 3, OCR).
+            if (CanReadText) { ReadScreen("find", target, heard, snapshot); return; }
+            GuideFallback(snapshot, target, heard);
+        }
+
+        private void GuideFallback(Snapshot snapshot, string target, string heard)
+        {
+            if (voice.Planner && snapshot != null) { Think(heard, snapshot); return; }
             Reply(Lang.T("Non trovo «", "I can’t find “") + target + Lang.T("» in questa finestra.", "” in this window."));
         }
 
@@ -841,6 +857,227 @@ namespace LucyAI
                         overlay.Mark(target.Bounds);
                 }));
             });
+        }
+
+        // ---- Read and see (0.5): local OCR for text UI Automation cannot read, optional local vision ----
+        // Captures happen on demand only, in memory; Lucy's own windows and password fields are blanked and
+        // private apps (password managers, banking) are refused. Recognized text and descriptions are spoken
+        // and shown, never logged. Nothing here clicks: "dov'è …" found by OCR is Guide me only, in every mode.
+        private ReadRequest reading;
+        private DispatcherTimer readingTimer;
+
+        private bool PythonOcr
+        {
+            get { return voice.Ready && System.IO.File.Exists(System.IO.Path.Combine(Voice.Root, @"models\ocr-ready")); }
+        }
+
+        private bool CanReadText { get { return WindowsOcr.Available || PythonOcr; } }
+
+        // kind: "here" (around the pointer), "error" (the foreground dialog), "find" (Guide me fallback),
+        // "see" (vision model, around the pointer).
+        private void ReadScreen(string kind, string target, string heard, Snapshot snapshot)
+        {
+            if (disposed || session.Paused) return;
+            var job = new ReadRequest { Kind = kind, Target = target ?? "", Heard = heard ?? "", Snapshot = snapshot };
+            var hwnd = session.Window;
+            var pid = Desktop.ProcessId(hwnd);
+            if (hwnd == IntPtr.Zero || pid == 0) return;
+            job.Window = hwnd;
+            string refusal = Capture.Refusal(pid == Input.Self, Desktop.Title(hwnd), app);
+            if (refusal != null) { ReadFailed(job, refusal); return; }
+            if (kind == "see" && !(voice.Planner && localModel.Vision)) { ReadFailed(job, "vision-off"); return; }
+            if (kind != "see" && !CanReadText) { ReadFailed(job, "ocr-off"); return; }
+            var position = Forms.Cursor.Position;
+            job.Pointer = new System.Drawing.Point(position.X, position.Y);
+            var window = Capture.Clip(Capture.ClientRect(hwnd), Forms.SystemInformation.VirtualScreen);
+            if (kind == "here" || kind == "see")
+                job.Region = Capture.AroundPointer(job.Pointer, kind == "see" ? Capture.SeeSize : Capture.ReadSize,
+                    Capture.Scale(Native.GetDpiForWindow(hwnd)), Capture.Clip(window, Forms.Screen.FromPoint(position).Bounds));
+            else job.Region = window;
+            if (job.Region.IsEmpty) { ReadFailed(job, kind == "here" || kind == "see" ? "outside" : "empty"); return; }
+            if (Interlocked.CompareExchange(ref busy, 1, 0) != 0)
+            {
+                overlay.Message(Lang.T("FINESTRA ATTIVA", "ACTIVE WINDOW"), app, Lang.T("Sto ancora leggendo. Riprova.", "Still reading. Try again."), "", 4);
+                return;
+            }
+            EndReading();
+            Capture.Purge();
+            StopGuide();
+            overlay.Message(Lang.T("LEGGO", "READING"), app,
+                kind == "see" ? Lang.T("Guardo…", "Looking…") : Lang.T("Leggo lo schermo…", "Reading the screen…"),
+                Lang.T("Testo letto sul PC, mai salvato", "Read on this PC, never saved"), 10);
+            var hidden = new List<System.Drawing.Rectangle> { Capture.WindowRect(overlay.Handle) };
+            string lang = Lang.T("it", "en");
+            bool python = PythonOcr;
+            var request = session.Next();
+            var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+            timeout.Tick += delegate {
+                timeout.Stop();
+                if (disposed || !session.Accept(request, Native.GetForegroundWindow())) return;
+                session.Next();
+                ReadFailed(job, "timeout");
+            };
+            timeout.Start();
+            ThreadPool.QueueUserWorkItem(delegate {
+                List<OcrLine> lines = null;
+                string file = null, outcome = null;
+                try
+                {
+                    Thread.Sleep(60); // Let a highlight that was just hidden leave the screen.
+                    var passwords = Capture.PasswordFields(hwnd, job.Region);
+                    if (passwords == null) outcome = "unsafe";
+                    else
+                    {
+                        hidden.AddRange(passwords);
+                        using (var shot = Capture.Grab(job.Region, hidden))
+                        {
+                            if (kind != "see") lines = WindowsOcr.Recognize(shot, lang);
+                            job.Image = shot.Size;
+                            if (lines == null && (kind == "see" || python))
+                            {
+                                var small = Capture.Shrink(shot, kind == "see" ? Capture.VisionSide : Capture.OcrSide);
+                                try { file = Capture.Save(small); job.Image = small.Size; }
+                                finally { if (small != shot) small.Dispose(); }
+                            }
+                            else if (lines == null) outcome = "ocr-off";
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine(ex.GetType().Name); // Never the text.
+                    outcome = "failed";
+                }
+                finally { Interlocked.Exchange(ref busy, 0); }
+                dispatcher.BeginInvoke(new Action(delegate {
+                    timeout.Stop();
+                    if (disposed || !session.Accept(request, Native.GetForegroundWindow()) || pid != Desktop.ProcessId(hwnd))
+                    {
+                        Capture.Delete(file);
+                        return;
+                    }
+                    if (outcome != null || lines != null) Capture.Delete(file);
+                    if (outcome != null) { ReadFailed(job, outcome); return; }
+                    if (lines != null) { ReadDone(job, lines); return; }
+                    job.File = file;
+                    reading = job;
+                    if (readingTimer == null)
+                    {
+                        // Backstop: the capture never outlives the worker's 45-second watchdog by much.
+                        readingTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(50) };
+                        readingTimer.Tick += delegate { EndReading(); };
+                    }
+                    readingTimer.Stop();
+                    readingTimer.Start();
+                    if (kind == "see")
+                    {
+                        overlay.Message("LUCY", app, Lang.T("Guardo l’immagine…", "Looking at the picture…"), Lang.T("Modello locale", "Local model"), 40);
+                        localModel.Start();
+                        voice.See(file, lang, job.Heard);
+                    }
+                    else voice.Read(file, lang);
+                }));
+            });
+        }
+
+        // Deletes the capture handed to the worker, if any. Safe to call any time.
+        private void EndReading()
+        {
+            if (readingTimer != null) readingTimer.Stop();
+            var job = reading;
+            reading = null;
+            if (job != null) Capture.Delete(job.File);
+        }
+
+        private void OnRead(string message)
+        {
+            var job = reading;
+            EndReading();
+            if (job == null || job.Window != session.Window) return;
+            if (message.StartsWith("seen "))
+            {
+                Dictionary<string, string> seenReply = null;
+                try { seenReply = Json.Flat(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.Substring(5)))); }
+                catch (FormatException) { }
+                string say;
+                if (seenReply != null && seenReply.TryGetValue("say", out say))
+                {
+                    say = Target.Clean(say); // Model output: checked again after brain.py.
+                    if (say.Length > 0 && say.Length <= 300) { Reply(say); return; }
+                }
+                ReadFailed(job, "vision-failed");
+                return;
+            }
+            if (message == "seen-none") { ReadFailed(job, "vision-failed"); return; }
+            List<OcrLine> lines = null;
+            if (message.StartsWith("ocr "))
+            {
+                try { lines = OcrText.Parse(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.Substring(4)))); }
+                catch (FormatException) { }
+            }
+            if (lines == null) { ReadFailed(job, "failed"); return; }
+            ReadDone(job, lines);
+        }
+
+        private void ReadDone(ReadRequest job, List<OcrLine> lines)
+        {
+            var ordered = OcrText.Order(lines);
+            if (job.Kind == "find") { FoundText(job, ordered); return; }
+            var used = job.Kind == "here" ? OcrText.From(ordered, Capture.ToImage(job.Pointer, job.Region, job.Image)) : ordered;
+            string text = job.Kind == "here" ? OcrText.Speakable(used, 2, 240) : OcrText.Speakable(used, 3, 300);
+            if (text.Length == 0) { ReadFailed(job, "empty"); return; }
+            Reply((job.Kind == "here" ? Lang.T("C’è scritto: ", "It says: ") : Lang.T("Il messaggio dice: ", "The message says: ")) + text);
+        }
+
+        // Guide me through text read on the screen: highlight it and wait for the user's own click.
+        private void FoundText(ReadRequest job, List<OcrLine> lines)
+        {
+            var elements = OcrText.Elements(lines, job.Region, job.Image);
+            var chosen = Intent.Choose(Intent.Rank(elements, job.Target));
+            if (chosen.Count == 1)
+            {
+                var element = chosen[0];
+                var part = Capture.ToScreen(OcrText.Narrow(OcrText.LineOf(lines, element), job.Target), job.Region, job.Image);
+                if (!part.IsEmpty) element.Bounds = part;
+                StartGuide(element, Lang.T("Eccolo: «", "Here it is: “") + element.Name +
+                    Lang.T("», l’ho letto sullo schermo.", "”, I read it on the screen."));
+                return;
+            }
+            if (chosen.Count > 1)
+            {
+                var names = new List<string>();
+                foreach (var element in chosen) names.Add(element.Name);
+                Reply(Lang.T("Ne vedo più di uno: ", "I see more than one: ") +
+                      String.Join(Lang.T(" oppure ", " or "), names.ToArray()) + ". " +
+                      Lang.T("Ripeti con il nome completo.", "Say the full name."));
+                return;
+            }
+            GuideFallback(job.Snapshot, job.Target, job.Heard);
+        }
+
+        private void ReadFailed(ReadRequest job, string outcome)
+        {
+            // "Where is…" falls back quietly to the planner or "not found": OCR was only a second chance.
+            if (job.Kind == "find") { GuideFallback(job.Snapshot, job.Target, job.Heard); return; }
+            Reply(ReadReport(outcome));
+        }
+
+        internal static string ReadReport(string outcome)
+        {
+            switch (outcome)
+            {
+                case "refused:own": return Lang.T("Non leggo le mie finestre.", "I don’t read my own windows.");
+                case "refused:private": return Lang.T("Questa app può contenere dati privati: non la leggo.", "This app may hold private data, so I won’t read it.");
+                case "unsafe": return Lang.T("Non riesco a controllare i campi password di questa finestra, quindi non la leggo.", "I can’t check this window for password fields, so I won’t read it.");
+                case "vision-off": return Lang.T("Per guardare le immagini serve la visione locale: esegui InstallaVisione.cmd.", "To look at pictures I need local vision: run InstallVision.cmd.");
+                case "vision-failed": return Lang.T("Il modello locale non è riuscito a descrivere l’immagine.", "The local model couldn’t describe the picture.");
+                case "ocr-off": return Lang.T("Windows non ha la lettura del testo per l’italiano o l’inglese. Aggiungi la lingua nelle Impostazioni oppure esegui InstallaOCR.cmd.",
+                                              "Windows has no text recognition for English or Italian. Add the language in Settings or run InstallOCR.cmd.");
+                case "outside": return Lang.T("Punta il mouse sul testo, dentro la finestra, e riprova.", "Point at the text inside the window and try again.");
+                case "empty": return Lang.T("Non vedo testo qui.", "I don’t see any text here.");
+                case "timeout": return Lang.T("Ci ho messo troppo. Riprova.", "That took too long. Try again.");
+                default: return Lang.T("Non riesco a leggere il testo.", "I couldn’t read the text.");
+            }
         }
 
         public void Dispose()

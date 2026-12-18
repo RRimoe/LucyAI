@@ -1,0 +1,5 @@
+# Optional OCR fallback (install.ps1 -Ocr, InstallaOCR.cmd). The speech pins plus RapidOCR;
+# its PP-OCRv6 det/rec models (Latin incl. Italian and English) ship inside the wheel.
+# Windows installs use voice/requirements-ocr-windows.lock (command in docs/INSTALL.md).
+-r requirements.txt
+rapidocr==3.10.1
