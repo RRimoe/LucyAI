@@ -35,6 +35,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 [switche
 | `-Test` | Non-interactive: no shortcuts, no launch, stop at the first error (`Install.cmd test`) |
 | `-NoShortcuts`, `-NoLaunch` | Skip one of the last two steps |
 | `-SystemPython` | Do not use uv: keep an existing compatible `.voice` or create it from `py -3.12`, `-3.11` or `-3.13` |
+| `-Llm` | Optional local language model only (what `InstallaModello.cmd` / `InstallModel.cmd` run), see [below](#optional-local-model) |
+| `-LlmProfile lite\|standard\|performance` | With `-Llm`: choose the profile instead of detecting it |
 
 ## Where files live
 
@@ -48,6 +50,8 @@ Everything is inside the Lucy folder:
 | `.voice\` | virtual environment with the speech libraries |
 | `.uv-cache\` | uv download and package cache (safe to delete) |
 | `models\` | Silero VAD, Parakeet, Kokoro and `ready` |
+| `tools\llama\` | optional: llama.cpp `llama-server.exe` and its DLLs |
+| `models\llm\`, `models\llm.json` | optional: the local language model (GGUF) and its settings |
 
 Outside the folder the installer creates only the two `LucyAI.lnk` shortcuts. It sets uv variables (`UV_PYTHON_INSTALL_DIR`, `UV_CACHE_DIR`, `UV_PYTHON_PREFERENCE=only-managed`, `UV_PYTHON_INSTALL_REGISTRY=0`, `UV_NO_CONFIG=1`, ...) for its own process only. It never changes PATH, the registry, user or system environment variables, or any Python installed on the PC.
 
@@ -88,6 +92,39 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -SystemP
 
 With Python 3.10, 3.11 or 3.13 use `-r voice\requirements.txt` (same pins, no hashes). `-SystemPython` keeps an existing compatible `.voice`; without it the installer replaces a `.voice` that is not based on the private Python.
 
+## Optional local model
+
+Lucy understands the most common requests without any language model. For freer requests it can ask a small model that runs on the PC, never online. Double-click **InstallaModello.cmd** (or **InstallModel.cmd**); it runs `scripts\install.ps1 -Llm`:
+
+1. If the offline speech is not installed yet, installs it first (the model works through the speech worker).
+2. Reads total memory (`Win32_ComputerSystem`) and the largest graphics card memory (driver registry value `HardwareInformation.qwMemorySize`, else `Win32_VideoController`).
+3. `voice\llm_setup.py` picks a profile, shows it with its download size and asks for confirmation:
+
+   | Profile | When | Model (Q4_K_M GGUF, Apache-2.0) | Download |
+   | --- | --- | --- | --- |
+   | `lite` | 8 GB of memory | Qwen3.5 2B ([unsloth/Qwen3.5-2B-GGUF](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF)) | about 1.3 GB |
+   | `standard` | 16 GB of memory, or a 6 GB graphics card | Qwen3.5 4B ([unsloth/Qwen3.5-4B-GGUF](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF)) | about 2.8 GB |
+   | `performance` | 16 GB of memory and an 8 GB graphics card | Qwen3.5 9B ([unsloth/Qwen3.5-9B-GGUF](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF)) | about 5.7 GB |
+
+   Below about 8 GB of memory nothing is installed. Add about 25 MB (CPU) or 38 MB (Vulkan) for llama.cpp.
+4. Downloads llama.cpp (release `b12939`, `llama-b12939-bin-win-cpu-x64.zip`, or the Vulkan build when a graphics card with at least 4 GB is present) into `tools\llama\`, and the model into `models\llm\`. Both are pinned: the ZIP by size and SHA-256, the model by Hugging Face commit, size and SHA-256. Downloads resume; only plain file names are extracted from the ZIP.
+5. Writes `models\llm.json`, for example:
+
+   ```json
+   {"url": "http://127.0.0.1:8080/v1", "model": "qwen3.5-4b", "server": "tools\\llama\\llama-server.exe",
+    "gguf": "models\\llm\\Qwen3.5-4B-Q4_K_M.gguf", "ctx": 8192, "profile": "standard", "build": "cpu"}
+   ```
+
+   The port is the first free one from 8080 to 8089. An `llm.json` you wrote yourself is kept as `llm.json.bak`.
+
+Lucy starts `llama-server` hidden, on `127.0.0.1` only, when a request needs it (the first answer can take a few seconds while the model loads) and stops it when Lucy quits. Paths in `llm.json` must stay inside the Lucy folder. To force a profile: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -Llm -LlmProfile lite`. Running it again with another profile replaces the model.
+
+**Your own server**: leave out `server` and `gguf`, start any OpenAI-compatible server on a loopback address yourself and write `{"url": "http://127.0.0.1:PORT/v1", "model": "name"}`. Lucy then never starts or stops anything.
+
+**Turn off / remove**: delete `models\llm.json` (off), then `models\llm\` and `tools\llama\` to free the disk.
+
+**Network** (only while installing): `github.com` and its release hosts for llama.cpp, `huggingface.co` and its download hosts (`cas-bridge.xethub.hf.co`, `cdn-lfs.hf.co`) for the model.
+
 ## Maintainers
 
 - Pins live in `pyproject.toml` and `voice/requirements.txt` (kept identical, checked by `tests/test_install.py`). After changing them regenerate the Windows lock:
@@ -99,6 +136,7 @@ With Python 3.10, 3.11 or 3.13 use `-r voice\requirements.txt` (same pins, no ha
 - sherpa-onnx stays on 1.12.x: 2.x changed the `VoiceActivityDetector` API that `voice/worker.py` uses.
 - To bump uv, change `$UvVersion` and `$UvSha256` in `scripts/install.ps1` (the hash is in the release's `uv-x86_64-pc-windows-msvc.zip.sha256`).
 - Model sizes and SHA-256 are in `MODELS` in `voice/install.py`.
+- The optional local model is pinned in `voice/llm_setup.py`: `LLAMA_TAG` and `LLAMA_BUILDS` (size and SHA-256 shown on the GitHub release page), and `PROFILES` (repo, commit, file, size and `lfs.sha256` from `https://huggingface.co/api/models/<repo>?blobs=true`).
 - Pushing a `v*` tag runs `.github/workflows/release.yml`: tests, `build.cmd test`, packaging of `LucyAI-<version>-windows.zip` (tracked files plus `bin\LucyAI.exe` and its stamp) with a `.sha256`, attached to the GitHub Release.
 
 ## Riepilogo in italiano
@@ -109,3 +147,12 @@ With Python 3.10, 3.11 or 3.13 use `-r voice\requirements.txt` (same pins, no ha
 - Aggiornamento: estrai il nuovo ZIP sopra la cartella e riapri Installa.cmd; modelli e Python privato restano.
 - Offline: copia l'intera cartella da un PC già installato, oppure metti i quattro file dei modelli in `models\`; con `set UV_OFFLINE=1` uv usa solo la cache locale.
 - Proxy: vengono usate le impostazioni di Windows e i certificati di Windows. Servono `github.com`, `pypi.org` e `files.pythonhosted.org`.
+
+### Modello locale facoltativo
+
+- **InstallaModello.cmd** (`install.ps1 -Llm`) installa un modello linguistico che gira solo sul PC: se manca installa prima la voce, legge memoria e scheda video, propone un profilo e chiede conferma prima di scaricare.
+- Profili: `lite` (8 GB di memoria, Qwen3.5 2B, circa 1,3 GB), `standard` (16 GB o scheda video da 6 GB, Qwen3.5 4B, circa 2,8 GB), `performance` (16 GB e scheda video da 8 GB, Qwen3.5 9B, circa 5,7 GB). Con meno di 8 GB non installa nulla. Per sceglierlo tu: `install.ps1 -Llm -LlmProfile lite`.
+- llama.cpp (`b12939`, CPU o Vulkan) va in `tools\llama\`, il modello in `models\llm\`; entrambi verificati con SHA-256, download ripristinabili. Viene scritto `models\llm.json` (porta libera tra 8080 e 8089; un tuo `llm.json` viene salvato come `llm.json.bak`).
+- Lucy avvia `llama-server` nascosto, solo su `127.0.0.1`, quando serve, e lo chiude all'uscita. I percorsi devono restare nella cartella di Lucy.
+- Server tuo: scrivi solo `{"url": "http://127.0.0.1:PORTA/v1", "model": "nome"}` senza `server`: Lucy non avvia nulla.
+- Disattivare: elimina `models\llm.json`; per liberare spazio anche `models\llm\` e `tools\llama\`. Rete durante l'installazione: `github.com` e `huggingface.co`.
