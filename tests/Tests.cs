@@ -1,7 +1,9 @@
 using System;
 using System.Windows;
 using System.Windows.Automation;
-using System.Windows.Interop;
+using System.Windows.Controls;
+using System.Windows.Threading;
+using System.Threading.Tasks;
 
 namespace LucyAI
 {
@@ -62,6 +64,34 @@ namespace LucyAI
             hud.Clear();
             hud.Update("", true);
             hud.Close();
+            using (var desktop = new Program())
+            {
+                // A real, local UIA provider. Pump messages on the UI thread while
+                // the worker queries the button, without moving the system cursor.
+                var button = new Button { Content = "Lucy test" };
+                var fixture = new Window {
+                    Width = 260, Height = 135, Top = 12, Left = 12, Topmost = true,
+                    Content = button, Title = "LucyAI fixture", WindowStartupLocation = WindowStartupLocation.Manual
+                };
+                fixture.Show();
+                fixture.UpdateLayout();
+                var center = button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
+                var pid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+                var frame = new DispatcherFrame();
+                var limit = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+                limit.Tick += delegate { frame.Continue = false; };
+                limit.Start();
+                var probe = Task.Run(delegate { return Desktop.Inspect(center, pid); });
+                probe.ContinueWith(delegate(Task<Target> done) {
+                    fixture.Dispatcher.BeginInvoke(new Action(delegate { frame.Continue = false; }));
+                });
+                Dispatcher.PushFrame(frame);
+                limit.Stop();
+                Check(probe.IsCompleted, "desktop started and UIA probe completed");
+                Check(probe.Result != null && probe.Result.Label == "Lucy test" &&
+                    probe.Result.Bounds.Contains(center), "read live WPF button and bounds");
+                fixture.Close();
+            }
             app.Shutdown();
             Console.WriteLine("{0} checks passed", passed);
         }

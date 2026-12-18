@@ -49,10 +49,11 @@ namespace LucyAI
             }
         }
 
-        private Program()
+        internal Program()
         {
             source = HwndSource.FromHwnd(overlay.Handle);
             source.AddHook(HotKey);
+            source.AddHook(BlockAccidentalClose);
             canInspect = Native.RegisterHotKey(overlay.Handle, InspectKey, CtrlAltNoRepeat, 'L');
             canPause = Native.RegisterHotKey(overlay.Handle, PauseKey, CtrlAltNoRepeat, 'P');
             pauseItem = new Forms.MenuItem("", delegate { TogglePause(); });
@@ -69,7 +70,7 @@ namespace LucyAI
                 new Forms.MenuItem("LucyAI   ·   0.1.0") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, pauseItem, corner,
                 new Forms.MenuItem("-"),
-                new Forms.MenuItem("Esci", delegate { Application.Current.Shutdown(); })
+                new Forms.MenuItem("Esci", delegate { Dispose(); Application.Current.Shutdown(); })
             });
             tray = new Forms.NotifyIcon { Icon = overlay.MakeIcon(), ContextMenu = menu, Visible = true };
             tray.DoubleClick += delegate { TogglePause(); };
@@ -83,6 +84,17 @@ namespace LucyAI
                 canInspect ? "Punta un pulsante e premi Ctrl + Alt + L per riconoscerlo."
                            : "Scorciatoia occupata. Usa Ispeziona dal menu vicino all’orologio.",
                 canPause ? "Ctrl + Alt + P    ·    Pausa" : "Pausa dal menu di Lucy", 9);
+        }
+
+        // A non-activating overlay can still receive WM_CLOSE from the shell.
+        private IntPtr BlockAccidentalClose(IntPtr hwnd, int message, IntPtr key, IntPtr data, ref bool handled)
+        {
+            if (message == 0x0010 && !disposed)
+            {
+                handled = true;
+                dispatcher.BeginInvoke(new Action(delegate { Dispose(); Application.Current.Shutdown(); }));
+            }
+            return IntPtr.Zero;
         }
 
         private IntPtr HotKey(IntPtr hwnd, int message, IntPtr key, IntPtr data, ref bool handled)
@@ -198,11 +210,16 @@ namespace LucyAI
 
         public void Dispose()
         {
+            if (disposed) return;
             disposed = true;
             StopWatching();
             if (canInspect) Native.UnregisterHotKey(overlay.Handle, InspectKey);
             if (canPause) Native.UnregisterHotKey(overlay.Handle, PauseKey);
-            if (!source.IsDisposed) source.RemoveHook(HotKey);
+            if (!source.IsDisposed)
+            {
+                source.RemoveHook(HotKey);
+                source.RemoveHook(BlockAccidentalClose);
+            }
             tray.Visible = false;
             tray.Icon.Dispose();
             tray.ContextMenu.Dispose();
