@@ -1,0 +1,10 @@
+# Local binaries and editor state
+/bin/
+/obj/
+.vs/
+*.user
+*.suo
+*.pdb
+*.log
+Thumbs.db
+.DS_Store
