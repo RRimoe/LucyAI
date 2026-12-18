@@ -45,6 +45,11 @@ Scegli **Lingua / Language** dal menu dell’icona vicino all’orologio. Lucy p
 | Interrompi voce, ascolto e ispezione | Ctrl + Alt + X |
 | Pausa o ripresa | Ctrl + Alt + P · doppio clic sull’icona |
 | Pausa vocale | «Vai in pausa» |
+| Torna alla finestra di prima (memoria) | «Torna alla finestra di prima» · «Torna a quella di prima» (in Agisci cambia finestra, altrimenti Lucy ti dice qual era) |
+| Cosa diceva l’ultimo errore (memoria) | «Cosa diceva l’errore?» · «Cosa c’era scritto nell’errore di prima?» |
+| Un programma di prima (memoria) | «Che programma avevo aperto cinque minuti fa?» · «…mezz’ora fa» · «…prima?» |
+| Breve riepilogo (memoria) | «Cosa ho fatto negli ultimi 10 minuti?» |
+| Memoria accesa, spenta o cancellata | Menu → **Memoria / Memory** → Spenta · Solo in RAM · Anche su disco · Dimentica tutto |
 | Chiudi | Menu → Esci |
 
 Se una scorciatoia è occupata, usa i comandi ritardati del menu e torna nell’app entro tre secondi. Dal menu puoi anche provare o disattivare la voce, scegliere Nicola o Michael e spostare Lucy in alto.
@@ -63,9 +68,14 @@ Scegli la modalità dal menu (**Modalità / Mode**) o a voce. **Osserva** rispon
 
 **Interrompimi parlando** è disattivato all’avvio. Se lo abiliti, Lucy ascolta durante le risposte alle richieste vocali. Usa le cuffie per evitare l’eco. Puoi dire «Basta» o fare un’altra domanda supportata. Il punto giallo indica che il microfono è attivo.
 
+### Memoria
+
+Lucy tiene una breve cronologia di ciò che succede sul desktop: a quale app o finestra sei passato, le finestre principali aperte e chiuse, gli avvisi e gli errori comparsi con il loro messaggio. Chiedi «torna alla finestra di prima», «cosa diceva l’errore?», «che programma avevo aperto cinque minuti fa?» o «cosa ho fatto negli ultimi 10 minuti?». In modalità Agisci Lucy ti riporta alla finestra, con i soliti controlli di sicurezza; in Guidami e Osserva ti dice qual era e di premere Alt + Tab. Scegli dal menu **Memoria / Memory**: **Solo in RAM** (predefinita: l’ultima ora, al massimo 200 eventi, sparisce quando chiudi Lucy), **Anche su disco** (a scelta: le ultime 24 ore in `%LOCALAPPDATA%\LucyAI\memory.jsonl`, ogni riga cifrata con DPAPI di Windows per il tuo utente) oppure **Spenta**. **Dimentica tutto** cancella la memoria e il file; uscire dalla modalità su disco elimina il file. La pausa interrompe la registrazione.
+
 ## Riservatezza e limiti
 
 - Il badge mostra il processo in primo piano. Su richiesta Lucy visualizza il titolo della finestra, il tipo di controllo e alcune etichette dei comandi. Le etichette possono contenere dati personali e vengono lette ad alta voce. Metti in pausa prima di condividere lo schermo. Lucy esclude i campi password dall’evidenziazione e non richiede i valori dei campi.
+- La memoria registra solo nomi delle app, titoli delle finestre e messaggi degli avvisi: mai tasti premuti, contenuti dei campi, documenti o campi password, e niente da gestori di password (1Password, Bitwarden, KeePass e altri), pagine di banca o password, navigazione privata (InPrivate, In incognito). Aggiungi le tue app con `"privateApps": "Signal, MiaBanca"` (nomi dei processi, separati da virgole) in `%APPDATA%\LucyAI\settings.json`. I titoli possono comunque contenere dati personali: scegli **Spenta** se condividi lo schermo o il PC.
 - Lucy non cattura schermate, non invia audio a servizi remoti e non salva registrazioni o trascrizioni. Simula clic e tasti solo in modalità Agisci, per le azioni elencate sopra. Cambiare finestra interrompe la richiesta in corso.
 - Il riconoscimento dipende dai dati che ogni app espone a Windows. Lucy controlla l’appartenenza dei controlli ospitati da processi diversi, risale dai contenuti interni al pulsante e riconosce gli identificatori delle cifre della Calcolatrice. Browser, app con privilegi elevati e superfici disegnate possono dare risultati parziali. Non è presente OCR. Se un’app non risponde entro due secondi, compare un avviso. Se resta bloccata, riapri Lucy.
 - Verifica permessi e dispositivi predefiniti se l’audio non funziona. L’ingresso richiede 16 kHz mono. Per reinstallare tutto, chiudi Lucy, rinomina le cartelle models e .voice ed esegui di nuovo lo script di installazione.

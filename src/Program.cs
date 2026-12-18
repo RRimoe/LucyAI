@@ -39,6 +39,9 @@ namespace LucyAI
         private readonly Executor executor = new Executor();
         private readonly Settings settings = Settings.Load();
         private readonly LocalModel localModel = new LocalModel(Voice.Root);
+        private readonly Memory memory = new Memory();
+        private readonly MemoryWatch memoryWatch;
+        private Forms.MenuItem memoryOff, memoryRam, memoryDisk, forgetItem;
         private Mode mode = Mode.Guide;
         private Plan pending;
         private bool ponderingAct;
@@ -77,6 +80,7 @@ namespace LucyAI
             // Restore the saved choices before any UI text or voice is produced.
             Lang.English = settings.Language == "en";
             voice = new Voice(OnVoice);
+            memoryWatch = new MemoryWatch(memory);
             voice.Speaker = settings.Speaker;
             voice.Duplex = settings.Duplex;
             top = settings.TopRight;
@@ -130,7 +134,7 @@ namespace LucyAI
                 new Forms.MenuItem("LucyAI   ·   0.4.0") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
-                new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }),
+                new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(),
                 logItem, panelItem, installItem, previewItem, otherVoice, muteItem, duplexItem,
                 new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
             });
@@ -196,6 +200,7 @@ namespace LucyAI
             guideItem.Text = Lang.T("Guidami (ti mostro dove cliccare)", "Guide me (I show where to click)");
             actItem.Text = Lang.T("Agisci (posso cliccare per te)", "Act (I may click for you)");
             logItem.Text = Lang.T("Registro azioni", "Action log");
+            LocalizeMemory();
             italianItem.Checked = !Lang.English;
             englishItem.Checked = Lang.English;
             inspectItem.Text = Lang.T("Ispeziona tra 3 secondi", "Inspect in 3 seconds");
@@ -269,6 +274,7 @@ namespace LucyAI
             session.Focus(hwnd);
             overlay.Clear();
             app = Desktop.AppName(hwnd);
+            memoryWatch.Switched(hwnd);
             overlay.Update(app, false);
             overlay.Dock(hwnd, top);
         }
@@ -281,6 +287,7 @@ namespace LucyAI
             hook = Native.SetWinEventHook(ForegroundChanged, ForegroundChanged, IntPtr.Zero,
                                           focusCallback, 0, 0, 0);
             if (hook == IntPtr.Zero) refresh.Start();
+            StartMemory();
             Sync(true);
         }
 
@@ -291,6 +298,7 @@ namespace LucyAI
             delay.Stop();
             if (hook != IntPtr.Zero) Native.UnhookWinEvent(hook);
             hook = IntPtr.Zero;
+            memoryWatch.Stop(); // Pause also stops recording.
             session.SetPaused(true);
             app = "";
             overlay.Clear();
@@ -447,6 +455,7 @@ namespace LucyAI
                 case "guide": Perceive(delegate(Snapshot snapshot) { GuideTo(snapshot, intent.Argument, heard); }); return;
                 case "list": Perceive(ListCommands); return;
                 case "mode": SetMode(Actions.ParseMode(intent.Argument).Value, true); return;
+                case "previous": case "error": case "earlier": case "recap": Recall(intent); return;
                 case "yes": Confirm(); return;
                 case "no":
                     if (pending == null) { Reply(Lang.T("Va bene.", "Okay.")); return; }
@@ -468,6 +477,87 @@ namespace LucyAI
                     Reply(NotUnderstood());
                     return;
             }
+        }
+
+        // 0.5 screen memory (Memory.cs): the mode lives in settings, recording follows pause.
+        private Forms.MenuItem MemoryMenu()
+        {
+            memoryOff = new Forms.MenuItem("", delegate { SetMemory(Memory.Off); }) { RadioCheck = true };
+            memoryRam = new Forms.MenuItem("", delegate { SetMemory(Memory.Ram); }) { RadioCheck = true };
+            memoryDisk = new Forms.MenuItem("", delegate { SetMemory(Memory.Disk); }) { RadioCheck = true };
+            forgetItem = new Forms.MenuItem("", delegate { ForgetMemory(); });
+            return new Forms.MenuItem("Memoria / Memory", new[] { memoryOff, memoryRam, memoryDisk, new Forms.MenuItem("-"), forgetItem });
+        }
+
+        private void LocalizeMemory()
+        {
+            memoryOff.Checked = settings.Memory == Memory.Off;
+            memoryRam.Checked = settings.Memory == Memory.Ram;
+            memoryDisk.Checked = settings.Memory == Memory.Disk;
+            memoryOff.Text = Lang.T("Spenta", "Off");
+            memoryRam.Text = Lang.T("Solo in RAM (si cancella all’uscita)", "RAM only (gone when I quit)");
+            memoryDisk.Text = Lang.T("Anche su disco (cifrata, 24 ore)", "Also on disk (encrypted, 24 hours)");
+            forgetItem.Text = Lang.T("Dimentica tutto", "Forget everything");
+        }
+
+        private void ApplyMemory()
+        {
+            memory.PrivateApps = Settings.AppList(settings.PrivateApps);
+            bool disk = settings.Memory == Memory.Disk;
+            var store = new MemoryStore(MemoryStore.DefaultPath, new Dpapi());
+            // A file left by an earlier "disk" session goes away as soon as disk is not chosen.
+            if (!disk) store.Delete();
+            memory.Apply(settings.Memory, disk ? store : null);
+        }
+
+        private void StartMemory()
+        {
+            ApplyMemory();
+            memoryWatch.Start();
+        }
+
+        private void SetMemory(string value)
+        {
+            if (disposed || !Memory.IsMode(value)) return;
+            settings.Memory = value;
+            Persist();
+            memoryWatch.Stop();
+            ApplyMemory();
+            if (!session.Paused) { memoryWatch.Start(); memoryWatch.Switched(session.Window); }
+            LocalizeMemory();
+            overlay.Message(Lang.T("MEMORIA", "MEMORY"), "LucyAI",
+                value == Memory.Off ? Lang.T("Memoria spenta: non ricordo più le finestre.", "Memory off: I no longer remember windows.") :
+                value == Memory.Ram ? Lang.T("Ricordo l’ultima ora solo in RAM: niente su disco.", "I remember the last hour in RAM only, nothing on disk.") :
+                Lang.T("Ricordo anche su disco, cifrato, per 24 ore.", "I also remember on disk, encrypted, for 24 hours."), "", 5);
+        }
+
+        private void ForgetMemory()
+        {
+            if (disposed) return;
+            memory.Forget();
+            new MemoryStore(MemoryStore.DefaultPath, null).Delete();
+            overlay.Message(Lang.T("MEMORIA", "MEMORY"), "LucyAI", Lang.T("Ho dimenticato tutto.", "I forgot everything."), "", 4);
+        }
+
+        // Answers only from what was recorded; "previous" in Act mode goes through the usual switch checks.
+        private void Recall(Intent intent)
+        {
+            int minutes;
+            Int32.TryParse(intent.Argument, out minutes);
+            if (intent.Kind == "error") { Reply(memory.AnswerError()); return; }
+            if (intent.Kind == "earlier") { Reply(memory.AnswerEarlier(minutes, session.Window)); return; }
+            if (intent.Kind == "recap") { Reply(memory.AnswerRecap(minutes)); return; }
+            var last = memory.Recording ? memory.Previous(session.Window, StillOpen) : null;
+            if (last == null || mode != Mode.Act) { Reply(memory.AnswerPrevious(last)); return; }
+            var plan = NewPlan(Verb.Switch, last.Name);
+            plan.Destination = last.Window;
+            plan.DestinationPid = last.Pid;
+            Propose(plan, null);
+        }
+
+        private static bool StillOpen(MemoryEvent e)
+        {
+            return Input.IsWindow(e.Window) && Input.IsWindowVisible(e.Window) && Desktop.ProcessId(e.Window) == e.Pid;
         }
 
         // Mode switch from the tray, the settings panel (Configure "mode-…") or by voice.

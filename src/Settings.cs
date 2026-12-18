@@ -35,6 +35,10 @@ namespace LucyAI
         // "observe", "guide" (default) or "act".
         internal string Mode;
         internal bool FirstRunDone;
+        // Screen memory: "off", "ram" (default, nothing on disk) or "disk" (opt-in, encrypted, 24 h).
+        internal string Memory;
+        // Extra process names memory never records, comma-separated ("keepassxc, mybank").
+        internal string PrivateApps;
 
         internal static string FilePath
         {
@@ -59,6 +63,8 @@ namespace LucyAI
             settings.Language = language == "it" ? "it" : "en";
             settings.Voice = PrimaryVoice(settings.Language);
             settings.Mode = Guide;
+            settings.Memory = LucyAI.Memory.Ram;
+            settings.PrivateApps = "";
             return settings;
         }
 
@@ -95,6 +101,8 @@ namespace LucyAI
             string value;
             if (values.TryGetValue("voice", out value) && IsVoice(settings.Language, value)) settings.Voice = value;
             if (values.TryGetValue("mode", out value) && IsMode(value)) settings.Mode = value;
+            if (values.TryGetValue("memory", out value) && LucyAI.Memory.IsMode(value)) settings.Memory = value;
+            if (values.TryGetValue("privateApps", out value)) settings.PrivateApps = String.Join(", ", AppList(value));
             settings.Mute = Flag(values, "mute", settings.Mute);
             settings.Duplex = Flag(values, "duplex", settings.Duplex);
             settings.TopRight = Flag(values, "topRight", settings.TopRight);
@@ -117,6 +125,25 @@ namespace LucyAI
             if (Language != "it" && Language != "en") Language = "en";
             if (!IsVoice(Language, Voice)) Voice = PrimaryVoice(Language);
             if (!IsMode(Mode)) Mode = Guide;
+            if (!LucyAI.Memory.IsMode(Memory)) Memory = LucyAI.Memory.Ram;
+            PrivateApps = String.Join(", ", AppList(PrivateApps));
+        }
+
+        // Process names only (letters, digits, space, . _ -), ".exe" dropped, at most 50 of 64 characters.
+        internal static string[] AppList(string value)
+        {
+            var names = new List<string>();
+            foreach (string part in (value ?? "").Split(',', ';'))
+            {
+                string name = part.Trim();
+                if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 4).Trim();
+                if (name.Length == 0 || name.Length > 64 || names.Count >= 50) continue;
+                bool plain = true;
+                foreach (char c in name)
+                    if (!Char.IsLetterOrDigit(c) && c != ' ' && c != '.' && c != '_' && c != '-') { plain = false; break; }
+                if (plain && !names.Contains(name)) names.Add(name);
+            }
+            return names.ToArray();
         }
 
         internal string ToJson()
@@ -129,7 +156,9 @@ namespace LucyAI
                 "  \"duplex\": " + Bool(Duplex) + ",\n" +
                 "  \"topRight\": " + Bool(TopRight) + ",\n" +
                 "  \"mode\": " + Json.Quote(Mode) + ",\n" +
-                "  \"firstRunDone\": " + Bool(FirstRunDone) + "\n" +
+                "  \"firstRunDone\": " + Bool(FirstRunDone) + ",\n" +
+                "  \"memory\": " + Json.Quote(Memory) + ",\n" +
+                "  \"privateApps\": " + Json.Quote(PrivateApps) + "\n" +
                 "}\n";
         }
 

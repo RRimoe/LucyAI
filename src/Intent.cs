@@ -159,6 +159,8 @@ namespace LucyAI
             s = Regex.Replace(s, @"^(.+?) (?:per favore|please|lucy|luci|lusi)$", "$1");
             string kind = Exact(s);
             if (kind != null) return new Intent(kind, "");
+            Intent recall = Recall(s);
+            if (recall != null) return recall;
             foreach (var list in Lists)
                 if (list.IsMatch(s)) return new Intent("list", "");
             Intent action = Act(s);
@@ -192,6 +194,63 @@ namespace LucyAI
             if (kind != "click") words.RemoveAll(delegate(string word) { return AppWords.Contains(word); });
             string target = String.Join(" ", words.ToArray());
             return target.Length == 0 ? new Intent("unknown", "") : new Intent(kind, target);
+        }
+
+        // 0.5 screen memory. Kinds: "previous" (back to the window before), "error" (what the last dialog
+        // said), "earlier" (Argument = minutes ago, "0" = just before), "recap" (Argument = minutes, "0" = all).
+        private const string Back = @"(?:torna|ritorna|tornare|vai|passa|riportami|portami|rimettimi)(?: indietro)?(?: (?:a|ad|al|alla|all|allo|su|sul|sulla|nella|nel|in))?";
+        private static readonly Regex[] Previous = {
+            new Regex("^" + Back + @"(?: (?:la|il|l|quella|quello))?(?: (?:finestra|app|applicazione|programma))? (?:di prima|precedente|prima)$"),
+            new Regex(@"^(?:la |il )?(?:finestra|app|programma) (?:di prima|precedente)$"),
+            new Regex(@"^(?:(?:go|switch|get|take me|bring me|jump|flip)(?: back)?|back|return)(?: to)?(?: (?:the|my))? (?:previous|last|other|earlier|prior)(?: (?:window|app|application|program|one))?$"),
+            new Regex(@"^(?:switch back|go back to where i was|take me back to where i was|(?:the )?(?:previous|last) window)$")
+        };
+        private const string DialogNoun = @"(?: (?:l|il|lo|la|quel|quell|quello|quella|the|that))? (?:errore|messaggio|messaggio di errore|avviso|avvertimento|popup|pop up|finestra|finestrella|finestra di errore|dialogo|error|error message|message|warning|alert|dialog|dialog box)(?: (?:di prima|precedente|appena comparso|che e comparso|di poco fa|before|earlier|just now|again))?";
+        private static readonly Regex[] Error = {
+            new Regex(@"^(?:cosa|che cosa|che) (?:diceva|dicevano|dice|c era scritto|era scritto|c e scritto)(?: (?:in|nel|nell|nella|sul|sull|sulla))?" + DialogNoun + "$"),
+            new Regex(@"^(?:rileggi|rileggimi|leggimi|ripeti|ripetimi|ridimmi|dimmi)" + DialogNoun + "$"),
+            new Regex(@"^what (?:did|does|was) (?:the |that )?(?:last |previous )?(?:error|error message|message|warning|alert|popup|pop up|dialog|dialog box) (?:say|saying|said)(?: before| earlier| just now)?$"),
+            new Regex(@"^(?:read|repeat|tell) (?:me )?(?:the |that )?(?:last |previous )?(?:error|error message|warning|alert|dialog)(?: message)?(?: again)?$"),
+            new Regex(@"^what was (?:the |that )?(?:last |previous )?(?:error|error message|warning)(?: before| earlier)?$")
+        };
+        private static readonly Regex[] Earlier = {
+            new Regex(@"^(?:che|quale|qual era il|qual era la|qual era l|come si chiamava(?: il| l| la| quel| quella)?|cosa)(?: (?:programma|app|applicazione|finestra))?(?: che)? (?:avevo aperto|avevo aperta|avevo davanti|avevo|usavo|stavo usando|ho usato|ho aperto|era aperto|era aperta|c era)(?: aperto| aperta)? (?<w>.+)$"),
+            new Regex(@"^(?:dove ero|dov ero|dove stavo|in che (?:app|programma|finestra) ero) (?<w>.+)$"),
+            new Regex(@"^(?:what|which) (?:app|application|program|window)(?: was it)?(?: that)? (?:did i have open|did i have|was i using|was i in|did i use|was open|had i open|i had open|i was using|was i on)(?: open)? (?<w>.+)$"),
+            new Regex(@"^what was (?:the )?(?:name of the )?(?:app|application|program|window)(?: called)?(?: that)? (?:i had open|i was using|i used|i had|open)(?: open)? (?<w>.+)$"),
+            new Regex(@"^(?:where was i|what was i using|what was i doing|what did i have open) (?<w>.+)$")
+        };
+        private static readonly Regex[] Recap = {
+            new Regex(@"^(?:cosa|che cosa) (?:ho fatto|ho usato|ho aperto)(?: (?:negli|nei|nell|nel|nelle|nella|in questi|in quest|in questa|in questo))?(?: (?:ultimi|ultima|ultimo|ultime))?(?: (?<w>.+))?$"),
+            new Regex(@"^(?:riassunto|riassumi|riepilogo)(?: (?:degli|dei|dell|del|delle|della))?(?: (?:ultimi|ultima|ultimo|ultime))?(?: (?<w>.+))?$"),
+            new Regex(@"^what (?:did i do|have i done|did i use|apps did i use|have i been doing|have i used)(?: (?:in|during|over|for))?(?: the)?(?: (?:last|past))?(?: (?<w>.+))?$"),
+            new Regex(@"^(?:summary|summarize|recap)(?: of)?(?: (?:what i did|my activity))?(?: (?:in|over|for))?(?: the)?(?: (?:last|past))?(?: (?<w>.+))?$")
+        };
+
+        private static Intent Recall(string s)
+        {
+            foreach (var regex in Previous)
+                if (regex.IsMatch(s)) return new Intent("previous", "");
+            foreach (var regex in Error)
+                if (regex.IsMatch(s)) return new Intent("error", "");
+            foreach (var regex in Earlier)
+            {
+                var match = regex.Match(s);
+                if (!match.Success) continue;
+                int minutes = TimePhrase.Ago(match.Groups["w"].Value);
+                if (minutes >= 0) return new Intent("earlier", minutes.ToString(CultureInfo.InvariantCulture));
+            }
+            foreach (var regex in Recap)
+            {
+                var match = regex.Match(s);
+                if (!match.Success) continue;
+                string span = match.Groups["w"].Value;
+                if (span.Length == 0 || span == "oggi" || span == "today" || span == "finora" || span == "so far")
+                    return new Intent("recap", "0");
+                int minutes = TimePhrase.Span(span);
+                if (minutes > 0) return new Intent("recap", minutes.ToString(CultureInfo.InvariantCulture));
+            }
+            return null;
         }
 
         // Whole-sentence commands only: "non andare in pausa" must not pause.

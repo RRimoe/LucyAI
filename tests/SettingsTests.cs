@@ -39,6 +39,20 @@ namespace LucyAI
             round.Normalize();
             check(round.Voice == "if_sara", "settings: switching language resets the voice");
 
+            // 0.5 screen memory: RAM-only by default, "disk" only when chosen, private apps sanitized.
+            check(defaults.Memory == Memory.Ram && defaults.PrivateApps == "", "settings: memory defaults to RAM only");
+            check(Settings.Parse("{\"memory\":\"disk\"}").Memory == Memory.Disk &&
+                  Settings.Parse("{\"memory\":\"off\"}").Memory == Memory.Off, "settings: memory modes");
+            check(Settings.Parse("{\"memory\":\"cloud\"}").Memory == Memory.Ram &&
+                  Settings.Parse("{\"memory\":true}").Memory == Memory.Ram, "settings: invalid memory falls back to RAM");
+            var apps = Settings.Parse("{\"privateApps\":\" KeePassXC.exe, my-bank ;evil\\\\path, ,a\\\"b, my-bank\"}");
+            check(apps.PrivateApps == "KeePassXC, my-bank", "settings: private apps sanitized " + apps.PrivateApps);
+            check(Settings.Parse("{\"privateApps\":[\"x\"]}").Mode == Settings.Guide, "settings: array is not accepted");
+            var memoryRound = Settings.Defaults("it");
+            memoryRound.Memory = Memory.Disk; memoryRound.PrivateApps = "Signal, Banca.exe";
+            var memoryAgain = Settings.Parse(memoryRound.ToJson());
+            check(memoryAgain.Memory == Memory.Disk && memoryAgain.PrivateApps == "Signal, Banca", "settings: memory round trip");
+
             string folder = Path.Combine(Path.GetTempPath(), "lucy-settings-" + Guid.NewGuid().ToString("N"));
             try
             {

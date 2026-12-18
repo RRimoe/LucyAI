@@ -45,6 +45,11 @@ Right-click Lucy near the clock and open **Lingua / Language** to switch languag
 | Cancel speech, listening or inspection | Ctrl + Alt + X |
 | Pause or resume monitoring | Ctrl + Alt + P · double-click tray icon |
 | Pause by voice | “Pause” |
+| Back to the previous window (memory) | “Go back to the previous window” · “Switch back” (Act mode switches; otherwise Lucy tells you where it was) |
+| What the last error said (memory) | “What did the error say?” · “Read me the error again” |
+| An app from earlier (memory) | “What app did I have open 5 minutes ago?” · “…half an hour ago” · “…before?” |
+| Short recap (memory) | “What did I do in the last 10 minutes?” |
+| Memory on, off or forgotten | Tray → **Memoria / Memory** → Off · RAM only · Also on disk · Forget everything |
 | Quit | Tray → Quit |
 
 If a shortcut is occupied, use the tray’s delayed actions and switch back to the app within three seconds. The tray also offers a voice preview, mute, an alternate voice and the top-right position. **Interrupt by speaking** is off by default. With it enabled, Lucy listens during replies to voice requests. Use headphones to prevent feedback. Say “Stop” or ask another supported question. The yellow indicator means microphone input is active.
@@ -61,9 +66,14 @@ Choose a mode from the tray (**Modalità / Mode**) or by voice. **Observe** only
 
 **Optional local model (off by default).** When a request is not understood, Lucy can ask a language model running on this PC. The easy way: double-click **InstallModel.cmd** (**InstallaModello.cmd** in Italian). It checks the PC’s memory and graphics card, picks a Qwen3.5 model that fits (about 1.3 GB on an 8 GB PC, about 3 GB on 16 GB, about 6 GB with an 8 GB graphics card), downloads it with llama.cpp into the Lucy folder (SHA-256 verified) and asks before downloading. Lucy then starts the model only when needed, on this PC only. You can also run your own OpenAI-compatible server and write `models\llm.json` yourself: see [docs/INSTALL.md](docs/INSTALL.md#optional-local-model). Only loopback addresses are accepted, proxies and redirects are ignored, and the model receives your sentence plus the list of command names, marked as data. Its reply must be a strict JSON plan that can only point at a listed control, ask to press one (carried out only in Act mode, through the same checks; otherwise it is just highlighted) or answer in one short sentence. Requires the speech install. Delete `models\llm.json` to turn it off.
 
+### Memory
+
+Lucy keeps a short timeline of what happened on the desktop: which app or window you switched to, top-level windows opened and closed, and dialogs or errors that appeared, with the message they showed. Ask “go back to the previous window”, “what did the error say?”, “what app did I have open five minutes ago?” or “what did I do in the last 10 minutes?”. In Act mode Lucy switches back for you, with the usual safety checks; in Guide me and Observe she tells you which window it was and to press Alt + Tab. Choose the mode in the tray under **Memoria / Memory**: **RAM only** (the default: the last hour, at most 200 events, gone when Lucy quits), **Also on disk** (opt-in: the last 24 hours in `%LOCALAPPDATA%\LucyAI\memory.jsonl`, each line encrypted with Windows DPAPI for your user) or **Off**. **Forget everything** clears memory and the file; leaving disk mode deletes the file. Pause stops recording.
+
 ## Privacy and limitations
 
 - The badge shows the foreground process. On inspection the bubble displays a window title, role and selected command labels. Labels can contain private information and be read aloud. Mute or pause before sharing your screen. Password controls are excluded from highlighting and field values are never requested.
+- Memory records app names, window titles and dialog messages only: never keystrokes, field values, documents or password fields, and nothing from password managers (1Password, Bitwarden, KeePass and others), banking or password pages, or private browsing (InPrivate, Incognito). Add your own apps as `"privateApps": "Signal, MyBank"` (process names, comma-separated) in `%APPDATA%\LucyAI\settings.json`. Titles can still contain private information: choose **Off** if you share your screen or PC.
 - No screenshot capture or remote inference. Simulated clicks and keys happen only in Act mode, for the actions listed above. Lucy does not save recordings or transcripts. Changing foreground windows cancels the request. The speech worker communicates over local pipes and loads weights from the project folder.
 - UI Automation may omit buttons, especially in elevated apps, browsers and custom canvases. Hosted controls from a different process must have a verified child window. Calculator digit IDs and nested button content receive special handling. No OCR. Slow providers time out after two seconds. Restart Lucy if the provider remains blocked.
 - Check microphone permissions and default audio devices if listening fails. Input expects 16 kHz mono. For a fresh model installation close Lucy, rename the local models and .voice folders, then rerun the installer.
