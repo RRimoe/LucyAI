@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, a little desktop cat"></p>
 
-# LucyAI · 0.2.0
+# LucyAI · 0.3.0
 
 **English** · [Italiano](README.it.md)
 
