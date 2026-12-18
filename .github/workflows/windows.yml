@@ -51,6 +51,7 @@ jobs:
           cd panel\src-tauri
           cargo test --release
       - uses: actions/upload-artifact@v6
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: LucyAI-Panel
           path: bin/lucy-panel.exe

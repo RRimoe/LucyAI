@@ -79,7 +79,7 @@ namespace LucyAI
             }
             catch (ArgumentException) { return "Desktop"; }
             catch (InvalidOperationException) { return "Desktop"; }
-            catch (System.ComponentModel.Win32Exception) { return "App protetta"; }
+            catch (System.ComponentModel.Win32Exception) { return Lang.T("App protetta", "Protected app"); }
         }
 
         internal static string Title(IntPtr hwnd)
@@ -98,6 +98,23 @@ namespace LucyAI
                 id.EndsWith("Button", StringComparison.OrdinalIgnoreCase) &&
                 id[3] >= '0' && id[3] <= '9') return id[3].ToString();
             return Target.Clean(name);
+        }
+
+        internal static string Role(ControlType type, string fallback)
+        {
+            if (type == ControlType.Button) return Lang.T("Pulsante", "Button");
+            if (type == ControlType.MenuItem) return Lang.T("Voce di menu", "Menu item");
+            if (type == ControlType.TabItem) return Lang.T("Scheda", "Tab");
+            if (type == ControlType.CheckBox) return Lang.T("Casella di controllo", "Checkbox");
+            if (type == ControlType.RadioButton) return Lang.T("Pulsante di opzione", "Radio button");
+            if (type == ControlType.Hyperlink) return Lang.T("Collegamento", "Link");
+            if (type == ControlType.SplitButton) return Lang.T("Pulsante diviso", "Split button");
+            if (type == ControlType.Text) return Lang.T("Testo", "Text");
+            if (type == ControlType.Edit) return Lang.T("Campo di testo", "Text field");
+            if (type == ControlType.Document) return Lang.T("Documento", "Document");
+            if (type == ControlType.Image) return Lang.T("Immagine", "Image");
+            if (type == ControlType.Window) return Lang.T("Finestra", "Window");
+            return Target.Clean(fallback);
         }
 
         // A packaged app can own the control while a different process hosts its frame.
@@ -136,13 +153,13 @@ namespace LucyAI
             {
                 var current = candidate.Current;
                 if (current.ProcessId != provider) break;
-                if (current.IsPassword) return new Target { Role = "Campo protetto", Bounds = Rect.Empty };
+                if (current.IsPassword) return new Target { Role = Lang.T("Campo protetto", "Protected field"), Bounds = Rect.Empty };
                 var type = current.ControlType;
                 if (Target.MayName(type, false))
                 {
                     string label = CommandLabel(type, false, current.AutomationId, current.Name);
                     return new Target {
-                        Role = type == ControlType.Button ? "Pulsante" : Target.Clean(current.LocalizedControlType),
+                        Role = Role(type, current.LocalizedControlType),
                         Label = label, Bounds = current.BoundingRectangle
                     };
                 }
@@ -151,7 +168,7 @@ namespace LucyAI
                 candidate = TreeWalker.RawViewWalker.GetParent(candidate);
             }
             return new Target {
-                Role = Target.Clean(element.Current.LocalizedControlType),
+                Role = Role(element.Current.ControlType, element.Current.LocalizedControlType),
                 Label = "", Bounds = element.Current.BoundingRectangle
             };
         }

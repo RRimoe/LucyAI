@@ -29,7 +29,8 @@ namespace LucyAI
         private readonly DispatcherTimer delay = new DispatcherTimer();
         private readonly bool canInspect, canPause, canTalk, canStop;
         private readonly Voice voice;
-        private readonly Forms.MenuItem talkItem, muteItem, duplexItem;
+        private readonly Forms.MenuItem talkItem, muteItem, duplexItem, stopItem, corner, panelItem, previewItem,
+            quitItem, italianItem, englishItem, installItem, otherVoice;
         private readonly DispatcherTimer listenDelay = new DispatcherTimer();
         private IntPtr hook;
         private int busy;
@@ -44,7 +45,7 @@ namespace LucyAI
             {
                 if (!first)
                 {
-                    MessageBox.Show("Lucy è già aperta. Cercala vicino all’orologio.", "LucyAI");
+                    MessageBox.Show(Lang.T("Lucy è già aperta. Cercala vicino all’orologio.", "Lucy is already running. Look in the system tray."), "LucyAI");
                     return;
                 }
                 var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -62,36 +63,45 @@ namespace LucyAI
             canPause = Native.RegisterHotKey(overlay.Handle, PauseKey, CtrlAltNoRepeat, 'P');
             canTalk = Native.RegisterHotKey(overlay.Handle, TalkKey, CtrlAltNoRepeat, 'V');
             canStop = Native.RegisterHotKey(overlay.Handle, StopKey, CtrlAltNoRepeat, 'X');
-            talkItem = new Forms.MenuItem(canTalk ? "Ascolta tra 3 secondi    Ctrl+Alt+V" : "Ascolta tra 3 secondi",
+            talkItem = new Forms.MenuItem("",
                 delegate { listenDelay.Stop(); listenDelay.Start(); });
             listenDelay.Interval = TimeSpan.FromSeconds(3);
             listenDelay.Tick += delegate { listenDelay.Stop(); Listen(); };
-            muteItem = new Forms.MenuItem("Voce disattivata", delegate {
-                Configure(voice.Speaker == "mute" ? "if_sara" : "mute");
+            muteItem = new Forms.MenuItem("", delegate {
+                Configure(voice.Speaker == "mute" ? Lang.Primary : "mute");
             });
-            duplexItem = new Forms.MenuItem("Interrompimi parlando (cuffie)", delegate {
+            duplexItem = new Forms.MenuItem("", delegate {
                 Configure(voice.Duplex ? "single" : "duplex");
             });
             pauseItem = new Forms.MenuItem("", delegate { TogglePause(); });
-            inspectItem = new Forms.MenuItem("Ispeziona tra 3 secondi", delegate {
+            inspectItem = new Forms.MenuItem("", delegate {
                 delay.Stop();
                 delay.Start();
             });
-            var corner = new Forms.MenuItem("Posiziona in alto a destra", delegate(object sender, EventArgs e) {
+            corner = new Forms.MenuItem("", delegate(object sender, EventArgs e) {
                 top = !top;
                 ((Forms.MenuItem)sender).Checked = top;
                 overlay.Dock(session.Window, top);
             });
+            stopItem = new Forms.MenuItem("", delegate { Cancel(); });
+            panelItem = new Forms.MenuItem("", delegate { voice.OpenPanel(Configure); });
+            panelItem.Visible = System.IO.File.Exists(System.IO.Path.Combine(Voice.Root, @"bin\lucy-panel.exe"));
+            previewItem = new Forms.MenuItem("", delegate { Configure("preview"); });
+            installItem = new Forms.MenuItem("", delegate { Configure("install"); });
+            otherVoice = new Forms.MenuItem("", delegate {
+                Configure(voice.Speaker == Lang.Secondary ? Lang.Primary : Lang.Secondary);
+            });
+            quitItem = new Forms.MenuItem("", delegate { Dispose(); Application.Current.Shutdown(); });
+            italianItem = new Forms.MenuItem("Italiano", delegate { Language(false); });
+            englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             var menu = new Forms.ContextMenu(new[] {
                 new Forms.MenuItem("LucyAI   ·   0.2.0") { Enabled = false },
-                new Forms.MenuItem("-"), inspectItem, talkItem,
-                new Forms.MenuItem(canStop ? "Ferma    Ctrl+Alt+X" : "Ferma", delegate { Cancel(); }),
-                new Forms.MenuItem("Voce e ascolto", delegate { voice.OpenPanel(Configure); }),
-                new Forms.MenuItem("Prova la voce", delegate { Configure("preview"); }),
-                muteItem, duplexItem, new Forms.MenuItem("-"), pauseItem, corner,
-                new Forms.MenuItem("-"),
-                new Forms.MenuItem("Esci", delegate { Dispose(); Application.Current.Shutdown(); })
+                new Forms.MenuItem("-"), inspectItem, talkItem, stopItem,
+                new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }),
+                panelItem, installItem, previewItem, otherVoice, muteItem, duplexItem,
+                new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
             });
+            menu.Popup += delegate { LocalizeMenu(); };
             tray = new Forms.NotifyIcon { Icon = overlay.MakeIcon(), ContextMenu = menu, Visible = true };
             tray.DoubleClick += delegate { TogglePause(); };
             delay.Interval = TimeSpan.FromSeconds(3);
@@ -100,10 +110,54 @@ namespace LucyAI
             refresh.Interval = TimeSpan.FromSeconds(2);
             refresh.Tick += delegate { Sync(false); };
             Resume();
-            overlay.Message("LUCYAI  /  0.2", "Ciao, sono Lucy!",
-                canInspect ? "Punta un pulsante e premi Ctrl + Alt + L per riconoscerlo."
-                           : "Scorciatoia occupata. Usa Ispeziona dal menu vicino all’orologio.",
-                canTalk ? "Ctrl + Alt + V    ·    Parla con me" : "Ascolta dal menu di Lucy", 9);
+            Welcome();
+        }
+
+        private void Language(bool english)
+        {
+            if (Lang.English == english) return;
+            Cancel();
+            bool second = voice.Speaker == Lang.Secondary;
+            Lang.English = english;
+            voice.ResetLanguage();
+            if (voice.Speaker != "mute") voice.Speaker = second ? Lang.Secondary : Lang.Primary;
+            LocalizeMenu();
+            if (session.Paused) overlay.Update("", true);
+            else { Sync(true); Welcome(); }
+        }
+
+        private void LocalizeMenu()
+        {
+            italianItem.Checked = !Lang.English;
+            englishItem.Checked = Lang.English;
+            inspectItem.Text = Lang.T("Ispeziona tra 3 secondi", "Inspect in 3 seconds");
+            talkItem.Text = Lang.T("Ascolta tra 3 secondi", "Listen in 3 seconds") + (canTalk ? "    Ctrl+Alt+V" : "");
+            stopItem.Text = Lang.T("Ferma", "Stop") + (canStop ? "    Ctrl+Alt+X" : "");
+            panelItem.Text = Lang.T("Voce e ascolto", "Voice and listening");
+            installItem.Visible = !voice.Ready;
+            installItem.Text = Lang.T("Installa i modelli vocali", "Install voice models");
+            previewItem.Text = Lang.T("Prova la voce", "Try voice");
+            previewItem.Enabled = !session.Paused;
+            otherVoice.Visible = duplexItem.Visible = voice.Ready;
+            otherVoice.Text = Lang.T("Usa Nicola", "Use Michael");
+            otherVoice.Checked = voice.Speaker == Lang.Secondary;
+            muteItem.Text = Lang.T("Voce disattivata", "Mute");
+            duplexItem.Text = Lang.T("Interrompimi parlando (cuffie)", "Interrupt by speaking (headphones)");
+            corner.Text = Lang.T("Posiziona in alto a destra", "Move to top right");
+            quitItem.Text = Lang.T("Esci", "Quit");
+            pauseItem.Text = (session.Paused ? Lang.T("Riprendi", "Resume") : Lang.T("Pausa", "Pause")) +
+                (canPause ? "    Ctrl+Alt+P" : "");
+            tray.Text = session.Paused ? Lang.T("LucyAI · In pausa", "LucyAI · Paused") :
+                canInspect ? Lang.T("LucyAI · Ctrl+Alt+L per ispezionare", "LucyAI · Ctrl+Alt+L to inspect") :
+                Lang.T("LucyAI · Ispeziona dal menu", "LucyAI · Inspect from the menu");
+        }
+
+        private void Welcome()
+        {
+            overlay.Message("LUCYAI  /  0.2", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+                canInspect ? Lang.T("Punta un pulsante e premi Ctrl + Alt + L per riconoscerlo.", "Point to a button and press Ctrl + Alt + L to identify it.")
+                           : Lang.T("Scorciatoia occupata. Usa Ispeziona dal menu vicino all’orologio.", "Shortcut in use. Choose Inspect from the tray menu."),
+                canTalk ? Lang.T("Ctrl + Alt + V    ·    Parla con me", "Ctrl + Alt + V    ·    Talk to me") : Lang.T("Ascolta dal menu di Lucy", "Choose Listen from my menu"), 9);
         }
 
         // A non-activating overlay can still receive WM_CLOSE from the shell.
@@ -151,8 +205,7 @@ namespace LucyAI
         private void Resume()
         {
             session.SetPaused(false);
-            pauseItem.Text = canPause ? "Pausa    Ctrl+Alt+P" : "Pausa";
-            tray.Text = canInspect ? "LucyAI · Ctrl+Alt+L per ispezionare" : "LucyAI · Ispeziona dal menu";
+            LocalizeMenu();
             inspectItem.Enabled = talkItem.Enabled = true;
             hook = Native.SetWinEventHook(ForegroundChanged, ForegroundChanged, IntPtr.Zero,
                                           focusCallback, 0, 0, 0);
@@ -176,9 +229,8 @@ namespace LucyAI
         {
             if (session.Paused) { Resume(); return; }
             StopWatching();
-            pauseItem.Text = canPause ? "Riprendi    Ctrl+Alt+P" : "Riprendi";
+            LocalizeMenu();
             inspectItem.Enabled = talkItem.Enabled = false;
-            tray.Text = "LucyAI · In pausa";
             overlay.Update("", true);
         }
 
@@ -187,7 +239,8 @@ namespace LucyAI
             if (disposed) return;
             switch (command)
             {
-                case "if_sara": case "im_nicola": case "mute":
+                case "if_sara": case "im_nicola": case "af_heart": case "am_michael": case "mute":
+                    if (command != "mute" && command != Lang.Primary && command != Lang.Secondary) return;
                     Cancel();
                     voice.Speaker = command;
                     muteItem.Checked = command == "mute";
@@ -201,8 +254,8 @@ namespace LucyAI
                     if (session.Paused) return;
                     Sync(false);
                     Cancel();
-                    if (voice.Speaker == "mute") { Notify("Attiva la voce dal menu di Lucy."); return; }
-                    voice.Speak("Ciao, sono Lucy. Ora posso parlare con te in italiano.", false);
+                    if (voice.Speaker == "mute") { Notify(Lang.T("Attiva la voce dal menu di Lucy.", "Unmute me in the tray menu.")); return; }
+                    voice.Speak(Lang.T("Ciao, sono Lucy. Ora posso parlare con te in italiano.", "Hi, I’m Lucy. I can speak English with you."), false);
                     break;
                 case "install":
                     if (voice.Ready) return;
@@ -212,7 +265,7 @@ namespace LucyAI
                             WorkingDirectory = Voice.Root, UseShellExecute = true
                         });
                     }
-                    catch (Exception) { Notify("Apri InstallaVoce.cmd dalla cartella di Lucy."); }
+                    catch (Exception) { Notify(Lang.T("Apri InstallaVoce.cmd dalla cartella di Lucy.", "Open InstallVoice.cmd in the Lucy folder.")); }
                     break;
             }
         }
@@ -239,51 +292,51 @@ namespace LucyAI
             Cancel();
             if (!voice.Ready)
             {
-                overlay.Message("VOCE LOCALE", "Attiviamo la voce", "Esegui InstallaVoce.cmd nella cartella di Lucy.",
-                    "Poi premi Ctrl + Alt + V", 8);
+                overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Attiviamo la voce", "Set up speech"), Lang.T("Esegui InstallaVoce.cmd nella cartella di Lucy.", "Run InstallVoice.cmd in the Lucy folder."),
+                    Lang.T("Poi premi Ctrl + Alt + V", "Then press Ctrl + Alt + V"), 8);
                 return;
             }
             if (session.Window == IntPtr.Zero) return;
-            overlay.Message("VOCE LOCALE", "Un attimo…", "Preparo il microfono.", "Attendi il segnale di ascolto", 45);
+            overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Un attimo…", "Just a moment…"), Lang.T("Preparo il microfono.", "Preparing the microphone."), Lang.T("Attendi il segnale di ascolto", "Wait for the listening indicator"), 45);
             voice.Listen();
         }
 
         private void OnVoice(string message)
         {
             if (disposed) return;
-            if (message == "panel-error") { Notify("Pannello non compilato. Usa il menu o CompilaPannello.cmd."); return; }
+            if (message == "panel-error") { Notify(Lang.T("Pannello non compilato. Usa il menu o CompilaPannello.cmd.", "Panel unavailable. Use the tray or CompilaPannello.cmd.")); return; }
             if (session.Paused) return;
             if (session.Window != Native.GetForegroundWindow()) { Sync(false); return; }
             if (message == "no-voice") {
-                Notify("Voce italiana Windows non disponibile. Esegui InstallaVoce.cmd.");
+                Notify(Lang.T("Voce italiana Windows non disponibile. Esegui InstallaVoce.cmd.", "No English Windows voice available. Run InstallVoice.cmd."));
                 return;
             }
             if (message == "speaking" || message == "duplex" || message == "listening")
             {
                 overlay.Audio(message);
                 if (message == "listening")
-                    overlay.Message("MICROFONO ATTIVO", "Ti ascolto…", "Prova «Che tasto è?» oppure «Dove sono?»",
-                        canStop ? "Ctrl + Alt + X    ·    Ferma" : "Ferma dal menu", 10);
+                    overlay.Message(Lang.T("MICROFONO ATTIVO", "MICROPHONE ON"), Lang.T("Ti ascolto…", "Listening…"), Lang.T("Prova «Che tasto è?» oppure «Dove sono?»", "Try “What button is this?” or “Where am I?”"),
+                        canStop ? Lang.T("Ctrl + Alt + X    ·    Ferma", "Ctrl + Alt + X    ·    Stop") : Lang.T("Ferma dal menu", "Stop from the tray"), 10);
                 return;
             }
             overlay.Audio(null);
             if (message == "done") return;
             if (message == "thinking") {
-                overlay.Message("VOCE LOCALE", "Un momento…", "Sto riconoscendo la frase.", "Microfono spento", 30);
+                overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Un momento…", "Just a moment…"), Lang.T("Sto riconoscendo la frase.", "Recognizing your words."), Lang.T("Microfono spento", "Microphone off"), 30);
                 return;
             }
             if (message == "silence") {
-                overlay.Message("VOCE LOCALE", "Non ti ho sentito", "Controlla il microfono e riprova.", "Ascolto terminato", 5);
+                overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Non ti ho sentito", "I didn’t hear you"), Lang.T("Controlla il microfono e riprova.", "Check your microphone and try again."), Lang.T("Ascolto terminato", "Listening ended"), 5);
                 return;
             }
             if (message.StartsWith("error")) {
-                overlay.Message("VOCE LOCALE", "Audio non disponibile", "Controlla dispositivi, permessi e modelli.",
+                overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Audio non disponibile", "Audio unavailable"), Lang.T("Controlla dispositivi, permessi e modelli.", "Check devices, permissions and models."),
                     message.Substring(5).Trim(), 7);
                 return;
             }
             if (!message.StartsWith("text ")) return;
             string command;
-            try { command = Italian.Command(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.Substring(5)))); }
+            try { command = SpeechText.Command(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.Substring(5)))); }
             catch (FormatException) { return; }
             string reply;
             switch (command)
@@ -291,12 +344,12 @@ namespace LucyAI
                 case "inspect": Inspect(true); return;
                 case "pause": TogglePause(); return;
                 case "stop": Cancel(); return;
-                case "app": reply = "Sei in " + app + "."; break;
-                case "hello": reply = "Ciao, ti sento! Sono Lucy."; break;
-                case "help": reply = "Chiedimi che tasto è, oppure dove sei."; break;
-                default: reply = "Non ho capito. Prova a dire che tasto è."; break;
+                case "app": reply = Lang.T("Sei in ", "You’re in ") + app + "."; break;
+                case "hello": reply = Lang.T("Ciao, ti sento! Sono Lucy.", "Hi, I can hear you! I’m Lucy."); break;
+                case "help": reply = Lang.T("Chiedimi che tasto è, oppure dove sei.", "Ask me what button this is or where you are."); break;
+                default: reply = Lang.T("Non ho capito. Prova a dire che tasto è.", "I didn’t catch that. Try asking what button this is."); break;
             }
-            overlay.Message("LUCY", app, reply, "Voce locale", 7);
+            overlay.Message("LUCY", app, reply, Lang.T("Voce locale", "Offline speech"), 7);
             voice.Speak(reply, true);
         }
 
@@ -314,10 +367,10 @@ namespace LucyAI
             var request = session.Next();
             var title = Desktop.Title(hwnd);
             if (title.Length == 0) title = app;
-            overlay.Message("FINESTRA ATTIVA", app, title, "Cerco il controllo…", 3);
+            overlay.Message(Lang.T("FINESTRA ATTIVA", "ACTIVE WINDOW"), app, title, Lang.T("Cerco il controllo…", "Looking for the control…"), 3);
             if (Interlocked.CompareExchange(ref busy, 1, 0) != 0)
             {
-                overlay.Message("FINESTRA ATTIVA", app, title, "Controllo occupato. Riprova.", 4);
+                overlay.Message(Lang.T("FINESTRA ATTIVA", "ACTIVE WINDOW"), app, title, Lang.T("Controllo occupato. Riprova.", "Control busy. Try again."), 4);
                 return;
             }
             var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
@@ -325,7 +378,7 @@ namespace LucyAI
                 timeout.Stop();
                 if (disposed || !session.Accept(request, Native.GetForegroundWindow())) return;
                 session.Next();
-                overlay.Message("FINESTRA ATTIVA", app, title, "L’app non risponde alla lettura", 4);
+                overlay.Message(Lang.T("FINESTRA ATTIVA", "ACTIVE WINDOW"), app, title, Lang.T("L’app non risponde alla lettura", "The app isn’t responding"), 4);
             };
             timeout.Start();
             ThreadPool.QueueUserWorkItem(delegate {
@@ -341,11 +394,11 @@ namespace LucyAI
                     timeout.Stop();
                     if (disposed || !session.Accept(request, Native.GetForegroundWindow()) ||
                         pid != Desktop.ProcessId(hwnd)) return;
-                    string hint = "Controllo non disponibile";
+                    string hint = Lang.T("Controllo non disponibile", "Control unavailable");
                     if (target != null && !String.IsNullOrEmpty(target.Role))
                         hint = target.Role + (String.IsNullOrEmpty(target.Label) ? "" : "  ·  " + target.Label);
-                    overlay.Message("SOTTO IL PUNTATORE", hint, title, app, 6);
-                    voice.Speak(Italian.Describe(target), conversation);
+                    overlay.Message(Lang.T("SOTTO IL PUNTATORE", "UNDER THE POINTER"), hint, title, app, 6);
+                    voice.Speak(SpeechText.Describe(target), conversation);
                     if (target != null && Target.CanMark(target.Bounds, pointer, monitor))
                         overlay.Mark(target.Bounds);
                 }));

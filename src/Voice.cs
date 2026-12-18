@@ -7,25 +7,41 @@ using System.Windows.Threading;
 
 namespace LucyAI
 {
-    internal static class Italian
+    internal static class Lang
+    {
+        internal static volatile bool English =
+            System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "it";
+        internal static string T(string it, string en) { return English ? en : it; }
+        internal static string Primary { get { return T("if_sara", "af_heart"); } }
+        internal static string Secondary { get { return T("im_nicola", "am_michael"); } }
+    }
+
+    internal static class SpeechText
     {
         internal static string Command(string text)
         {
             string s = Regex.Replace(text.ToLowerInvariant(), @"[^a-zàèéìòù0-9]+", " ").Trim();
-            s = Regex.Replace(s, @"^(?:ehi |ciao )?(?:lucy|luci|lusi) ", "");
+            s = Regex.Replace(s, @"^(?:ehi |ciao |hey |hello |hi )?(?:lucy|luci|lusi) ", "");
             switch (s)
             {
+                case "what s this": case "what is this": case "what button is this":
+                case "what am i pointing at": case "what am i pointing to":
+                case "what s under the cursor": case "what number is this":
+                case "inspect": case "read this": case "what key is this":
                 case "che cos è": case "che cosa è": case "cos è": case "cos è questo":
                 case "che cosa sto indicando": case "cosa sto indicando": case "cosa sto puntando":
                 case "che tasto è": case "che pulsante è": case "cosa c è qui":
                 case "ispeziona": case "leggi": case "che numero è": return "inspect";
+                case "where am i": case "what app is this": case "which app am i in":
+                case "what app am i in": case "what app am i using":
                 case "dove sono": case "che app è": case "che programma è":
                 case "che applicazione è": return "app";
-                case "pausa": case "vai in pausa": return "pause";
-                case "stop": case "ferma": case "basta": case "silenzio": return "stop";
+                case "pause": case "pause lucy": case "pausa": case "vai in pausa": return "pause";
+                case "quiet": case "stop talking": case "stop": case "ferma": case "basta": case "silenzio": return "stop";
+                case "hello": case "hi": case "hello lucy": case "hi lucy": case "can you hear me":
                 case "ciao": case "ciao lucy": case "ciao luci": case "ciao lusi":
                 case "lucy": case "luci": case "mi senti": return "hello";
-                case "aiuto": case "cosa sai fare": case "cosa puoi fare": return "help";
+                case "help": case "what can you do": case "aiuto": case "cosa sai fare": case "cosa puoi fare": return "help";
                 default: return "unknown";
             }
         }
@@ -33,10 +49,12 @@ namespace LucyAI
         internal static string Describe(Target target)
         {
             if (target == null || String.IsNullOrWhiteSpace(target.Role))
-                return "Non riconosco questo controllo.";
+                return Lang.T("Non riconosco questo controllo.", "I can’t identify this control.");
             string label = Target.Clean(target.Label);
             if (label.Length == 1 && label[0] >= '0' && label[0] <= '9')
-                label = new[] { "zero", "uno", "due", "tre", "quattro", "cinque", "sei",
+                label = Lang.English ?
+                    new[] { "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine" }[label[0] - '0'] :
+                    new[] { "zero", "uno", "due", "tre", "quattro", "cinque", "sei",
                                 "sette", "otto", "nove" }[label[0] - '0'];
             if (label.Length > 70) label = label.Substring(0, 70);
             return target.Role + (label.Length == 0 ? "" : " " + label) + ".";
@@ -56,7 +74,7 @@ namespace LucyAI
         private dynamic sapi;
         private long ticket;
         private bool disposed;
-        internal string Speaker = "if_sara";
+        internal string Speaker = Lang.Primary;
         internal bool Duplex;
         internal bool Ready { get { return File.Exists(Python) && File.Exists(Path.Combine(Root, "models", "ready")); } }
         internal bool Active { get; private set; }
@@ -82,6 +100,12 @@ namespace LucyAI
             process = null;
         }
 
+        internal void ResetLanguage()
+        {
+            sapi = null;
+            CloseProcess(ref panel);
+        }
+
         internal void OpenPanel(Action<string> action)
         {
             if (panel != null && !panel.HasExited) return;
@@ -90,6 +114,7 @@ namespace LucyAI
                 WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true,
                 RedirectStandardOutput = true
             };
+            info.EnvironmentVariables["LUCY_LANG"] = Lang.T("it", "en");
             info.EnvironmentVariables["LUCY_VOICE"] = Speaker;
             info.EnvironmentVariables["LUCY_DUPLEX"] = Duplex ? "1" : "0";
             panel = new Process { StartInfo = info };
@@ -166,13 +191,14 @@ namespace LucyAI
                 Send(mode + " " + Speaker + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(sentence)));
                 return;
             }
-            // Optional Windows voice, Italian only. SVSFIsNotXML keeps UI labels plain text.
+            // Optional local Windows voice. SVSFIsNotXML keeps UI labels plain text.
             try
             {
                 if (sapi == null)
                 {
                     dynamic voice = Activator.CreateInstance(Type.GetTypeFromProgID("SAPI.SpVoice"));
-                    dynamic voices = voice.GetVoices("Language=410", "");
+                    dynamic voices = voice.GetVoices(Lang.T("Language=410", "Language=409"), "");
+                    if (Lang.English && voices.Count == 0) voices = voice.GetVoices("Language=809", "");
                     if (voices.Count == 0) { receive("no-voice"); return; }
                     voice.Voice = voices.Item(0);
                     sapi = voice;

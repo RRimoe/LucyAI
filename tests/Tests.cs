@@ -54,16 +54,28 @@ namespace LucyAI
             Check(Desktop.CommandLabel(ControlType.Button, false, "home", "Home") == "Home", "Home");
             Check(Desktop.CommandLabel(ControlType.Button, true, "num7Button", "7") == "", "protected digit");
             Check(Desktop.CommandLabel(ControlType.Edit, false, "num7Button", "7") == "", "not a button");
-            Check(Italian.Describe(new Target { Role = "Pulsante", Label = "7" }) == "Pulsante sette.",
+            Lang.English = false;
+            Check(SpeechText.Describe(new Target { Role = "Pulsante", Label = "7" }) == "Pulsante sette.",
                 "speak digit in Italian");
-            Check(Italian.Command("Lucy, che tasto è?") == "inspect", "request inspection");
-            Check(Italian.Command("Che cos’è?") == "inspect", "spoken apostrophe");
-            Check(Italian.Command("Dove sono?") == "app", "request app");
-            Check(Italian.Command("Ciao Lucy!") == "hello", "greeting");
-            Check(Italian.Command("Ehi Lucy, basta!") == "stop", "stop");
-            Check(Italian.Command("Vai in pausa") == "pause", "pause");
-            Check(Italian.Command("non andare in pausa") == "unknown", "no substring commands");
-            Check(Italian.Command("apri il browser") == "unknown", "no autonomous actions");
+            Check(SpeechText.Command("Lucy, che tasto è?") == "inspect", "request inspection");
+            Check(SpeechText.Command("Che cos’è?") == "inspect", "spoken apostrophe");
+            Check(SpeechText.Command("Dove sono?") == "app", "request app");
+            Check(SpeechText.Command("Ciao Lucy!") == "hello", "greeting");
+            Check(SpeechText.Command("Ehi Lucy, basta!") == "stop", "stop");
+            Check(SpeechText.Command("Vai in pausa") == "pause", "pause");
+            Check(SpeechText.Command("non andare in pausa") == "unknown", "no substring commands");
+            Check(SpeechText.Command("apri il browser") == "unknown", "no autonomous actions");
+            Check(Lang.Primary == "if_sara" && Lang.Secondary == "im_nicola", "Italian voices");
+            Lang.English = true;
+            Check(Lang.Primary == "af_heart" && Lang.Secondary == "am_michael", "English voices");
+            Check(SpeechText.Command("Hello Lucy, what am I pointing at?") == "inspect", "English ASR");
+            Check(SpeechText.Command("What’s this?") == "inspect", "English apostrophe");
+            Check(SpeechText.Command("What button is this?") == "inspect", "English inspection");
+            Check(SpeechText.Command("Where am I?") == "app", "English foreground");
+            Check(SpeechText.Command("Hey Lucy, stop talking.") == "stop", "English stop");
+            Check(SpeechText.Command("Don't pause") == "unknown", "English negation");
+            Check(SpeechText.Describe(new Target { Role = Desktop.Role(ControlType.Button, "Pulsante"),
+                Label = "7" }) == "Button seven.", "English spoken number and role");
             var monitor = new System.Drawing.Rectangle(-1920, 0, 1920, 1080);
             var point = new Point(-70, 50);
             Check(Target.CanMark(new Rect(-90, 40, 60, 20), point, monitor), "negative coordinates");

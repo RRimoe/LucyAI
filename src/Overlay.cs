@@ -138,10 +138,10 @@ namespace LucyAI
 
         internal void Audio(string mode)
         {
-            name.Text = mode == "listening" ? "Ti ascolto" : mode == "duplex" ? "Parlo · mic ON" :
-                        mode == "speaking" ? "Sto parlando" : badge;
+            name.Text = mode == "listening" ? Lang.T("Ti ascolto", "Listening") : mode == "duplex" ? Lang.T("Parlo · mic ON", "Talk · mic ON") :
+                        mode == "speaking" ? Lang.T("Sto parlando", "Speaking") : badge;
             ((Ellipse)root.FindName("Status")).Fill = mode == "listening" || mode == "duplex" ?
-                Brushes.Gold : badge == "In pausa" ? Brushes.Plum : Brushes.Aquamarine;
+                Brushes.Gold : badge == Lang.T("In pausa", "Paused") ? Brushes.Plum : Brushes.Aquamarine;
             var mouth = (FrameworkElement)root.FindName("Mouth");
             var scale = (ScaleTransform)mouth.RenderTransform;
             scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
@@ -152,7 +152,7 @@ namespace LucyAI
 
         internal void Update(string app, bool paused)
         {
-            badge = paused ? "In pausa" : app;
+            badge = paused ? Lang.T("In pausa", "Paused") : app;
             Audio(null);
             ((Ellipse)root.FindName("Status")).Fill = paused ? Brushes.Plum : Brushes.Aquamarine;
             ((Canvas)root.FindName("Eyes")).Visibility = paused ? Visibility.Hidden : Visibility.Visible;
