@@ -1,0 +1,319 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace LucyAI
+{
+    // Level 0: deterministic Italian + English parsing. Every result only reads, points or talks;
+    // nothing here can make Lucy click, type or launch anything.
+    internal sealed class Intent
+    {
+        internal readonly string Kind;
+        internal readonly string Argument;
+
+        internal Intent(string kind, string argument)
+        {
+            Kind = kind;
+            Argument = argument ?? "";
+        }
+
+        // Ordered: the first pattern that matches wins. Group "t" is the spoken target.
+        private static readonly Regex[] Guides = {
+            new Regex(@"^dove (?:(?:devo|posso|si) )?(?:clicc|clic|prem|tocc)\w* (?:per |a |ad |su |sul |sulla )?(?<t>.+)$"),
+            new Regex(@"^come (?:faccio|posso|devo|si fa|si puo|potrei) (?:a |ad |per )?(?<t>.+)$"),
+            new Regex(@"^come si (?<t>.+)$"),
+            new Regex(@"^(?:dov e|dove e|dove sta|dove stanno|dove si trova|dove si trovano|dove trovo|dove posso trovare|dove sono|trovami|trova|cercami|cerca|mostrami|fammi vedere|indicami|evidenzia) (?<t>.+)$"),
+            new Regex(@"^where (?:do|can|should) i (?:click|press|tap|go) (?:to |for |on )?(?<t>.+)$"),
+            new Regex(@"^how (?:do|can|should|would) (?:i|you|we|one) (?<t>.+)$"),
+            new Regex(@"^(?:where s|where is|where are|where can i find|where do i find|where would i find|find|show me|point to|point me to|highlight|locate) (?<t>.+)$"),
+            // Speech recognizers often drop the apostrophe: "dovè il pulsante", "wheres save".
+            new Regex(@"^(?:dove|dov|wheres|where) (?<t>.+)$")
+        };
+
+        private static readonly Regex[] Lists = {
+            new Regex(@"^(?:cosa|che cosa|che) (?:posso|si puo) (?:cliccare|premere|fare|usare|toccare)(?: qui| qua| in questa finestra)?$"),
+            new Regex(@"^(?:quali|che) (?:pulsanti|comandi|tasti|bottoni) (?:ci sono|posso usare|vedi|ho)(?: qui| qua)?$"),
+            new Regex(@"^(?:mostrami|dimmi) (?:i )?(?:pulsanti|comandi)(?: qui| qua)?$"),
+            new Regex(@"^what can i (?:click|press|do|use|tap)(?: here| on this screen| in this window)?$"),
+            new Regex(@"^what (?:buttons|commands|options) (?:are there|can i use|do you see|do i have)(?: here)?$"),
+            new Regex(@"^(?:show me|list|tell me) (?:the )?(?:buttons|commands)(?: here)?$")
+        };
+
+        // Words that frame a request but never name a control.
+        private static readonly HashSet<string> Filler = new HashSet<string>(StringComparer.Ordinal) {
+            "il", "lo", "la", "l", "i", "gli", "le", "un", "una", "uno", "del", "della", "dello", "dei", "degli",
+            "delle", "di", "da", "per", "a", "ad", "su", "sul", "sulla", "al", "alla", "allo", "in", "nel", "nella",
+            "con", "questo", "questa", "quello", "quella", "qui", "qua", "mi", "ti", "si", "ci", "e", "o",
+            "pulsante", "pulsanti", "tasto", "tasti", "bottone", "menu", "voce", "scheda", "comando", "comandi",
+            "icona", "opzione", "link", "collegamento", "casella", "the", "an", "to", "for", "of", "on", "at",
+            "this", "that", "it", "my", "me", "here", "there", "button", "buttons", "key", "tab", "item",
+            "option", "icon", "command", "commands", "please", "favore"
+        };
+
+        // Generic verbs weigh less when a more specific word follows ("open settings" -> Settings).
+        private static readonly HashSet<string> Light = new HashSet<string>(StringComparer.Ordinal) {
+            "apri", "aprire", "open", "vai", "andare", "go", "usa", "usare", "use", "trova", "find", "cambia",
+            "cambiare", "change", "metti", "mettere", "put", "fai", "fare", "make", "do", "clicca", "cliccare",
+            "click", "premi", "premere", "press", "seleziona", "selezionare", "select", "attiva", "attivare", "enable"
+        };
+
+        private static readonly string[][] Groups = {
+            new[] { "salva", "salvare", "save", "saving", "salvataggio" },
+            new[] { "stampa", "stampare", "print", "printing" },
+            new[] { "apri", "aprire", "open" },
+            new[] { "chiudi", "chiudere", "close" },
+            new[] { "nuovo", "nuova", "new", "crea", "creare", "create" },
+            new[] { "esporta", "esportare", "export" },
+            new[] { "importa", "importare", "import" },
+            new[] { "inserisci", "inserire", "insert" },
+            new[] { "impostazioni", "settings", "opzioni", "options", "preferenze", "preferences" },
+            new[] { "cerca", "cercare", "search", "trova", "trovare", "find" },
+            new[] { "annulla", "annullare", "undo" },
+            new[] { "ripeti", "ripetere", "ripristina", "redo" },
+            new[] { "condividi", "condividere", "share" },
+            new[] { "copia", "copiare", "copy" },
+            new[] { "incolla", "incollare", "paste" },
+            new[] { "taglia", "tagliare", "cut" },
+            new[] { "elimina", "eliminare", "cancella", "cancellare", "delete", "remove" },
+            new[] { "modifica", "modificare", "edit" },
+            new[] { "visualizza", "visualizzare", "view" },
+            new[] { "aiuto", "guida", "help" },
+            new[] { "indietro", "back" },
+            new[] { "avanti", "forward" },
+            new[] { "aggiorna", "aggiornare", "refresh", "reload" },
+            new[] { "invia", "inviare", "send" },
+            new[] { "file" }
+        };
+
+        private static readonly Dictionary<string, string[]> Synonyms = BuildSynonyms();
+
+        private static Dictionary<string, string[]> BuildSynonyms()
+        {
+            var table = new Dictionary<string, string[]>(StringComparer.Ordinal);
+            foreach (var group in Groups)
+                foreach (var word in group) table[word] = group;
+            return table;
+        }
+
+        // Lowercase, accents stripped, punctuation (including ’ and ') turned into single spaces.
+        internal static string Normalize(string text)
+        {
+            if (String.IsNullOrEmpty(text)) return "";
+            string decomposed = text.ToLowerInvariant().Normalize(NormalizationForm.FormD);
+            var plain = new StringBuilder(decomposed.Length);
+            foreach (char c in decomposed)
+            {
+                if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) continue;
+                plain.Append(Char.IsLetterOrDigit(c) ? c : ' ');
+            }
+            return Regex.Replace(plain.ToString(), @"\s+", " ").Trim();
+        }
+
+        internal static Intent Parse(string text)
+        {
+            string s = Normalize(text);
+            s = Regex.Replace(s, @"^(?:(?:ehi|ciao|hey|hello|hi|ok|okay) )?(?:lucy|luci|lusi) ", "");
+            s = Regex.Replace(s, @"^(?:per favore|please|scusa|scusami|excuse me) ", "");
+            s = Regex.Replace(s, @"^(.+?) (?:per favore|please|lucy|luci|lusi)$", "$1");
+            string kind = Exact(s);
+            if (kind != null) return new Intent(kind, "");
+            foreach (var list in Lists)
+                if (list.IsMatch(s)) return new Intent("list", "");
+            foreach (var guide in Guides)
+            {
+                var match = guide.Match(s);
+                if (!match.Success) continue;
+                string target = String.Join(" ", Content(match.Groups["t"].Value).ToArray());
+                return target.Length == 0 ? new Intent("unknown", "") : new Intent("guide", target);
+            }
+            return new Intent("unknown", "");
+        }
+
+        // Whole-sentence commands only: "non andare in pausa" must not pause.
+        private static string Exact(string s)
+        {
+            switch (s)
+            {
+                case "what s this": case "what is this": case "what button is this":
+                case "what am i pointing at": case "what am i pointing to":
+                case "what s under the cursor": case "what number is this":
+                case "inspect": case "read this": case "what key is this":
+                case "che cos e": case "che cosa e": case "cos e": case "cos e questo":
+                case "che cosa sto indicando": case "cosa sto indicando": case "cosa sto puntando":
+                case "che tasto e": case "che pulsante e": case "cosa c e qui":
+                case "ispeziona": case "leggi": case "che numero e": return "inspect";
+                case "where am i": case "what app is this": case "which app am i in":
+                case "what app am i in": case "what app am i using":
+                case "dove sono": case "che app e": case "che programma e":
+                case "che applicazione e": return "app";
+                case "pause": case "pause lucy": case "pausa": case "vai in pausa": return "pause";
+                case "quiet": case "stop talking": case "stop": case "ferma": case "basta": case "silenzio": return "stop";
+                case "annulla": case "lascia stare": case "lascia perdere": case "non importa": case "niente":
+                case "cancel": case "never mind": case "nevermind": case "forget it": return "cancel";
+                case "hello": case "hi": case "hello lucy": case "hi lucy": case "can you hear me":
+                case "ciao": case "ciao lucy": case "ciao luci": case "ciao lusi":
+                case "lucy": case "luci": case "mi senti": return "hello";
+                case "help": case "what can you do": case "aiuto": case "cosa sai fare": case "cosa puoi fare": return "help";
+                default: return null;
+            }
+        }
+
+        // Words that may name a control. When all are filler, longer ones still count ("dov'è il menu"),
+        // but "dov'è?" or "where is it?" leaves nothing to look for.
+        internal static List<string> Content(string phrase)
+        {
+            var words = new List<string>();
+            var longer = new List<string>();
+            foreach (string word in Normalize(phrase).Split(' '))
+            {
+                if (word.Length == 0) continue;
+                if (word.Length >= 3) longer.Add(word);
+                if (!Filler.Contains(word)) words.Add(word);
+            }
+            return words.Count > 0 ? words : longer;
+        }
+
+        internal static List<string> Forms(string token)
+        {
+            var forms = new List<string> { token };
+            // Italian infinitives ("salvare", "chiudere") and English gerunds point to the command form.
+            if (token.Length > 5 && token.EndsWith("are", StringComparison.Ordinal))
+                Add(forms, token.Substring(0, token.Length - 3) + "a");
+            if (token.Length > 5 && (token.EndsWith("ere", StringComparison.Ordinal) || token.EndsWith("ire", StringComparison.Ordinal)))
+                Add(forms, token.Substring(0, token.Length - 3) + "i");
+            if (token.Length > 5 && token.EndsWith("ing", StringComparison.Ordinal))
+                Add(forms, token.Substring(0, token.Length - 3));
+            for (int i = 0, count = forms.Count; i < count; i++)
+            {
+                string[] group;
+                if (Synonyms.TryGetValue(forms[i], out group))
+                    foreach (string word in group) Add(forms, word);
+            }
+            return forms;
+        }
+
+        private static void Add(List<string> list, string word)
+        {
+            if (!list.Contains(word)) list.Add(word);
+        }
+
+        internal const double Threshold = .55, Margin = .1;
+
+        // Best first; ties keep document order. One candidate per distinct name.
+        internal static List<Candidate> Rank(IList<Element> elements, string target)
+        {
+            var ranked = new List<Candidate>();
+            if (elements == null) return ranked;
+            var tokens = Content(target);
+            if (tokens.Count == 0) return ranked;
+            string phrase = String.Join(" ", tokens.ToArray());
+            var forms = new List<List<string>>();
+            foreach (string token in tokens) forms.Add(Forms(token));
+            var byName = new Dictionary<string, Candidate>(StringComparer.Ordinal);
+            foreach (var element in elements)
+            {
+                if (element == null) continue;
+                string name = String.Join(" ", Content(element.Name).ToArray());
+                if (name.Length == 0) continue;
+                double score = Score(phrase, tokens, forms, name);
+                if (!element.Enabled) score -= .05;
+                if (element.Kind == "listitem" || element.Kind == "treeitem") score -= .03;
+                if (score < Threshold) continue;
+                Candidate known;
+                if (byName.TryGetValue(name, out known))
+                {
+                    if (score > known.Score) { known.Element = element; known.Score = score; }
+                    continue;
+                }
+                known = new Candidate { Element = element, Score = score, Order = ranked.Count };
+                byName[name] = known;
+                ranked.Add(known);
+            }
+            ranked.Sort(delegate(Candidate a, Candidate b) {
+                int order = b.Score.CompareTo(a.Score);
+                return order != 0 ? order : a.Order.CompareTo(b.Order);
+            });
+            return ranked;
+        }
+
+        // One element means "go"; two or three mean "ask which"; none means "not found".
+        internal static List<Element> Choose(List<Candidate> ranked)
+        {
+            var chosen = new List<Element>();
+            if (ranked == null || ranked.Count == 0) return chosen;
+            double top = ranked[0].Score;
+            foreach (var candidate in ranked)
+                if (candidate.Score >= top - Margin && chosen.Count < 3) chosen.Add(candidate.Element);
+            return chosen;
+        }
+
+        private static double Score(string phrase, List<string> tokens, List<List<string>> forms, string name)
+        {
+            if (name == phrase) return 1.2;
+            double whole = name.StartsWith(phrase + " ", StringComparison.Ordinal) ? 1 : 0;
+            string[] words = name.Split(' ');
+            int matched = 0;
+            double best = 0;
+            for (int i = 0; i < tokens.Count; i++)
+            {
+                double weight = tokens.Count > 1 && Light.Contains(tokens[i]) ? .6 : i == 0 ? 1 : .9;
+                double similar = 0;
+                foreach (string form in forms[i])
+                    foreach (string word in words) similar = Math.Max(similar, Similar(form, word));
+                if (similar <= 0) continue;
+                matched++;
+                best = Math.Max(best, weight * similar);
+            }
+            // Reward covering more of the request; prefer short names ("Salva" over "Salva con nome").
+            if (matched > 0)
+                best += .05 * (matched - 1) - Math.Min(.24, .12 * Math.Max(0, words.Length - matched));
+            return Math.Max(whole, best);
+        }
+
+        internal static double Similar(string form, string word)
+        {
+            if (form == word) return 1;
+            if (Math.Min(form.Length, word.Length) >= 4 &&
+                (word.StartsWith(form, StringComparison.Ordinal) || form.StartsWith(word, StringComparison.Ordinal))) return .85;
+            if (form.Length >= 5 && word.Length >= 5)
+            {
+                int distance = Distance(form, word, 2);
+                if (distance <= 1) return .8;
+                if (distance == 2) return .7;
+            }
+            return 0;
+        }
+
+        // Levenshtein distance, giving up early once it exceeds limit (returns limit + 1).
+        internal static int Distance(string a, string b, int limit)
+        {
+            if (Math.Abs(a.Length - b.Length) > limit) return limit + 1;
+            var previous = new int[b.Length + 1];
+            var current = new int[b.Length + 1];
+            for (int j = 0; j <= b.Length; j++) previous[j] = j;
+            for (int i = 1; i <= a.Length; i++)
+            {
+                current[0] = i;
+                int lowest = i;
+                for (int j = 1; j <= b.Length; j++)
+                {
+                    int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                    current[j] = Math.Min(Math.Min(current[j - 1] + 1, previous[j] + 1), previous[j - 1] + cost);
+                    lowest = Math.Min(lowest, current[j]);
+                }
+                if (lowest > limit) return limit + 1;
+                var swap = previous; previous = current; current = swap;
+            }
+            return Math.Min(previous[b.Length], limit + 1);
+        }
+    }
+
+    internal sealed class Candidate
+    {
+        internal Element Element;
+        internal double Score;
+        internal int Order;
+    }
+}

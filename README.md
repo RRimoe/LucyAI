@@ -31,6 +31,9 @@ Right-click Lucy near the clock and open **Lingua / Language** to switch languag
 | Identify a control | Ctrl + Alt + L · “What am I pointing at?” |
 | Listen for one request | Ctrl + Alt + V · up to eight seconds |
 | Identify the active process | “Where am I?” |
+| Guide me to a command | “Where is the Export button?” · “Where do I click to save?” · “How do I print?” · “Show me Insert” |
+| List the main commands | “What can I click here?” |
+| Stop guiding | Ctrl + Alt + X · “Never mind” · switch window |
 | Greeting and help | “Can you hear me?” · “What can you do?” |
 | Cancel speech, listening or inspection | Ctrl + Alt + X |
 | Pause or resume monitoring | Ctrl + Alt + P · double-click tray icon |
@@ -38,6 +41,12 @@ Right-click Lucy near the clock and open **Lingua / Language** to switch languag
 | Quit | Tray → Quit |
 
 If a shortcut is occupied, use the tray’s delayed actions and switch back to the app within three seconds. The tray also offers a voice preview, mute, an alternate voice and the top-right position. **Interrupt by speaking** is off by default. With it enabled, Lucy listens during replies to voice requests. Use headphones to prevent feedback. Say “Stop” or ask another supported question. The yellow indicator means microphone input is active.
+
+### Guide me
+
+Ask where a command is and Lucy reads the named buttons, menus, tabs, checkboxes and links of the active window, picks the best match (accents, synonyms such as save/salva and small spelling slips are tolerated) and frames it with a pulsing amber outline: “Here it is: the Export button. Click when you’re ready.” Lucy then waits up to 30 seconds for **your** click on that control and says “Done!”. Lucy never clicks for you. If several commands match, Lucy names them and asks you to repeat the full name. Switching window, Ctrl + Alt + X or “Never mind” ends the guide. Field contents, documents and password controls are never read; open pop-up menus are separate windows and are not searched yet.
+
+**Optional local model (off by default).** When a request is not understood, Lucy can ask a language model running on this PC. Start an OpenAI-compatible server such as llama.cpp `llama-server` and create `models\llm.json` with `{"url": "http://127.0.0.1:8080/v1", "model": "your-model"}`. Only loopback addresses are accepted, proxies and redirects are ignored, and the model receives your sentence plus the list of command names, marked as data. Its reply must be a strict JSON plan that can only point at a listed control or answer in one short sentence. Requires the speech install. Delete the file to turn it off.
 
 ## Privacy and limitations
 

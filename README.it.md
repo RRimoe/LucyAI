@@ -31,6 +31,9 @@ Scegli **Lingua / Language** dal menu dell’icona vicino all’orologio. Lucy p
 | Riconosci il controllo | Ctrl + Alt + L · «Che cosa sto indicando?» |
 | Ascolta una richiesta | Ctrl + Alt + V · fino a otto secondi |
 | Identifica il processo attivo | «Dove sono?» |
+| Guidami a un comando | «Dov’è il pulsante Esporta?» · «Dove clicco per salvare?» · «Come faccio a stampare?» · «Mostrami Inserisci» |
+| Elenca i comandi principali | «Cosa posso cliccare qui?» |
+| Interrompi la guida | Ctrl + Alt + X · «Lascia stare» · cambia finestra |
 | Saluto e aiuto | «Mi senti?» · «Cosa sai fare?» |
 | Interrompi voce, ascolto e ispezione | Ctrl + Alt + X |
 | Pausa o ripresa | Ctrl + Alt + P · doppio clic sull’icona |
@@ -38,6 +41,12 @@ Scegli **Lingua / Language** dal menu dell’icona vicino all’orologio. Lucy p
 | Chiudi | Menu → Esci |
 
 Se una scorciatoia è occupata, usa i comandi ritardati del menu e torna nell’app entro tre secondi. Dal menu puoi anche provare o disattivare la voce, scegliere Nicola o Michael e spostare Lucy in alto.
+
+### Guidami
+
+Chiedi dov’è un comando: Lucy legge i pulsanti, i menu, le schede, le caselle e i collegamenti con un nome nella finestra attiva, sceglie il più adatto (tollera accenti, sinonimi come salva/save e piccoli errori) e lo circonda con un contorno ambra pulsante: «Eccolo: pulsante Esporta. Clicca quando sei pronto.» Poi aspetta fino a 30 secondi che sia **tu** a cliccarlo e dice «Fatto!». Lucy non clicca mai al posto tuo. Se più comandi corrispondono, li elenca e ti chiede di ripetere il nome completo. Cambiare finestra, Ctrl + Alt + X o «Lascia stare» chiudono la guida. Lucy non legge il contenuto dei campi, i documenti né i campi password; i menu a comparsa aperti sono finestre separate e per ora non vengono cercati.
+
+**Modello locale facoltativo (spento di default).** Se una richiesta non è capita, Lucy può chiedere a un modello linguistico in esecuzione su questo PC. Avvia un server compatibile OpenAI come `llama-server` di llama.cpp e crea `models\llm.json` con `{"url": "http://127.0.0.1:8080/v1", "model": "nome-modello"}`. Sono accettati solo indirizzi locali (loopback), proxy e reindirizzamenti vengono ignorati e il modello riceve la tua frase e l’elenco dei nomi dei comandi, marcati come dati. La risposta deve essere un piano JSON rigoroso che può solo indicare un comando dell’elenco o rispondere con una breve frase. Richiede la voce installata. Cancella il file per disattivarlo.
 
 **Interrompimi parlando** è disattivato all’avvio. Se lo abiliti, Lucy ascolta durante le risposte alle richieste vocali. Usa le cuffie per evitare l’eco. Puoi dire «Basta» o fare un’altra domanda supportata. Il punto giallo indica che il microfono è attivo.
 

@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Windows.Threading;
 
 namespace LucyAI
@@ -18,33 +17,8 @@ namespace LucyAI
 
     internal static class SpeechText
     {
-        internal static string Command(string text)
-        {
-            string s = Regex.Replace(text.ToLowerInvariant(), @"[^a-zàèéìòù0-9]+", " ").Trim();
-            s = Regex.Replace(s, @"^(?:ehi |ciao |hey |hello |hi )?(?:lucy|luci|lusi) ", "");
-            switch (s)
-            {
-                case "what s this": case "what is this": case "what button is this":
-                case "what am i pointing at": case "what am i pointing to":
-                case "what s under the cursor": case "what number is this":
-                case "inspect": case "read this": case "what key is this":
-                case "che cos è": case "che cosa è": case "cos è": case "cos è questo":
-                case "che cosa sto indicando": case "cosa sto indicando": case "cosa sto puntando":
-                case "che tasto è": case "che pulsante è": case "cosa c è qui":
-                case "ispeziona": case "leggi": case "che numero è": return "inspect";
-                case "where am i": case "what app is this": case "which app am i in":
-                case "what app am i in": case "what app am i using":
-                case "dove sono": case "che app è": case "che programma è":
-                case "che applicazione è": return "app";
-                case "pause": case "pause lucy": case "pausa": case "vai in pausa": return "pause";
-                case "quiet": case "stop talking": case "stop": case "ferma": case "basta": case "silenzio": return "stop";
-                case "hello": case "hi": case "hello lucy": case "hi lucy": case "can you hear me":
-                case "ciao": case "ciao lucy": case "ciao luci": case "ciao lusi":
-                case "lucy": case "luci": case "mi senti": return "hello";
-                case "help": case "what can you do": case "aiuto": case "cosa sai fare": case "cosa puoi fare": return "help";
-                default: return "unknown";
-            }
-        }
+        // Kept for callers and tests that only need the intent kind.
+        internal static string Command(string text) { return Intent.Parse(text).Kind; }
 
         internal static string Describe(Target target)
         {
@@ -78,6 +52,8 @@ namespace LucyAI
         internal bool Duplex;
         internal bool Ready { get { return File.Exists(Python) && File.Exists(Path.Combine(Root, "models", "ready")); } }
         internal bool Active { get; private set; }
+        // Optional Level-1 planner: only when the user created models\llm.json for a local server.
+        internal bool Planner { get { return Ready && File.Exists(Path.Combine(Root, "models", "llm.json")); } }
 
         internal Voice(Action<string> handler)
         {
@@ -144,7 +120,7 @@ namespace LucyAI
                     if (e.Data != null && !e.Data.StartsWith(prefix, StringComparison.Ordinal)) return;
                     string result = e.Data == null ? "error process" : e.Data.Substring(prefix.Length);
                     if (result == "done" || result == "silence" || result.StartsWith("text ") ||
-                        result.StartsWith("error"))
+                        result.StartsWith("error") || result == "plan-none" || result.StartsWith("plan "))
                     {
                         Active = false;
                         watchdog.Stop();
@@ -168,6 +144,12 @@ namespace LucyAI
         }
 
         internal void Listen() { Send("listen"); }
+
+        // Replies with "plan <base64 json>" or "plan-none"; the worker never acts on the PC.
+        internal void Think(string request)
+        {
+            Send("think " + Convert.ToBase64String(Encoding.UTF8.GetBytes(request)));
+        }
 
         private void Send(string command)
         {

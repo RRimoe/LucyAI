@@ -1,5 +1,7 @@
 """Local speech engine. One worker consumes requests, stdin cancels stale audio."""
 import base64
+import importlib.util
+import json
 import os
 from pathlib import Path
 import queue
@@ -12,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1] / "models"
 os.environ.setdefault("OMP_NUM_THREADS", "2")
 current = None
 requests = queue.Queue()
-speaker = recognizer = None
+speaker = recognizer = brain = None
 
 
 def emit(ticket, message):
@@ -156,6 +158,29 @@ def speak(cancel, ticket, voice, encoded, interrupt):
     emit(ticket, "done")
 
 
+def planner():
+    """Optional brain.py, loaded by path: isolated mode (-I) keeps voice/ off sys.path."""
+    global brain
+    if brain is None:
+        spec = importlib.util.spec_from_file_location("lucy_brain", Path(__file__).with_name("brain.py"))
+        brain = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(brain)
+    return brain
+
+
+def think(cancel, ticket, encoded):
+    try:
+        result = planner().plan(json.loads(base64.b64decode(encoded).decode("utf-8")))
+    except Exception:
+        result = None
+    if cancel.is_set():
+        return
+    if result:
+        emit(ticket, "plan " + base64.b64encode(json.dumps(result).encode()).decode())
+    else:
+        emit(ticket, "plan-none")
+
+
 def check():
     import numpy as np
     import sounddevice
@@ -194,6 +219,8 @@ def serve():
         try:
             if command == "listen":
                 listen(cancel, ticket)
+            elif command == "think":
+                think(cancel, ticket, args[0])
             else:
                 speak(cancel, ticket, args[0], args[1], command == "duplex")
         except Exception as error:
