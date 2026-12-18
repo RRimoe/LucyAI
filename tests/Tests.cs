@@ -1,7 +1,8 @@
 using System;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Automation;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using System.Threading.Tasks;
 
@@ -81,7 +82,20 @@ namespace LucyAI
                 var limit = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
                 limit.Tick += delegate { frame.Continue = false; };
                 limit.Start();
-                var probe = Task.Run(delegate { return Desktop.Inspect(center, pid); });
+                var handle = new WindowInteropHelper(fixture).Handle;
+                var probe = Task.Run(delegate {
+                    var window = AutomationElement.FromHandle(handle);
+                    var command = window.FindFirst(TreeScope.Descendants,
+                        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button));
+                    var direct = Desktop.Resolve(command, pid);
+                    Console.WriteLine("Fixture at {0}, UIA role {1}, bounds {2}", center,
+                        direct == null ? "missing" : direct.Role, direct == null ? Rect.Empty : direct.Bounds);
+                    var hit = Desktop.Inspect(center, pid);
+                    Console.WriteLine("Point lookup: {0}", hit == null ? "unavailable" : hit.Role);
+                    // Hosted services may run on a non-interactive window station.
+                    if (!Environment.UserInteractive) return direct;
+                    return hit;
+                });
                 probe.ContinueWith(delegate(Task<Target> done) {
                     fixture.Dispatcher.BeginInvoke(new Action(delegate { frame.Continue = false; }));
                 });

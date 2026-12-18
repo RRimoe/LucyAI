@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="348" height="336" viewBox="0 0 116 112">
+  <defs>
+    <linearGradient id="Shell" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset=".55" stop-color="#F3EDFF"/>
+      <stop offset="1" stop-color="#B29BFA"/>
+    </linearGradient>
+    <linearGradient id="Visor" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#544781"/>
+      <stop offset="1" stop-color="#191835"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#Shell)" stroke="#544080" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M25,71 C22,82 26,99 38,102 Q47,103 51,98 Q59,107 67,98 Q80,104 87,92 L92,69 Z"/>
+  <path fill="#9462ED" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M54,89 L59,94 L64,89 Q64,84 59,87 Q54,84 54,89"/>
+  <path fill="url(#Shell)" stroke="#50417F" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M16,56 Q10,39 16,18 Q19,10 27,16 L42,27 Q58,22 74,27 L90,16 Q98,11 101,20 Q105,37 101,53 C111,94 10,96 16,56 Z"/>
+  <path fill="#F5A7D4" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" d="M20,35 L21,21 Q21,19 24,21 L34,29 Z M82,29 L93,21 Q95,19 95,23 L96,35 Z"/>
+  <path fill="url(#Visor)" stroke="#9184CB" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M23,55 C23,31 93,31 93,55 C95,84 21,84 23,55 Z"/>
+  <rect fill="#81FFED" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" x="38.0" y="48.0" width="8.0" height="15.0" rx="4"/>
+  <rect fill="#81FFED" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" x="70.0" y="48.0" width="8.0" height="15.0" rx="4"/>
+  <ellipse fill="White" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" cx="41.0" cy="51.0" rx="2.0" ry="2.0"/>
+  <ellipse fill="White" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" cx="73.0" cy="51.0" rx="2.0" ry="2.0"/>
+  <path fill="none" stroke="#DDFEFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="M53,61 Q58,67 63,61"/>
+  <ellipse fill="#E890C5" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" cx="34.5" cy="64.0" rx="4.5" ry="2.0"/>
+  <ellipse fill="#E890C5" stroke="none" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" cx="81.5" cy="64.0" rx="4.5" ry="2.0"/>
+  <path fill="url(#Shell)" stroke="#574781" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20,75 Q10,70 13,82 Q17,95 26,91 Q32,83 20,75 Z M96,75 Q106,70 103,82 Q99,95 90,91 Q84,83 96,75 Z"/>
+  <path fill="#FFDA73" stroke="#674991" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M63,2 Q65,12 73,13 Q65,15 63,23 Q61,15 53,13 Q61,12 63,2 Z"/>
+</svg>

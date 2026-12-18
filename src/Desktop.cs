@@ -91,10 +91,31 @@ namespace LucyAI
         // UI Automation provider calls can block. Only call this on an MTA worker.
         internal static Target Inspect(Point pointer, uint pid)
         {
-            var element = AutomationElement.FromPoint(pointer);
+            return Resolve(AutomationElement.FromPoint(pointer), pid);
+        }
+
+        internal static Target Resolve(AutomationElement element, uint pid)
+        {
             if (element == null || element.Current.ProcessId != (int)pid) return null;
+            // A hit on an icon or text inside a button may return the child.
+            // Limit ancestor traversal and never cross an editor or process boundary.
+            var candidate = element;
+            for (int depth = 0; depth < 4 && candidate != null; depth++)
+            {
+                var current = candidate.Current;
+                if (current.ProcessId != (int)pid) break;
+                if (current.IsPassword) return new Target { Role = "Campo protetto", Bounds = Rect.Empty };
+                var type = current.ControlType;
+                if (Target.MayName(type, false))
+                {
+                    element = candidate;
+                    break;
+                }
+                if (type != ControlType.Text && type != ControlType.Image &&
+                    type != ControlType.Custom && type != ControlType.Pane) break;
+                candidate = TreeWalker.ControlViewWalker.GetParent(candidate);
+            }
             var info = element.Current;
-            if (info.IsPassword) return new Target { Role = "Campo protetto", Bounds = Rect.Empty };
             return new Target {
                 Role = Target.Clean(info.LocalizedControlType),
                 Label = Target.MayName(info.ControlType, false) ? Target.Clean(info.Name) : "",
