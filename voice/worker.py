@@ -181,6 +181,39 @@ def think(cancel, ticket, encoded):
         emit(ticket, "plan-none")
 
 
+COMPOSE_REASONS = ("no-model", "invalid", "timeout", "refused")
+
+
+def compose(cancel, ticket, encoded):
+    """Background writing: replies "composed <base64 json>" or "compose-none <reason>". Content is never logged."""
+    try:
+        request = json.loads(base64.b64decode(encoded, validate=True).decode("utf-8"))
+    except Exception:
+        request = None
+    try:
+        result, reason = planner().compose(request) if isinstance(request, dict) else (None, "invalid")
+    except Exception:
+        result, reason = None, "invalid"
+    if cancel.is_set():
+        return
+    if result:
+        emit(ticket, "composed " + base64.b64encode(json.dumps(result).encode()).decode())
+    else:
+        emit(ticket, "compose-none " + (reason if reason in COMPOSE_REASONS else "invalid"))
+
+
+def compose_once():
+    """`worker.py --compose`: one "<ticket> compose <base64>" line on stdin, one reply line, then exit.
+
+    The desktop runs background writing in its own process so it never cancels listening or speaking.
+    """
+    fields = sys.stdin.readline().split()
+    if len(fields) == 3 and fields[1] == "compose":
+        compose(threading.Event(), fields[0], fields[2])
+    elif fields:
+        emit(fields[0], "compose-none invalid")
+
+
 def ocr_module():
     """Optional ocr.py, loaded by path like brain.py."""
     global reader
@@ -279,6 +312,8 @@ def serve():
                 read_text(cancel, ticket, args[0])
             elif command == "see":
                 see(cancel, ticket, args[0])
+            elif command == "compose":
+                compose(cancel, ticket, args[0])
             else:
                 speak(cancel, ticket, args[0], args[1], command == "duplex")
         except Exception as error:
@@ -289,5 +324,7 @@ def serve():
 if __name__ == "__main__":
     if "--check" in sys.argv:
         check()
+    elif "--compose" in sys.argv:
+        compose_once()
     else:
         serve()

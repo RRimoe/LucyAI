@@ -141,6 +141,48 @@ namespace LucyAI
             Send("see " + Capture64(png, lang, question));
         }
 
+        // Background writing (voice\brain.py compose): request is the JSON {"kind":"email"|"table"|"text",...}.
+        // Runs in its own short-lived worker, so it never stops listening or speaking. done gets exactly once
+        // "composed <base64 json>" or "compose-none <no-model|invalid|timeout|refused>", on the caller's
+        // SynchronizationContext when it has one (the UI thread), otherwise on a pool thread.
+        internal static void Compose(string request, Action<string> done)
+        {
+            var context = System.Threading.SynchronizationContext.Current;
+            ComposeAsync(request).ContinueWith(task => {
+                string reply = task.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ?
+                    task.Result : "compose-none invalid";
+                if (context == null) done(reply); else context.Post(delegate { done(reply); }, null);
+            }, System.Threading.Tasks.TaskScheduler.Default);
+        }
+
+        internal static System.Threading.Tasks.Task<string> ComposeAsync(string request)
+        {
+            return System.Threading.Tasks.Task.Run(delegate {
+                if (!File.Exists(Python) || !File.Exists(Path.Combine(Root, "models", "llm.json")))
+                    return "compose-none no-model";
+                var info = new ProcessStartInfo(Python, @"-I -u voice\worker.py --compose") {
+                    WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true,
+                    RedirectStandardInput = true, RedirectStandardOutput = true
+                };
+                Process process = null;
+                try
+                {
+                    process = Process.Start(info);
+                    process.StandardInput.WriteLine("1 compose " + Convert.ToBase64String(Encoding.UTF8.GetBytes(request ?? "")));
+                    process.StandardInput.Close();
+                    var line = process.StandardOutput.ReadLineAsync();
+                    // The worker's own budget is 150 s; this is the last resort.
+                    if (!line.Wait(TimeSpan.FromSeconds(170))) return "compose-none timeout";
+                    string result = line.Result;
+                    return result != null && (result.StartsWith("1 composed ", StringComparison.Ordinal) ||
+                        result.StartsWith("1 compose-none ", StringComparison.Ordinal)) ?
+                        result.Substring(2) : "compose-none invalid";
+                }
+                catch (Exception) { return "compose-none no-model"; }
+                finally { CloseProcess(ref process); }
+            });
+        }
+
         private static string Capture64(string png, string lang, string question)
         {
             string json = "{\"png\":" + Json.Quote(png) + ",\"lang\":" + Json.Quote(lang == "en" ? "en" : "it") +
