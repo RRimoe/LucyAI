@@ -19,6 +19,10 @@ namespace LucyAI
             check(back != null && (string)back["a"] == "x\"\n\u2028" && ((List<object>)back["b"]).Count == 4 && (double)((List<object>)back["b"])[1] == 2.5,
                 "mini JSON: write and read back");
             check(MiniJson.Parse("{\"a\":1,\"a\":2}") == null, "mini JSON: duplicate keys refused");
+            // 0.7.1 written chat: one clean line, never longer than the limit.
+            check(ChatBox.Clean("  clicca\r\n  Salva\t ") == "clicca Salva", "chat: line cleaned");
+            check(ChatBox.Clean("\u0007\n ") == "" && ChatBox.Clean(null) == "", "chat: empty line ignored");
+            check(ChatBox.Clean(new string('a', 900)).Length == ChatBox.MaxText, "chat: long line shortened");
 
             string seen = null;
             Bridge.Caller fake = delegate(string tool, IDictionary<string, object> args) {

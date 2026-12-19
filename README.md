@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, a little desktop cat"></p>
 
-# LucyAI · 0.7.0
+# LucyAI · 0.7.1
 
 **English** · [Italiano](README.it.md)
 
@@ -30,6 +30,7 @@ Right-click Lucy near the clock and open **Lingua / Language** to switch languag
 | --- | --- |
 | Identify a control | Ctrl + Alt + L · “What am I pointing at?” |
 | Listen for one request | Ctrl + Alt + V · up to eight seconds |
+| Write instead of speaking | Ctrl + Alt + C · type any request and press Enter; Lucy answers in writing, without speaking |
 | Identify the active process | “Where am I?” |
 | Guide me to a command | “Where is the Export button?” · “Where do I click to save?” · “How do I print?” · “Show me Insert” |
 | List the main commands | “What can I click here?” |

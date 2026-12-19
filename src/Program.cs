@@ -9,15 +9,15 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("0.7.0.0")]
-[assembly: AssemblyInformationalVersion("0.7.0")]
+[assembly: AssemblyVersion("0.7.1.0")]
+[assembly: AssemblyInformationalVersion("0.7.1")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
 {
     internal sealed class Program : IDisposable
     {
-        private const int InspectKey = 1, PauseKey = 2, TalkKey = 3, StopKey = 4;
+        private const int InspectKey = 1, PauseKey = 2, TalkKey = 3, StopKey = 4, ChatKey = 5;
         private const uint ForegroundChanged = 3, CtrlAltNoRepeat = 0x4003;
         private readonly Session session = new Session();
         private readonly Overlay overlay = new Overlay();
@@ -28,7 +28,12 @@ namespace LucyAI
         private readonly Forms.MenuItem pauseItem, inspectItem;
         private readonly DispatcherTimer refresh = new DispatcherTimer();
         private readonly DispatcherTimer delay = new DispatcherTimer();
-        private readonly bool canInspect, canPause, canTalk, canStop;
+        private readonly bool canInspect, canPause, canTalk, canStop, canChat;
+        // 0.7.1: the written chat (Ctrl + Alt + C). While the last request was typed, Lucy answers
+        // in writing only, because the user may be somewhere they cannot listen or speak.
+        private readonly ChatBox chat = new ChatBox();
+        private Forms.MenuItem chatItem;
+        private bool typed;
         private readonly Voice voice;
         private readonly Forms.MenuItem talkItem, muteItem, duplexItem, stopItem, corner, previewItem,
             quitItem, italianItem, englishItem, installItem, otherVoice,
@@ -115,6 +120,9 @@ namespace LucyAI
             canPause = Native.RegisterHotKey(overlay.Handle, PauseKey, CtrlAltNoRepeat, 'P');
             canTalk = Native.RegisterHotKey(overlay.Handle, TalkKey, CtrlAltNoRepeat, 'V');
             canStop = Native.RegisterHotKey(overlay.Handle, StopKey, CtrlAltNoRepeat, 'X');
+            canChat = Native.RegisterHotKey(overlay.Handle, ChatKey, CtrlAltNoRepeat, 'C');
+            chat.Sent += OnTyped;
+            chatItem = new Forms.MenuItem("", delegate { OpenChat(); });
             talkItem = new Forms.MenuItem("",
                 delegate { listenDelay.Stop(); listenDelay.Start(); });
             listenDelay.Interval = TimeSpan.FromSeconds(3);
@@ -158,8 +166,8 @@ namespace LucyAI
             italianItem = new Forms.MenuItem("Italiano", delegate { Language(false); });
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   0.7.0") { Enabled = false },
-                new Forms.MenuItem("-"), inspectItem, talkItem, stopItem,
+                new Forms.MenuItem("LucyAI   ·   0.7.1") { Enabled = false },
+                new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(),
                 logItem, installItem, addonsMenu, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, otherVoice, muteItem, duplexItem,
@@ -239,6 +247,8 @@ namespace LucyAI
             inspectItem.Text = Lang.T("Ispeziona tra 3 secondi", "Inspect in 3 seconds");
             talkItem.Text = Lang.T("Ascolta tra 3 secondi", "Listen in 3 seconds") + (canTalk ? "    Ctrl+Alt+V" : "");
             stopItem.Text = Lang.T("Ferma", "Stop") + (canStop ? "    Ctrl+Alt+X" : "");
+            chatItem.Text = Lang.T("Scrivi a Lucy", "Write to Lucy") + (canChat ? "    Ctrl+Alt+C" : "");
+            chat.Labels();
             addonsMenu.Text = Lang.T("Componenti / Add-ons", "Add-ons / Componenti");
             addVoice.Text = Lang.T("Voce offline (circa 1 GB)", "Offline speech (about 1 GB)");
             addVoice.Checked = voice.Ready;
@@ -294,10 +304,12 @@ namespace LucyAI
             if (message == 0x0312 && !disposed)
             {
                 handled = true;
+                if (key.ToInt32() == InspectKey || key.ToInt32() == TalkKey) typed = false;
                 if (key.ToInt32() == PauseKey) TogglePause();
                 else if (key.ToInt32() == InspectKey) Inspect();
                 else if (key.ToInt32() == TalkKey) Listen();
                 else if (key.ToInt32() == StopKey) Cancel();
+                else if (key.ToInt32() == ChatKey) ToggleChat();
             }
             return IntPtr.Zero;
         }
@@ -312,6 +324,8 @@ namespace LucyAI
             if (disposed || session.Paused) return;
             IntPtr hwnd = Native.GetForegroundWindow();
             if (!force && hwnd == session.Window) return;
+            // Lucy's own chat box is a place to type, not a window to help with.
+            if (hwnd != IntPtr.Zero && Desktop.ProcessId(hwnd) == Input.Self) return;
             StopGuide();
             DropPending(); // A confirmation belongs to the window it was asked in.
             // A task survives its own dialogs and windows, not a switch to another app.
@@ -443,6 +457,7 @@ namespace LucyAI
                 return;
             }
             if (session.Window == IntPtr.Zero) return;
+            typed = false;
             overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Un attimo…", "Just a moment…"), Lang.T("Preparo il microfono.", "Preparing the microphone."), Lang.T("Attendi il segnale di ascolto", "Wait for the listening indicator"), 45);
             voice.Listen();
         }
@@ -489,6 +504,52 @@ namespace LucyAI
             string heard;
             try { heard = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.Substring(5))); }
             catch (FormatException) { return; }
+            typed = false;
+            chat.Add(true, heard);
+            Heard(heard);
+        }
+
+        // --- 0.7.1 written chat ----------------------------------------------------------------
+
+        private void ToggleChat()
+        {
+            if (chat.IsVisible && chat.IsActive) { chat.Hide(); return; }
+            OpenChat();
+        }
+
+        private void OpenChat()
+        {
+            if (disposed) return;
+            Sync(false); // The window the user was in stays the one Lucy helps with.
+            chat.Open(session.Window);
+        }
+
+        private void OnTyped(string text)
+        {
+            if (disposed) return;
+            if (session.Paused) { chat.Add(false, Lang.T("Sono in pausa. Premi Ctrl + Alt + P per riprendere.", "I’m paused. Press Ctrl + Alt + P to resume.")); return; }
+            IntPtr target = session.Window;
+            if (target == IntPtr.Zero || !Input.IsWindow(target))
+            {
+                chat.Add(false, Lang.T("Apri prima la finestra in cui ti serve aiuto, poi scrivimi.", "Open the window you need help with first, then write to me."));
+                return;
+            }
+            // Every request reads and acts on the foreground window: give it back before handling the words.
+            if (!Input.Bring(target))
+            {
+                chat.Add(false, Lang.T("Non riesco a tornare alla finestra. Cliccaci sopra e riprova.", "I can’t get back to the window. Click on it and try again."));
+                return;
+            }
+            chat.ShowQuietly();
+            voice.Stop();
+            typed = true;
+            Heard(text);
+        }
+
+        // A request in words, spoken or typed.
+        private void Heard(string heard)
+        {
+            if (disposed || session.Paused) return;
             var intent = Intent.Parse(heard);
             // 0.6: words the task in progress needs, before ending the current guide.
             switch (intent.Kind)
@@ -528,11 +589,11 @@ namespace LucyAI
                     Reply(Lang.T("Chiedimi che tasto è, dove sei, oppure dov’è un comando: per esempio «dov’è Salva?». Ti mostro dove cliccare. " +
                                  "In modalità Agisci posso anche premere un pulsante, aprire un’app, cambiare finestra o scorrere: per esempio «clicca Salva» o «apri Calcolatrice». " +
                                  "Posso leggere un testo con «leggi qui» e ricordare cosa è successo: «cosa diceva l’errore?». " +
-                                 "Ctrl + Alt + X mi ferma sempre.",
+                                 "Se non puoi parlare, scrivimi con Ctrl + Alt + C. Ctrl + Alt + X mi ferma sempre.",
                                  "Ask me what button this is, where you are, or where a command is, like “where is Save?”. I’ll show you where to click. " +
                                  "In Act mode I can also press a button, open an app, switch windows or scroll, like “click Save” or “open Notepad”. " +
                                  "I can read text with “read this text” and remember what happened: “what did the error say?”. " +
-                                 "Ctrl + Alt + X always stops me."));
+                                 "If you can’t speak, write to me with Ctrl + Alt + C. Ctrl + Alt + X always stops me."));
                     return;
                 case "guide":
                     // "Come faccio a…" may take several steps: with the local model, Lucy guides one at a time.
@@ -1150,8 +1211,12 @@ namespace LucyAI
                 String.IsNullOrEmpty(lead) ? Lang.T("Ci penso io…", "On it…") : lead,
                 canStop ? Lang.T("Ctrl + Alt + X    ·    Ferma", "Ctrl + Alt + X    ·    Stop") : Lang.T("Ferma dal menu", "Stop from the tray"), 5);
             var task = mission;
+            // The chat box must not sit over what Lucy is about to press.
+            bool chatShown = chat.IsVisible;
+            if (chatShown) chat.Hide();
             executor.Run(plan, delegate(string report) {
                 if (disposed) return;
+                if (chatShown) chat.ShowQuietly();
                 seen = null; // The action probably changed the window.
                 Reply(report);
                 if (task != null && task == mission) StepDone(report);
@@ -1170,8 +1235,9 @@ namespace LucyAI
             var after = mcpAfter;
             mcpAfter = null;
             if (after != null) after(text);
-            overlay.Message("LUCY", app, text, Lang.T("Voce locale", "Offline speech"), 7);
-            voice.Speak(text, true);
+            chat.Add(false, text);
+            overlay.Message("LUCY", app, text, typed && chat.IsVisible ? Lang.T("Chat scritta", "Written chat") : Lang.T("Voce locale", "Offline speech"), 7);
+            if (!typed || !chat.IsVisible) voice.Speak(text, true);
         }
 
         // Builds (or reuses) the semantic snapshot of the foreground window off the UI thread.
@@ -1678,6 +1744,7 @@ namespace LucyAI
             if (canStop) Native.UnregisterHotKey(overlay.Handle, StopKey);
             if (canInspect) Native.UnregisterHotKey(overlay.Handle, InspectKey);
             if (canPause) Native.UnregisterHotKey(overlay.Handle, PauseKey);
+            if (canChat) Native.UnregisterHotKey(overlay.Handle, ChatKey);
             if (!source.IsDisposed)
             {
                 source.RemoveHook(HotKey);
@@ -1687,6 +1754,8 @@ namespace LucyAI
             tray.Icon.Dispose();
             tray.ContextMenu.Dispose();
             tray.Dispose();
+            chat.Quitting = true;
+            chat.Close();
             overlay.Close();
         }
     }
