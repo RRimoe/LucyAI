@@ -21,6 +21,8 @@ jobs:
         run: build.cmd test
       - uses: actions/upload-artifact@v6
         if: github.event_name == 'workflow_dispatch'
+        # Artifact storage can run out; the build and tests above already passed.
+        continue-on-error: true
         with:
           retention-days: 1
           name: LucyAI-Windows
