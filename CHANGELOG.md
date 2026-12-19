@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.1
+
+**Chat scritta / Written chat**
+- Ctrl + Alt + C (o menu → «Scrivi a Lucy») apre una finestrella in basso a sinistra: si scrive qualsiasi richiesta che si potrebbe dire a voce, anche «sì» per confermare, e si preme Invio. Lucy torna alla finestra in cui stavi lavorando, fa la stessa cosa del comando vocale e risponde nella chat e nel fumetto, senza parlare finché la chat è aperta. Esc la chiude. Ctrl + Alt + C opens a small chat: type any request you could say, Lucy handles it in the window you were working in and answers in writing.
+- Funziona anche senza la voce offline installata. Works without offline speech.
+
 ## 0.7.0
 
 **Lucy per altri assistenti (MCP) / Lucy as an MCP server**

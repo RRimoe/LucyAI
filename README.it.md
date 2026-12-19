@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, una gattina con una stellina"></p>
 
-# LucyAI · 0.7.0
+# LucyAI · 0.7.1
 
 [English](README.md) · **Italiano**
 
@@ -30,6 +30,7 @@ Scegli **Lingua / Language** dal menu dell’icona vicino all’orologio. Lucy p
 | --- | --- |
 | Riconosci il controllo | Ctrl + Alt + L · «Che cosa sto indicando?» |
 | Ascolta una richiesta | Ctrl + Alt + V · fino a otto secondi |
+| Scrivi invece di parlare | Ctrl + Alt + C · scrivi la richiesta e premi Invio; Lucy risponde per iscritto, senza parlare |
 | Identifica il processo attivo | «Dove sono?» |
 | Guidami a un comando | «Dov’è il pulsante Esporta?» · «Dove clicco per salvare?» · «Come faccio a stampare?» · «Mostrami Inserisci» |
 | Elenca i comandi principali | «Cosa posso cliccare qui?» |
