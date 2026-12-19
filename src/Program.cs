@@ -124,7 +124,7 @@ namespace LucyAI
             canChat = Native.RegisterHotKey(overlay.Handle, ChatKey, CtrlAltNoRepeat, 'C');
             chat.Sent += OnTyped;
             // chat UI (1.0): the Stop button of the task strip and the mode chip.
-            chat.Stop += delegate { Cancel(); chat.Add(false, Lang.T("Mi sono fermata.", "I stopped.")); };
+            chat.Stop += delegate { KillSwitch(); chat.Add(false, Lang.T("Mi sono fermata.", "I stopped.")); };
             chat.ModeClicked += delegate { SetMode(mode == Mode.Guide ? Mode.Act : mode == Mode.Act ? Mode.Observe : Mode.Guide, false); };
             chatItem = new Forms.MenuItem("", delegate { OpenChat(); });
             talkItem = new Forms.MenuItem("",
@@ -148,7 +148,7 @@ namespace LucyAI
                 overlay.Dock(session.Window, top);
                 Persist();
             });
-            stopItem = new Forms.MenuItem("", delegate { Cancel(); });
+            stopItem = new Forms.MenuItem("", delegate { KillSwitch(); });
             previewItem = new Forms.MenuItem("", delegate { Configure("preview"); });
             installItem = new Forms.MenuItem("", delegate { RunInstaller("voce"); });
             // Optional parts, each installed by Installa.cmd in its own console window.
@@ -309,7 +309,7 @@ namespace LucyAI
                 if (key.ToInt32() == PauseKey) TogglePause();
                 else if (key.ToInt32() == InspectKey) Inspect();
                 else if (key.ToInt32() == TalkKey) Listen();
-                else if (key.ToInt32() == StopKey) Cancel();
+                else if (key.ToInt32() == StopKey) KillSwitch();
                 else if (key.ToInt32() == ChatKey) ToggleChat();
             }
             return IntPtr.Zero;
@@ -363,7 +363,7 @@ namespace LucyAI
 
         private void StopWatching()
         {
-            Cancel();
+            KillSwitch();
             refresh.Stop();
             delay.Stop();
             if (hook != IntPtr.Zero) Native.UnhookWinEvent(hook);
@@ -539,6 +539,7 @@ namespace LucyAI
         {
             if (disposed) return;
             if (session.Paused) { chat.Add(false, Lang.T("Sono in pausa. Premi Ctrl + Alt + P per riprendere.", "I’m paused. Press Ctrl + Alt + P to resume.")); return; }
+            if (BackgroundTyped(text)) return; // 1.0 background jobs need no window in front.
             IntPtr target = ChatTarget();
             if (target == IntPtr.Zero)
             {
@@ -576,6 +577,7 @@ namespace LucyAI
             chat.Thinking(true); // chat UI: off again in Reply, or by itself after a while.
             var intent = Intent.Parse(heard);
             if (TaskHeard(intent)) return; // 1.0 scheduled tasks, and the yes or no they wait for.
+            if (BackgroundHeard(intent, heard)) return; // 1.0 background jobs.
             // 0.6: words the task in progress needs, before ending the current guide.
             switch (intent.Kind)
             {
@@ -615,7 +617,7 @@ namespace LucyAI
             {
                 case "inspect": Inspect(true); return;
                 case "pause": TogglePause(); return;
-                case "stop": Cancel(); return;
+                case "stop": KillSwitch(); return;
                 case "cancel": Cancel(); Reply(Lang.T("Va bene, lascio stare.", "Okay, never mind.")); return;
                 case "app": Reply(Lang.T("Sei in ", "You’re in ") + app + "."); return;
                 case "hello": Reply(Lang.T("Ciao, ti sento! Sono Lucy.", "Hi, I can hear you! I’m Lucy.")); return;
@@ -1139,6 +1141,9 @@ namespace LucyAI
                     reply(McpHost.Ok("Started. Lucy runs it step by step with the user's mode; call lucy_status to see when it is no longer busy."));
                     return;
                 }
+                case "draft_email": case "excel_read": case "excel_write": case "background_status":
+                    McpJob(tool, args, reply); // 1.0 background jobs.
+                    return;
                 default:
                     reply(McpHost.Error("Unknown tool."));
                     return;
@@ -2205,6 +2210,404 @@ namespace LucyAI
             return false;
         }
 
+        // --- 1.0 background jobs ---------------------------------------------------------------
+        // Lucy drafts a mail (classic Outlook's Drafts, or a .eml file) or fills a spreadsheet FILE on her
+        // own STA thread (Background.cs, Office.cs) while the user keeps working in front: no window is
+        // activated, no mouse or keyboard is used, nothing is ever sent. When a job ends she says so in the
+        // chat, with a tray balloon if the chat is closed, and aloud unless the user is writing to her.
+        // Drafts need no mode (nothing leaves the PC and a draft is easy to delete); changing files is
+        // refused in Observe mode. Ctrl + Alt + X (Cancel) stops the running job and clears the queue.
+        private JobRunner jobs;
+        private const int McpJobSeconds = 70;   // Under McpHost's 75 s; after that the call answers "started".
+        private const int ComposeSeconds = 120; // The longest Lucy waits for the content of a job.
+
+        // Ctrl + Alt + X, "basta", the Stop buttons and pause: everything stops, background jobs too.
+        // (Cancel alone, as when the user inspects a button or changes the voice, leaves them running.)
+        private void KillSwitch()
+        {
+            if (jobs != null) jobs.Cancel();
+            Cancel();
+        }
+
+        private JobRunner Jobs
+        {
+            get { return jobs ?? (jobs = new JobRunner(delegate(Action action) { if (!disposed) dispatcher.BeginInvoke(action); })); }
+        }
+
+        // From the written chat: a background job needs no window in front, so the user's window stays as it is.
+        private bool BackgroundTyped(string text)
+        {
+            var intent = Intent.Parse(text);
+            if (intent.Kind != "draft" && intent.Kind != "sheet" && intent.Kind != "jobs" && intent.Kind != "cancel-jobs") return false;
+            voice.Stop();
+            typed = true;
+            return BackgroundHeard(intent, text);
+        }
+
+        private bool BackgroundHeard(Intent intent, string heard)
+        {
+            switch (intent.Kind)
+            {
+                case "draft": StartDraft(heard); return true;
+                case "sheet": StartSheet(heard); return true;
+                case "jobs": Reply(DescribeJobs()); return true;
+                case "cancel-jobs":
+                {
+                    int count = jobs == null ? 0 : jobs.Cancel();
+                    Reply(count == 0 ? Lang.T("Non ho lavori in background in corso.", "I have no background jobs running.")
+                                     : Lang.T("Va bene, ho annullato il lavoro in background.", "Okay, I cancelled the background work."));
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void StartDraft(string heard)
+        {
+            var request = Requests.Mail(heard);
+            if (request.What.Length == 0)
+            {
+                Reply(Lang.T("Cosa devo scrivere? Per esempio: «scrivi una mail a Mario per dirgli che domani arrivo tardi».",
+                             "What should it say? For example: “write an email to Mario to tell him I’ll be late tomorrow”."));
+                return;
+            }
+            var job = new Job("email", request.To.Length > 0 ? Lang.T("Bozza mail a ", "Mail draft to ") + request.To : Lang.T("Bozza mail", "Mail draft"));
+            string lang = Lang.T("it", "en");
+            job.Work = delegate(Job self) {
+                string subject, body;
+                bool composed = Requests.ParseEmail(ComposeWait(self, Requests.EmailJson(request, lang)), out subject, out body);
+                if (!composed) Requests.Fallback(request, out subject, out body);
+                return SaveDraft(self, request.To, subject, body, !composed);
+            };
+            StartJob(job);
+        }
+
+        private void StartSheet(string heard)
+        {
+            if (mode == Mode.Observe)
+            {
+                Reply(Lang.T("In modalità Osserva non modifico i file. Passa a Guidami o Agisci e richiedimelo.",
+                             "In Observe mode I don’t change files. Switch to Guide me or Act and ask again."));
+                return;
+            }
+            var request = Requests.Sheet(heard);
+            string error;
+            string path = ResolveSheet(request.File, request.New, false, out error);
+            if (path == null) { Reply(error); return; }
+            bool csv = path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase);
+            var job = new Job("sheet", Lang.T("Tabella in ", "Table in ") + System.IO.Path.GetFileName(path));
+            string lang = Lang.T("it", "en");
+            job.Work = delegate(Job self) {
+                var rows = Requests.ParseTable(ComposeWait(self, Requests.TableJson(request, lang)));
+                bool plain = rows == null;
+                if (plain)
+                {
+                    if (request.Columns.Count == 0)
+                        throw new JobFailure(Lang.T("Non sono riuscita a preparare il contenuto della tabella. Dimmi almeno le colonne, per esempio «con colonne data, voce, importo».",
+                                                    "I couldn’t prepare the table’s content. Tell me the columns at least, like “with columns date, item, amount”."));
+                    rows = new List<List<object>> { new List<object>(request.Columns.ToArray()) };
+                }
+                var outcome = ExcelFiles.Write(self, new SheetTask { Path = path, Rows = rows, AsTable = !csv, IsNew = !System.IO.File.Exists(path) });
+                return SheetDone(self, path, rows, outcome, plain);
+            };
+            StartJob(job);
+        }
+
+        // A file by spoken name (searched in Documents, Desktop, Downloads and OneDrive), by path, or new in
+        // Documents. Null with a sentence for the user when it is missing, ambiguous or not allowed.
+        private static string ResolveSheet(string name, bool create, bool mayCreatePath, out string error)
+        {
+            error = null;
+            string profile = Places.Profile;
+            name = (name ?? "").Trim();
+            if (create)
+            {
+                string fresh = Places.NewFile(name, Places.Documents);
+                if (fresh == null) { error = Lang.T("Dimmi come chiamare il file.", "Tell me what to call the file."); return null; }
+                fresh = Places.Allowed(fresh, profile, out error);
+                if (fresh != null && System.IO.File.Exists(fresh))
+                {
+                    error = Lang.T("Esiste già «", "There is already “") + System.IO.Path.GetFileName(fresh) +
+                            Lang.T("» in Documenti: di’ «nel file ", "” in Documents: say “in the spreadsheet ") + name + Lang.T(" aggiungi…».", " add…”.");
+                    return null;
+                }
+                return fresh;
+            }
+            if (name.IndexOfAny(new[] { '\\', '/', ':' }) >= 0)
+            {
+                string full = Places.Allowed(name, profile, out error);
+                if (full == null) return null;
+                if (!System.IO.File.Exists(full) && !(mayCreatePath && System.IO.Directory.Exists(System.IO.Path.GetDirectoryName(full))))
+                { error = Lang.T("Non trovo il file ", "I can’t find the file ") + System.IO.Path.GetFileName(full) + "."; return null; }
+                return full;
+            }
+            var found = Places.Search(name, Places.Roots());
+            if (found.Count == 0)
+            {
+                error = Lang.T("Non trovo un file «", "I can’t find a file “") + name +
+                        Lang.T("» in Documenti, Desktop, Download o OneDrive. Per crearne uno di’ «crea un file excel ", "” in Documents, Desktop, Downloads or OneDrive. To make one, say “create an Excel file ") +
+                        name + Lang.T("».", "”.");
+                return null;
+            }
+            if (found.Count > 1)
+            {
+                error = Lang.T("Ho trovato più file: ", "I found several files: ") + Places.Choices(found) + Lang.T(". Dimmi quale, con il nome completo.", ". Tell me which one, with its full name.");
+                return null;
+            }
+            return Places.Allowed(found[0], profile, out error);
+        }
+
+        // Runs on the job thread. Classic Outlook's Drafts, otherwise a .eml file in Documents\LucyAI\Bozze.
+        private static string SaveDraft(Job job, string to, string subject, string body, bool plain)
+        {
+            to = (to ?? "").Trim();
+            string forWhom = to.Length > 0 ? Lang.T(" per ", " for ") + to : "";
+            var draft = OutlookDrafts.Save(job, to, subject, body);
+            string text;
+            if (draft != null)
+            {
+                job.Data = MiniJson.Map("job", job.Id, "where", "outlook", "to", draft.To, "subject", subject);
+                text = Lang.T("Ho finito: la bozza", "Done: the draft") + forWhom +
+                       Lang.T(" è in Outlook, cartella Bozze. Non l’ho inviata.", " is in Outlook, in the Drafts folder. I didn’t send it.");
+                if (draft.Note == "ambiguous")
+                    text += Lang.T(" Ci sono più contatti con quel nome, quindi ho lasciato vuoto il destinatario.", " Several contacts have that name, so I left the recipient empty.");
+                else if (draft.Note == "unknown")
+                    text += Lang.T(" Non trovo l’indirizzo di ", " I can’t find the address of ") + to + Lang.T(": aggiungilo tu.", ": please add it.");
+            }
+            else
+            {
+                job.Check();
+                var addresses = Eml.Addresses(to);
+                string path = Eml.Save(addresses, subject, body, DateTime.Now, Eml.Folder);
+                job.Data = MiniJson.Map("job", job.Id, "where", "eml", "path", path, "to", addresses == null ? "" : String.Join(", ", addresses.ToArray()), "subject", subject);
+                text = Lang.T("Ho finito: la bozza", "Done: the draft") + forWhom + Lang.T(" è in Documenti\\LucyAI\\Bozze (", " is in Documents\\LucyAI\\Bozze (") +
+                       System.IO.Path.GetFileName(path) + Lang.T("): doppio clic per aprirla nella tua posta. Non l’ho inviata.", "): double-click it to open it in your mail app. I didn’t send it.");
+                if (to.Length > 0 && addresses == null) text += Lang.T(" Il destinatario l’ho lasciato vuoto: aggiungilo tu.", " I left the recipient empty: please add it.");
+            }
+            if (plain) text += Lang.T(" È una bozza semplice fatta con le tue parole: rileggila.", " It’s a simple draft made from your words: read it over.");
+            return text;
+        }
+
+        private static string SheetDone(Job job, string path, List<List<object>> rows, SheetOutcome outcome, bool plain)
+        {
+            int width;
+            Sheets.Grid(rows, out width);
+            string file = System.IO.Path.GetFileName(path);
+            job.Data = MiniJson.Map("job", job.Id, "file", path, "sheet", outcome.Sheet, "range", outcome.Address, "rows", rows.Count, "columns", width,
+                                    "saved", outcome.Where != "open", "table", outcome.Formatted);
+            string text;
+            if (outcome.Where == "csv")
+                text = Lang.T("Ho finito: ho scritto ", "Done: I wrote ") + rows.Count + Lang.T(" righe nel file ", " rows to the file ") + file + ".";
+            else
+                text = Lang.T("Ho finito: la tabella è nel file ", "Done: the table is in the file ") + file + Lang.T(", foglio ", ", sheet ") + outcome.Sheet +
+                       Lang.T(", celle ", ", cells ") + outcome.Address + ".";
+            if (outcome.Where == "open")
+                text += Lang.T(" Il file è aperto: non l’ho salvato, salvalo tu quando vuoi.", " The file is open, so I didn’t save it: save it when you like.");
+            else if (outcome.Backup.Length > 0)
+                text += Lang.T(" Ho tenuto una copia di prima.", " I kept a copy of the previous version.");
+            if (plain) text += Lang.T(" Ho messo solo le intestazioni: il contenuto aggiungilo tu.", " I only put in the headers: add the content yourself.");
+            return text;
+        }
+
+        // Asks for the content on the desktop thread and waits on the job thread. Null when there is none.
+        private string ComposeWait(Job job, string requestJson)
+        {
+            string answer = null;
+            using (var done = new ManualResetEvent(false))
+            {
+                dispatcher.BeginInvoke(new Action(delegate {
+                    try { Compose(requestJson, delegate(string reply) { answer = reply; try { done.Set(); } catch (ObjectDisposedException) { } }); }
+                    catch (Exception) { try { done.Set(); } catch (ObjectDisposedException) { } }
+                }));
+                WaitHandle.WaitAny(new[] { done, job.Stopped }, TimeSpan.FromSeconds(ComposeSeconds));
+            }
+            job.Check();
+            return answer;
+        }
+
+        // The content of a draft or table, written by the local model (or the optional external brain) in its
+        // own short-lived worker. Null when there is no model or it failed: the job then uses the user's own words.
+        private void Compose(string requestJson, Action<string> done)
+        {
+            Voice.Compose(requestJson, delegate(string reply) {
+                string json = null;
+                if (reply != null && reply.StartsWith("composed "))
+                {
+                    try { json = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(reply.Substring(9).Trim())); }
+                    catch (FormatException) { json = null; }
+                }
+                done(json);
+            });
+        }
+
+        private void StartJob(Job job)
+        {
+            bool waiting = Jobs.Busy;
+            if (!Enqueue(job, null))
+            {
+                Reply(Lang.T("Ho già " + JobRunner.MaxQueued + " lavori in coda: aspetta che ne finisca qualcuno.",
+                             "I already have " + JobRunner.MaxQueued + " jobs waiting: wait until some are done."));
+                return;
+            }
+            Reply(Lang.T("Ci penso io in background, continua pure. Ti avviso qui quando ho finito.",
+                         "I’ll do it in the background, carry on. I’ll tell you here when I’m done.") +
+                  (waiting ? Lang.T(" Prima finisco il lavoro in corso.", " I’ll finish the current job first.") : ""));
+        }
+
+        private bool Enqueue(Job job, Action<Job> after)
+        {
+            job.Finished = delegate(Job done) {
+                JobFinished(done);
+                if (after != null) after(done);
+            };
+            return Jobs.Enqueue(job);
+        }
+
+        // On the desktop thread. Never answers a waiting external assistant through Reply.
+        private void JobFinished(Job job)
+        {
+            if (disposed) return;
+            string file = job.Data == null ? "" : System.IO.Path.GetFileName(MiniJson.Str(job.Data, "file") ?? MiniJson.Str(job.Data, "where") ?? "");
+            object rows, columns;
+            int cells = job.Data != null && job.Data.TryGetValue("rows", out rows) && rows is int && job.Data.TryGetValue("columns", out columns) && columns is int ? (int)rows * (int)columns : 0;
+            // Kind, file name and cell count only: never the mail or the cells.
+            ActionLog.Append(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) + "\t" + Actions.Key(mode) +
+                "\tbackground\t" + job.Kind + "\t" + Target.Clean(file) + (cells > 0 ? " " + cells + " cells" : "") + "\t" + job.State.ToString().ToLowerInvariant());
+            string text = job.State == JobState.Done ? job.Result :
+                          job.State == JobState.Failed ? Lang.T("Non ho finito «", "I couldn’t finish “") + job.Title + Lang.T("»: ", "”: ") + job.Result :
+                          Lang.T("Ho annullato «", "I cancelled “") + job.Title + Lang.T("».", "”.");
+            chat.Add(false, text);
+            if (!chat.IsVisible) Notify(text);
+            bool writing = typed && chat.IsVisible;
+            // Never over the microphone or a request the voice worker is handling.
+            if (job.State != JobState.Cancelled && !writing && !voice.Active) voice.Speak(text, false);
+        }
+
+        private string DescribeJobs()
+        {
+            var active = jobs == null ? new List<Job>() : jobs.Active();
+            string text;
+            if (active.Count == 0)
+            {
+                var recent = jobs == null ? new List<Job>() : jobs.Recent();
+                text = Lang.T("Non sto facendo lavori in background.", "I’m not doing any background work.");
+                if (recent.Count > 0)
+                    text += Lang.T(" L’ultimo, «", " The last one, “") + recent[0].Title + Lang.T("», è ", "”, ") + StateWord(recent[0].State) + ".";
+            }
+            else
+            {
+                text = Lang.T("Sto facendo «", "I’m working on “") + active[0].Title + Lang.T("»", "”");
+                if (active.Count > 1)
+                {
+                    var waiting = new List<string>();
+                    for (int i = 1; i < active.Count; i++) waiting.Add(active[i].Title);
+                    text += Lang.T(". In coda: ", ". Waiting: ") + String.Join(", ", waiting.ToArray());
+                }
+                text += Lang.T(". Ctrl + Alt + X lo ferma.", ". Ctrl + Alt + X stops it.");
+            }
+            if (mission != null) text += Lang.T(" Intanto ti aiuto con: ", " Meanwhile I’m helping you with: ") + mission.Goal + ".";
+            return text;
+        }
+
+        private static string StateWord(JobState state)
+        {
+            switch (state)
+            {
+                case JobState.Done: return Lang.T("finito", "done");
+                case JobState.Failed: return Lang.T("non riuscito", "failed");
+                case JobState.Cancelled: return Lang.T("annullato", "cancelled");
+                case JobState.Running: return Lang.T("in corso", "running");
+                default: return Lang.T("in coda", "waiting");
+            }
+        }
+
+        // MCP: draft_email, excel_read, excel_write, background_status. Same path rules, limits and mode
+        // rule as spoken requests. The call waits for the job up to McpJobSeconds, then answers "started".
+        private void McpJob(string tool, IDictionary<string, object> args, Action<Dictionary<string, object>> reply)
+        {
+            string invalid = JobArgs.Validate(tool, args);
+            if (invalid != null) { reply(McpHost.Error(invalid)); return; }
+            if (tool == "background_status")
+            {
+                var items = new List<object>();
+                if (jobs != null)
+                {
+                    foreach (var job in jobs.Active()) items.Add(JobMap(job));
+                    foreach (var job in jobs.Recent()) items.Add(JobMap(job));
+                }
+                reply(McpHost.Ok(DescribeJobs(), MiniJson.Map("jobs", items)));
+                return;
+            }
+            string error;
+            if (tool == "draft_email")
+            {
+                string to = Eml.Line(MiniJson.Str(args, "to") ?? ""), subject = Eml.Line(MiniJson.Str(args, "subject")), body = MiniJson.Str(args, "body");
+                var job = new Job("email", to.Length > 0 ? Lang.T("Bozza mail a ", "Mail draft to ") + to : Lang.T("Bozza mail", "Mail draft"));
+                job.Work = delegate(Job self) { return SaveDraft(self, to, subject, body, false); };
+                External(job.Title);
+                StartMcpJob(job, reply);
+                return;
+            }
+            string sheet = MiniJson.Str(args, "sheet") ?? "";
+            if (tool == "excel_read")
+            {
+                string path = ResolveSheet(MiniJson.Str(args, "file"), false, false, out error);
+                if (path == null) { reply(McpHost.Error(error)); return; }
+                string range = MiniJson.Str(args, "range") ?? "";
+                var job = new Job("read", Lang.T("Lettura di ", "Reading ") + System.IO.Path.GetFileName(path));
+                job.Work = delegate(Job self) {
+                    var outcome = ExcelFiles.Read(self, path, sheet, range);
+                    var values = new List<object>();
+                    foreach (var line in outcome.Values) values.Add(line);
+                    self.Data = MiniJson.Map("job", self.Id, "file", path, "sheet", outcome.Sheet, "range", outcome.Address, "values", values);
+                    return outcome.Sheet + "!" + outcome.Address + ": " + MiniJson.Write(values);
+                };
+                External(job.Title);
+                StartMcpJob(job, reply);
+                return;
+            }
+            // excel_write
+            if (mode == Mode.Observe) { reply(McpHost.Error("Lucy is in Observe mode, so she does not change files. Ask the user to switch to Guide me or Act.")); return; }
+            object raw, table;
+            args.TryGetValue("rows", out raw);
+            var rows = Sheets.Rows(raw, out error);
+            if (rows == null) { reply(McpHost.Error(error)); return; }
+            string target = ResolveSheet(MiniJson.Str(args, "file"), false, true, out error);
+            if (target == null) { reply(McpHost.Error(error)); return; }
+            bool asTable = args.TryGetValue("as_table", out table) && table is bool && (bool)table && !target.EndsWith(".csv", StringComparison.OrdinalIgnoreCase);
+            var task = new SheetTask { Path = target, Sheet = sheet, Cell = MiniJson.Str(args, "cell") ?? "", Rows = rows, AsTable = asTable, IsNew = !System.IO.File.Exists(target) };
+            var write = new Job("sheet", Lang.T("Tabella in ", "Table in ") + System.IO.Path.GetFileName(target));
+            write.Work = delegate(Job self) { return SheetDone(self, target, rows, ExcelFiles.Write(self, task), false); };
+            External(write.Title);
+            StartMcpJob(write, reply);
+        }
+
+        private static Dictionary<string, object> JobMap(Job job)
+        {
+            var map = MiniJson.Map("id", job.Id, "title", job.Title, "kind", job.Kind, "state", job.State.ToString().ToLowerInvariant());
+            if (job.State != JobState.Queued && job.State != JobState.Running) map["result"] = job.Result;
+            return map;
+        }
+
+        private void StartMcpJob(Job job, Action<Dictionary<string, object>> reply)
+        {
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(McpJobSeconds) };
+            timer.Tick += delegate {
+                timer.Stop();
+                reply(McpHost.Ok("Started as background job " + job.Id + "; it is still " + job.State.ToString().ToLowerInvariant() +
+                                 ". Call background_status for the result.", MiniJson.Map("job", job.Id, "state", job.State.ToString().ToLowerInvariant())));
+            };
+            Action<Job> after = delegate(Job done) {
+                timer.Stop();
+                var data = done.Data ?? MiniJson.Map("job", done.Id);
+                data["state"] = done.State.ToString().ToLowerInvariant();
+                reply(done.State == JobState.Done ? McpHost.Ok(done.Result, data) :
+                      McpHost.Error(done.State == JobState.Cancelled ? "The user cancelled the job." : done.Result));
+            };
+            if (!Enqueue(job, after)) { reply(McpHost.Error("Lucy already has " + JobRunner.MaxQueued + " background jobs waiting; try again later.")); return; }
+            timer.Start();
+        }
+
         public void Dispose()
         {
             if (disposed) return;
@@ -2212,6 +2615,7 @@ namespace LucyAI
             StopWatching();
             taskTimer.Stop();
             recordTimer.Stop();
+            if (jobs != null) jobs.Dispose();
             mcp.Dispose();
             if (brainDialog != null) brainDialog.Close();
             voice.Dispose();
