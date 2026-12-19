@@ -203,11 +203,7 @@ class ScriptTests(unittest.TestCase):
         text = (REPO / "scripts" / "install.ps1").read_text(encoding="utf-8")
         self.assertIn("[switch]$Llm", text)
         self.assertIn("voice\\llm_setup.py", text)
-        for name in ("InstallaModello.cmd", "InstallModel.cmd"):
-            body = (REPO / name).read_text(encoding="utf-8")
-            self.assertTrue(body.isascii(), name)
-        self.assertIn("-Llm", (REPO / "InstallaModello.cmd").read_text())
-        self.assertIn("InstallaModello.cmd", (REPO / "InstallModel.cmd").read_text())
+        self.assertIn('set "part=-Llm"', (REPO / "Installa.cmd").read_text())
 
 
 if __name__ == "__main__":

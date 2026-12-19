@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("0.5.0.0")]
-[assembly: AssemblyInformationalVersion("0.5.0")]
+[assembly: AssemblyVersion("0.5.1.0")]
+[assembly: AssemblyInformationalVersion("0.5.1")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -30,8 +30,9 @@ namespace LucyAI
         private readonly DispatcherTimer delay = new DispatcherTimer();
         private readonly bool canInspect, canPause, canTalk, canStop;
         private readonly Voice voice;
-        private readonly Forms.MenuItem talkItem, muteItem, duplexItem, stopItem, corner, panelItem, previewItem,
-            quitItem, italianItem, englishItem, installItem, otherVoice;
+        private readonly Forms.MenuItem talkItem, muteItem, duplexItem, stopItem, corner, previewItem,
+            quitItem, italianItem, englishItem, installItem, otherVoice,
+            addonsMenu, addVoice, addOcr, addModel, addVision;
         private readonly DispatcherTimer listenDelay = new DispatcherTimer();
         private readonly DispatcherTimer guideTimer = new DispatcherTimer();
         private readonly DispatcherTimer confirmTimer = new DispatcherTimer();
@@ -85,8 +86,7 @@ namespace LucyAI
             voice.Duplex = settings.Duplex;
             top = settings.TopRight;
             mode = Actions.ParseMode(settings.Mode) ?? Mode.Guide;
-            voice.Mode = Actions.Key(mode);
-            ModeChanged += delegate { Persist(); };
+                        ModeChanged += delegate { Persist(); };
             source = HwndSource.FromHwnd(overlay.Handle);
             source.AddHook(HotKey);
             source.AddHook(BlockAccidentalClose);
@@ -116,10 +116,14 @@ namespace LucyAI
                 Persist();
             });
             stopItem = new Forms.MenuItem("", delegate { Cancel(); });
-            panelItem = new Forms.MenuItem("", delegate { voice.OpenPanel(Configure); });
-            panelItem.Visible = System.IO.File.Exists(System.IO.Path.Combine(Voice.Root, @"bin\lucy-panel.exe"));
             previewItem = new Forms.MenuItem("", delegate { Configure("preview"); });
-            installItem = new Forms.MenuItem("", delegate { Configure("install"); });
+            installItem = new Forms.MenuItem("", delegate { RunInstaller("voce"); });
+            // Optional parts, each installed by Installa.cmd in its own console window.
+            addVoice = new Forms.MenuItem("", delegate { RunInstaller("voce"); });
+            addOcr = new Forms.MenuItem("", delegate { RunInstaller("ocr"); });
+            addModel = new Forms.MenuItem("", delegate { RunInstaller("modello"); });
+            addVision = new Forms.MenuItem("", delegate { RunInstaller("visione"); });
+            addonsMenu = new Forms.MenuItem("", new[] { addVoice, addOcr, addModel, addVision });
             otherVoice = new Forms.MenuItem("", delegate {
                 Configure(voice.Speaker == Lang.Secondary ? Lang.Primary : Lang.Secondary);
             });
@@ -131,11 +135,11 @@ namespace LucyAI
             italianItem = new Forms.MenuItem("Italiano", delegate { Language(false); });
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   0.5.0") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   0.5.1") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(),
-                logItem, panelItem, installItem, previewItem, otherVoice, muteItem, duplexItem,
+                logItem, installItem, addonsMenu, previewItem, otherVoice, muteItem, duplexItem,
                 new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
             });
             menu.Popup += delegate { LocalizeMenu(); };
@@ -206,7 +210,15 @@ namespace LucyAI
             inspectItem.Text = Lang.T("Ispeziona tra 3 secondi", "Inspect in 3 seconds");
             talkItem.Text = Lang.T("Ascolta tra 3 secondi", "Listen in 3 seconds") + (canTalk ? "    Ctrl+Alt+V" : "");
             stopItem.Text = Lang.T("Ferma", "Stop") + (canStop ? "    Ctrl+Alt+X" : "");
-            panelItem.Text = Lang.T("Voce e ascolto", "Voice and listening");
+            addonsMenu.Text = Lang.T("Componenti / Add-ons", "Add-ons / Componenti");
+            addVoice.Text = Lang.T("Voce offline (circa 1 GB)", "Offline speech (about 1 GB)");
+            addVoice.Checked = voice.Ready;
+            addOcr.Text = Lang.T("Lettura del testo di riserva, OCR (85 MB)", "Fallback text reading, OCR (85 MB)");
+            addOcr.Checked = System.IO.File.Exists(System.IO.Path.Combine(Voice.Root, @"models\ocr-ready"));
+            addModel.Text = Lang.T("Modello linguistico locale (1,3–6 GB)", "Local language model (1.3–6 GB)");
+            addModel.Checked = localModel.Configured;
+            addVision.Text = Lang.T("Visione locale (0,7–0,9 GB in più)", "Local vision (0.7–0.9 GB more)");
+            addVision.Checked = localModel.Vision;
             installItem.Visible = !voice.Ready;
             installItem.Text = Lang.T("Installa i modelli vocali", "Install voice models");
             previewItem.Text = Lang.T("Prova la voce", "Try voice");
@@ -331,10 +343,6 @@ namespace LucyAI
                     Persist();
                     break;
                 case "stop": Cancel(); break;
-                case "mode-observe": case "mode-guide": case "mode-act":
-                    SetMode(Actions.ParseMode(command).Value, false);
-                    break;
-                case "log": OpenLog(); break;
                 case "preview":
                     if (session.Paused) return;
                     Sync(false);
@@ -342,17 +350,21 @@ namespace LucyAI
                     if (voice.Speaker == "mute") { Notify(Lang.T("Attiva la voce dal menu di Lucy.", "Unmute me in the tray menu.")); return; }
                     voice.Speak(Lang.T("Ciao, sono Lucy. Ora posso parlare con te in italiano.", "Hi, I’m Lucy. I can speak English with you."), false);
                     break;
-                case "install":
-                    if (voice.Ready) return;
-                    try {
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                            System.IO.Path.Combine(Voice.Root, "InstallaVoce.cmd")) {
-                            WorkingDirectory = Voice.Root, UseShellExecute = true
-                        });
-                    }
-                    catch (Exception) { Notify(Lang.T("Apri InstallaVoce.cmd dalla cartella di Lucy.", "Open InstallVoice.cmd in the Lucy folder.")); }
-                    break;
             }
+        }
+
+        // Opens Installa.cmd for one optional part ("voce", "ocr", "modello", "visione") in a console
+        // window the user can follow. The installer closes the speech worker itself when it must.
+        private void RunInstaller(string part)
+        {
+            if (part == "voce" && voice.Ready) { Notify(Lang.T("La voce offline è già installata.", "Offline speech is already installed.")); return; }
+            try {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    System.IO.Path.Combine(Voice.Root, "Installa.cmd"), part) {
+                    WorkingDirectory = Voice.Root, UseShellExecute = true
+                });
+            }
+            catch (Exception) { Notify(Lang.T("Apri Installa.cmd dalla cartella di Lucy.", "Open Install.cmd in the Lucy folder.")); }
         }
 
         private void Notify(string message)
@@ -388,7 +400,7 @@ namespace LucyAI
             Quiet(); // Keep a pending confirmation: the answer comes through this request.
             if (!voice.Ready)
             {
-                overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Attiviamo la voce", "Set up speech"), Lang.T("Esegui InstallaVoce.cmd nella cartella di Lucy.", "Run InstallVoice.cmd in the Lucy folder."),
+                overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Attiviamo la voce", "Set up speech"), Lang.T("Menu → Componenti → Voce offline.", "Tray → Add-ons → Offline speech."),
                     Lang.T("Poi premi Ctrl + Alt + V", "Then press Ctrl + Alt + V"), 8);
                 return;
             }
@@ -400,11 +412,10 @@ namespace LucyAI
         private void OnVoice(string message)
         {
             if (disposed) return;
-            if (message == "panel-error") { Notify(Lang.T("Pannello non compilato. Usa il menu o CompilaPannello.cmd.", "Panel unavailable. Use the tray or CompilaPannello.cmd.")); return; }
             if (session.Paused) return;
             if (session.Window != Native.GetForegroundWindow()) { Sync(false); return; }
             if (message == "no-voice") {
-                Notify(Lang.T("Voce italiana Windows non disponibile. Esegui InstallaVoce.cmd.", "No English Windows voice available. Run InstallVoice.cmd."));
+                Notify(Lang.T("Voce italiana Windows non disponibile. Installa la voce offline dal menu Componenti.", "No English Windows voice available. Install offline speech from the Add-ons menu."));
                 return;
             }
             if (message == "speaking" || message == "duplex" || message == "listening")
@@ -571,12 +582,12 @@ namespace LucyAI
             return Input.IsWindow(e.Window) && Input.IsWindowVisible(e.Window) && Desktop.ProcessId(e.Window) == e.Pid;
         }
 
-        // Mode switch from the tray, the settings panel (Configure "mode-…") or by voice.
+        // Mode switch from the tray or by voice.
         internal void SetMode(Mode value, bool announce)
         {
             if (disposed) return;
             bool changed = value != mode;
-            if (changed) { Cancel(); mode = value; voice.Mode = Actions.Key(value); }
+            if (changed) { Cancel(); mode = value; }
             LocalizeMenu();
             if (changed && ModeChanged != null) ModeChanged(value);
             string text = value == Mode.Observe ?
@@ -805,7 +816,7 @@ namespace LucyAI
             pondering = snapshot;
             ponderingAct = mayAct;
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"), Lang.T("Modello locale", "Local model"), 30);
-            // Starts llama-server on demand when InstallaModello.cmd configured one; brain.py waits for it.
+            // Starts llama-server on demand when "Installa.cmd modello" configured one; brain.py waits for it.
             localModel.Start();
             voice.Think(Perception.Payload(heard, app, snapshot, 12000));
         }
@@ -1161,10 +1172,10 @@ namespace LucyAI
                 case "refused:own": return Lang.T("Non leggo le mie finestre.", "I don’t read my own windows.");
                 case "refused:private": return Lang.T("Questa app può contenere dati privati: non la leggo.", "This app may hold private data, so I won’t read it.");
                 case "unsafe": return Lang.T("Non riesco a controllare i campi password di questa finestra, quindi non la leggo.", "I can’t check this window for password fields, so I won’t read it.");
-                case "vision-off": return Lang.T("Per guardare le immagini serve la visione locale: esegui InstallaVisione.cmd.", "To look at pictures I need local vision: run InstallVision.cmd.");
+                case "vision-off": return Lang.T("Per guardare le immagini serve la visione locale: installala dal menu Componenti.", "To look at pictures I need local vision: install it from the Add-ons menu.");
                 case "vision-failed": return Lang.T("Il modello locale non è riuscito a descrivere l’immagine.", "The local model couldn’t describe the picture.");
-                case "ocr-off": return Lang.T("Windows non ha la lettura del testo per l’italiano o l’inglese. Aggiungi la lingua nelle Impostazioni oppure esegui InstallaOCR.cmd.",
-                                              "Windows has no text recognition for English or Italian. Add the language in Settings or run InstallOCR.cmd.");
+                case "ocr-off": return Lang.T("Windows non ha la lettura del testo per l’italiano o l’inglese. Aggiungi la lingua nelle Impostazioni oppure installa l’OCR dal menu Componenti.",
+                                              "Windows has no text recognition for English or Italian. Add the language in Settings or install OCR from the Add-ons menu.");
                 case "outside": return Lang.T("Punta il mouse sul testo, dentro la finestra, e riprova.", "Point at the text inside the window and try again.");
                 case "empty": return Lang.T("Non vedo testo qui.", "I don’t see any text here.");
                 case "timeout": return Lang.T("Ci ho messo troppo. Riprova.", "That took too long. Try again.");

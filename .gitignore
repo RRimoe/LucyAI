@@ -10,10 +10,7 @@ Thumbs.db
 .DS_Store
 /.voice/
 /models/
-/panel/node_modules/
-/panel/dist/
-/panel/src-tauri/target/
-/panel/src-tauri/gen/
+/tests/obj/
 __pycache__/
 # Private speech runtime created by scripts/install.ps1
 /tools/

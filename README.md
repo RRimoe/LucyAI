@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, a little desktop cat"></p>
 
-# LucyAI · 0.5.0
+# LucyAI · 0.5.1
 
 **English** · [Italiano](README.it.md)
 
@@ -8,10 +8,10 @@ Lucy identifies controls under your pointer and answers a small set of spoken qu
 
 ## Try it on Windows
 
-1. Close the previous version from the tray. Download **LucyAI-…-windows.zip** from [Releases](https://github.com/RRimoe/LucyAI/releases/latest) (or the [source ZIP](https://github.com/RRimoe/LucyAI/archive/refs/heads/main.zip); Lucy is then compiled on your PC). Right-click it, choose **Extract All** and pick a folder of yours, such as Documents. You need Windows 10 or 11, 64-bit, with .NET Framework 4.8 (already included in current Windows).
+1. Close the previous version from the tray. Download **LucyAI-…-windows.zip** from [Releases](https://github.com/RRimoe/LucyAI/releases/latest) (or the [source ZIP](https://github.com/RRimoe/LucyAI/archive/refs/heads/main.zip); the installer then also downloads the .NET SDK, about 250 MB, to compile Lucy). Right-click it, choose **Extract All** and pick a folder of yours, such as Documents. You need Windows 10 or 11, 64-bit, with .NET Framework 4.8 (already included in current Windows).
 2. Double-click **Install.cmd** (**Installa.cmd** is the same in Italian). It checks Windows, prepares Lucy, downloads the offline speech (about 1 GB from GitHub and PyPI, about 3 GB of disk), runs a four-voice self-test, adds **LucyAI** to the Desktop and Start menu and starts Lucy. No administrator rights. **No Python to install**: Lucy downloads its own private Python into its folder and never uses or changes the Python already on your PC, whatever its version. If the download stops, run Install.cmd again: it resumes. Without the manual ZIP, the same install runs from PowerShell: `powershell -c "irm https://raw.githubusercontent.com/RRimoe/LucyAI/main/scripts/bootstrap.ps1 | iex"` (installs into `%LOCALAPPDATA%\LucyAI`).
 3. Bring Calculator to the front, point at **7** and press **Ctrl + Alt + L**. Look for the outline and button name. Without the model pack, Lucy can use an installed English or Italian Windows SAPI voice. The visual display works independently.
-4. Later, start Lucy from the **LucyAI** shortcut. To add or repair only the speech part, run **InstallVoice.cmd** or use **Install voice models** in the tray menu.
+4. Later, start Lucy from the **LucyAI** shortcut. To add or repair only the speech part, choose **Add-ons / Componenti → Offline speech** in the tray menu (or run `Install.cmd voice`). The same menu installs the optional OCR, local language model and vision.
 5. Press **Ctrl + Alt + V** and wait for **Listening** before asking “What button is this?” Keep the pointer over the control until the reply. The first request loads the models and may take a few seconds.
 
 If something goes wrong:
@@ -24,7 +24,7 @@ If something goes wrong:
 
 Details for advanced users (offline install, updates, your own Python): [docs/INSTALL.md](docs/INSTALL.md).
 
-Right-click Lucy near the clock and open **Lingua / Language** to switch languages. Lucy starts in Italian on Italian Windows and English elsewhere. The selected language controls replies and UI. Both sets of commands work in either mode. App-provided labels stay in their original language. Settings last until you quit.
+Right-click Lucy near the clock and open **Lingua / Language** to switch languages. Lucy starts in Italian on Italian Windows and English elsewhere. The selected language controls replies and UI. Both sets of commands work in either mode. App-provided labels stay in their original language. Lucy remembers your choices (language, voice, mode, position) in `%APPDATA%\LucyAI\settings.json`.
 
 | Action | Shortcut or phrase |
 | --- | --- |
@@ -53,6 +53,7 @@ Right-click Lucy near the clock and open **Lingua / Language** to switch languag
 | An app from earlier (memory) | “What app did I have open 5 minutes ago?” · “…half an hour ago” · “…before?” |
 | Short recap (memory) | “What did I do in the last 10 minutes?” |
 | Memory on, off or forgotten | Tray → **Memoria / Memory** → Off · RAM only · Also on disk · Forget everything |
+| Install optional parts | Tray → **Add-ons / Componenti** |
 | Quit | Tray → Quit |
 
 If a shortcut is occupied, use the tray’s delayed actions and switch back to the app within three seconds. The tray also offers a voice preview, mute, an alternate voice and the top-right position. **Interrupt by speaking** is off by default. With it enabled, Lucy listens during replies to voice requests. Use headphones to prevent feedback. Say “Stop” or ask another supported question. The yellow indicator means microphone input is active.
@@ -69,9 +70,9 @@ Choose a mode from the tray (**Modalità / Mode**) or by voice. **Observe** only
 
 ### Read and see
 
-Some text is not exposed to UI Automation: pictures of text, PDFs, canvases, odd dialogs. Point at it and ask “Read this text”, or ask “Read the error” for the dialog in front: Lucy takes **one** picture of that area only, reads it with text recognition (OCR) on this PC and says up to about two sentences. When “Where is …?” finds no named control, Lucy also reads the window and highlights matching text the same way (Guide me only: she never clicks text found this way, in any mode). Lucy uses the OCR built into Windows 10/11 (no download; it reads Italian and English when the Windows language is installed). If Windows has no OCR language, run **InstallOCR.cmd** (**InstallaOCR.cmd**, about 85 MB) for a local fallback. With the optional local model plus its vision part (**InstallVision.cmd**, **InstallaVisione.cmd**, about 0.7–0.9 GB more), “What do you see?” describes the picture under the pointer in one or two sentences. Pictures are never saved: they stay in memory, or for a moment in a private temporary file that is deleted right after reading. Password fields and Lucy’s own windows are blanked first; password managers and banking windows are not read at all. Read text is spoken and shown, never logged.
+Some text is not exposed to UI Automation: pictures of text, PDFs, canvases, odd dialogs. Point at it and ask “Read this text”, or ask “Read the error” for the dialog in front: Lucy takes **one** picture of that area only, reads it with text recognition (OCR) on this PC and says up to about two sentences. When “Where is …?” finds no named control, Lucy also reads the window and highlights matching text the same way (Guide me only: she never clicks text found this way, in any mode). Lucy uses the OCR built into Windows 10/11 (no download; it reads Italian and English when the Windows language is installed). If Windows has no OCR language, choose **Add-ons → Fallback text reading (OCR)** in the tray (`Install.cmd ocr`, about 85 MB) for a local fallback. With the optional local model plus its vision part (**Add-ons → Local vision**, `Install.cmd vision`, about 0.7–0.9 GB more), “What do you see?” describes the picture under the pointer in one or two sentences. Pictures are never saved: they stay in memory, or for a moment in a private temporary file that is deleted right after reading. Password fields and Lucy’s own windows are blanked first; password managers and banking windows are not read at all. Read text is spoken and shown, never logged.
 
-**Optional local model (off by default).** When a request is not understood, Lucy can ask a language model running on this PC. The easy way: double-click **InstallModel.cmd** (**InstallaModello.cmd** in Italian). It checks the PC’s memory and graphics card, picks a Qwen3.5 model that fits (about 1.3 GB on an 8 GB PC, about 3 GB on 16 GB, about 6 GB with an 8 GB graphics card), downloads it with llama.cpp into the Lucy folder (SHA-256 verified) and asks before downloading. Lucy then starts the model only when needed, on this PC only. You can also run your own OpenAI-compatible server and write `models\llm.json` yourself: see [docs/INSTALL.md](docs/INSTALL.md#optional-local-model). Only loopback addresses are accepted, proxies and redirects are ignored, and the model receives your sentence plus the list of command names, marked as data. Its reply must be a strict JSON plan that can only point at a listed control, ask to press one (carried out only in Act mode, through the same checks; otherwise it is just highlighted) or answer in one short sentence. Requires the speech install. Delete `models\llm.json` to turn it off.
+**Optional local model (off by default).** When a request is not understood, Lucy can ask a language model running on this PC. The easy way: choose **Add-ons → Local language model** in the tray (or run `Install.cmd model`). It checks the PC’s memory and graphics card, picks a Qwen3.5 model that fits (about 1.3 GB on an 8 GB PC, about 3 GB on 16 GB, about 6 GB with an 8 GB graphics card), downloads it with llama.cpp into the Lucy folder (SHA-256 verified) and asks before downloading. Lucy then starts the model only when needed, on this PC only. You can also run your own OpenAI-compatible server and write `models\llm.json` yourself: see [docs/INSTALL.md](docs/INSTALL.md#optional-local-model). Only loopback addresses are accepted, proxies and redirects are ignored, and the model receives your sentence plus the list of command names, marked as data. Its reply must be a strict JSON plan that can only point at a listed control, ask to press one (carried out only in Act mode, through the same checks; otherwise it is just highlighted) or answer in one short sentence. Requires the speech install. Delete `models\llm.json` to turn it off.
 
 ### Memory
 
@@ -91,12 +92,14 @@ Lucy keeps a short timeline of what happened on the desktop: which app or window
 | --- | --- |
 | [Desktop](src/Program.cs) · C# / WPF | Click-through mascot, tray, hotkeys and foreground tracking |
 | [UI Automation](src/Desktop.cs) | Win32 host checks, accessible roles and labels |
+| [Guide and actions](src/Actions.cs) | Intent parsing, modes, safety checks and the action executor |
+| [Reading and memory](src/Ocr.cs) | On-demand OCR, local vision and the [temporal memory](src/Memory.cs) |
 | [Speech bridge](src/Voice.cs) | Bilingual command routing and cancellation |
-| [Worker](voice/worker.py) · Python | [Silero VAD](https://github.com/snakers4/silero-vad), [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M) via [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) |
-| [Optional panel](panel/) · Rust / Tauri 2 / React | Model status, setup and voice preferences |
+| [Worker](voice/worker.py) · Python | [Silero VAD](https://github.com/snakers4/silero-vad), [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M) via [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx), optional [local planner](voice/brain.py) |
+| [Installer](scripts/install.ps1) · PowerShell 5.1 | Private Python with uv, models, optional parts, shortcuts |
 
-The tray works without the panel. To add it, install Node.js with npm, Rust stable MSVC, Visual Studio C++ Build Tools, Windows SDK and WebView2. Run **CompilaPannello.cmd** from a developer prompt and restart Lucy. Open **Voice and listening** from the tray. Switching language closes the panel. Reopen it to see the new language.
+The desktop app is written in current C# and built with the [.NET SDK](https://dot.net) 8 or later (`build.cmd`, or `dotnet build LucyAI.csproj -c Release`). It targets .NET Framework 4.8, which ships with Windows 10 and 11, so users install no runtime. Release ZIPs contain the prebuilt `bin\LucyAI.exe`; for a source copy without it, the installer downloads a private .NET SDK into `tools\dotnet` to compile it.
 
-Run `build.cmd test` in an interactive Windows session, `python -m unittest discover -s tests` for device-free speech tests, and `cargo test --release` in panel/src-tauri after building the frontend. The voice installer tests synthesis, detection and transcription in memory. Verify actual microphones, speakers, mixed-DPI displays and third-party apps manually. [Windows CI](.github/workflows/windows.yml) supports optional model and panel checks through manual dispatch or commit markers `[models]` and `[panel]`.
+Run `build.cmd test` in an interactive Windows session and `python -m unittest discover -s tests` for device-free speech and installer tests. The voice installer tests synthesis, detection and transcription in memory. Verify actual microphones, speakers, mixed-DPI displays and third-party apps manually. [Windows CI](.github/workflows/windows.yml) runs both on every push, plus the full install with models through manual dispatch or the commit marker `[models]`. Pushing a `v*` tag publishes a release ZIP with [release.yml](.github/workflows/release.yml).
 
-Weights are downloaded separately. Review upstream licenses before redistribution. The project license and public release are pending. The next milestone is local contextual guidance.
+LucyAI is released under the [MIT License](LICENSE). Model weights are downloaded separately and keep their own licenses (Silero VAD MIT, Parakeet CC-BY-4.0, Kokoro Apache-2.0, Qwen Apache-2.0). The next milestone, 0.6, is multi-step tasks.

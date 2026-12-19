@@ -14,7 +14,7 @@ using System.Text.RegularExpressions;
 //   localModel = new LocalModel(Voice.Root);
 //   if (voice.Planner) localModel.Start();   // before voice.Think(...); cheap when already running
 //   localModel.Dispose();                   // on quit: stops the server
-// It acts only when models\llm.json (written by voice\llm_setup.py / InstallaModello.cmd) has a
+// It acts only when models\llm.json (written by voice\llm_setup.py / "Installa.cmd modello") has a
 // "server" entry; a hand-made llm.json that points at a server you run yourself is left alone.
 // The server binary and the model must be inside the Lucy folder, the server listens on 127.0.0.1
 // only, runs without a window and is tied to Lucy with a job object, so it also ends if Lucy crashes.
@@ -52,7 +52,7 @@ namespace LucyAI
 
         internal bool Running { get { return process != null && !HasExited(process); } }
 
-        // Optional vision ("cosa vedi?"): llm.json names a projector file that exists (InstallaVisione.cmd),
+        // Optional vision ("cosa vedi?"): llm.json names a projector file that exists ("Installa.cmd visione"),
         // or, for a server you run yourself, says "vision": true.
         internal bool Vision
         {

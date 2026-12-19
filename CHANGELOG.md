@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1
+
+**Pulizia per la pubblicazione / Clean-up before going public**
+- Il desktop si compila con .NET SDK (progetto `LucyAI.csproj`, C# moderno) e continua a girare su .NET Framework 4.8 incluso in Windows: per chi usa Lucy non cambia nulla. Lo ZIP della Release contiene l'eseguibile già pronto; da una copia dei sorgenti l'installazione scarica un .NET SDK privato in `tools\dotnet`. The desktop app now builds with the .NET SDK and modern C#, still running on the built-in .NET Framework 4.8.
+- Rimosso il pannello facoltativo Rust/Tauri/React: tutte le sue scelte erano già nel menu dell'icona. Removed the optional Rust/Tauri/React panel; the tray menu covers it.
+- Un solo installatore: `Installa.cmd` / `Install.cmd`, con `voce`, `ocr`, `modello`, `visione` per le parti facoltative, disponibili anche dal nuovo menu **Componenti / Add-ons**. Tolti gli altri dieci file `.cmd`. One installer with optional parts as arguments and a new Add-ons tray menu.
+- Licenza MIT. MIT License.
+- README e guida di installazione aggiornati (impostazioni salvate, componenti, sviluppo). Updated README and install guide.
+
 ## 0.5.0
 
 **Leggi e guarda / Read and see**

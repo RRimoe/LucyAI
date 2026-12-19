@@ -4,15 +4,16 @@
 
 .DESCRIPTION
     Everything stays inside the Lucy folder:
-      bin\LucyAI.exe   desktop app (prebuilt from a release, or compiled with build.cmd)
+      bin\LucyAI.exe   desktop app (prebuilt in the release ZIP, or compiled with build.cmd)
+      tools\dotnet\    only for source copies: private .NET SDK used to compile
       tools\uv.exe     uv, pinned and verified with SHA-256
       .python\         private Python 3.12 managed by uv
       .voice\          virtual environment used by Lucy (.voice\Scripts\python.exe)
       .uv-cache\       package cache
       models\          speech models
-      tools\llama\     optional: llama.cpp server (-Llm, InstallaModello.cmd)
+      tools\llama\     optional: llama.cpp server (-Llm, "Installa.cmd modello")
       models\llm\      optional: local language model (GGUF) and models\llm.json
-      models\ocr-ready optional: OCR fallback installed (-Ocr, InstallaOCR.cmd)
+      models\ocr-ready optional: OCR fallback installed (-Ocr, "Installa.cmd ocr")
     PATH, the registry and any system Python are never modified.
     Uninstall: close Lucy, delete the folder and the two LucyAI shortcuts.
 
@@ -29,7 +30,7 @@
 param(
     # Desktop only: no speech models.
     [switch]$SkipVoice,
-    # Speech only (InstallaVoce.cmd, tray menu).
+    # Speech only ("Installa.cmd voce", tray menu).
     [switch]$VoiceOnly,
     # Non-interactive check: no shortcuts, no launch, stop at the first error.
     [switch]$Test,
@@ -37,15 +38,15 @@ param(
     [switch]$NoLaunch,
     # Advanced: skip uv and use an existing .voice or a Python 3.12/3.11/3.13 from the py launcher.
     [switch]$SystemPython,
-    # Optional local language model only (InstallaModello.cmd): llama.cpp + one Qwen GGUF, 1.3 to 6 GB.
+    # Optional local language model only ("Installa.cmd modello"): llama.cpp + one Qwen GGUF, 1.3 to 6 GB.
     [switch]$Llm,
     # With -Llm: force a profile instead of choosing from the PC's memory.
     [ValidateSet('lite', 'standard', 'performance')]
     [string]$LlmProfile,
-    # Optional OCR fallback only (InstallaOCR.cmd): RapidOCR with its bundled models, about 85 MB.
+    # Optional OCR fallback only ("Installa.cmd ocr"): RapidOCR with its bundled models, about 85 MB.
     # Lucy reads screen text with the OCR built into Windows first; this is for PCs without it.
     [switch]$Ocr,
-    # Optional vision (InstallaVisione.cmd): like -Llm, plus the model's vision projector (mmproj).
+    # Optional vision ("Installa.cmd visione"): like -Llm, plus the model's vision projector (mmproj).
     [switch]$Vision
 )
 
@@ -70,6 +71,10 @@ $PrivatePython = Join-Path $Root '.python'
 $Exe = Join-Path $Root 'bin\LucyAI.exe'
 $LlamaDir = Join-Path $Root 'tools\llama'
 $OcrReady = Join-Path $Root 'models\ocr-ready'
+# Only to compile from sources: release ZIPs ship a prebuilt bin\LucyAI.exe.
+$DotnetDir = Join-Path $Root 'tools\dotnet'
+$DotnetChannel = '10.0'
+$BuildFiles = @('build.cmd', 'LucyAI.csproj', 'Directory.Build.props')
 if ($Vision) { $Llm = [switch]$true }
 
 $script:StepIndex = 0
@@ -242,12 +247,12 @@ function Test-System {
     catch [System.ArgumentException] { }
 }
 
-# Fingerprint of the desktop sources and build script. bin\LucyAI.stamp records the
+# Fingerprint of the desktop sources and build files. bin\LucyAI.stamp records the
 # fingerprint of the sources bin\LucyAI.exe was built from (release ZIPs include it),
 # so the app is compiled only when it is missing or the sources changed.
 function Get-SourceStamp {
     $files = @(Get-ChildItem -LiteralPath (Join-Path $Root 'src') -File | Sort-Object Name)
-    $files += Get-Item -LiteralPath (Join-Path $Root 'build.cmd')
+    foreach ($name in $BuildFiles) { $files += Get-Item -LiteralPath (Join-Path $Root $name) }
     $lines = foreach ($file in $files) {
         $file.Name + ' ' + (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
     }
@@ -261,6 +266,45 @@ function Get-SourceStamp {
     }
 }
 
+# True when this dotnet can build: an SDK of version 8 or later is installed.
+function Test-DotnetSdk([string]$FilePath) {
+    $sdks = Get-ToolOutput $FilePath @('--list-sdks')
+    if (-not $sdks) { return $false }
+    foreach ($line in ($sdks -split "`r?`n")) {
+        if ($line -match '^(\d+)\.' -and [int]$Matches[1] -ge 8) { return $true }
+    }
+    return $false
+}
+
+# Only for source copies without a prebuilt bin\LucyAI.exe (Git clone or source ZIP).
+# Uses an installed .NET SDK, else downloads a private one into tools\dotnet with Microsoft's
+# signed dotnet-install.ps1. Like the private Python, it changes nothing outside the folder.
+function Get-Dotnet {
+    $private = Join-Path $DotnetDir 'dotnet.exe'
+    if ((Test-Path -LiteralPath $private) -and (Test-DotnetSdk $private)) { return $private }
+    $system = Get-Command dotnet.exe -ErrorAction SilentlyContinue
+    if ($system -and (Test-DotnetSdk $system.Source)) { return $system.Source }
+
+    Write-Info "This copy has no prebuilt LucyAI.exe, so Lucy downloads the .NET SDK $DotnetChannel (about 250 MB, into tools\dotnet) to compile it. The release ZIP does not need this." `
+        "Questa copia non contiene LucyAI.exe gia' compilato: Lucy scarica .NET SDK $DotnetChannel (circa 250 MB, in tools\dotnet) per compilarlo. Con lo ZIP della Release non serve."
+    New-Item -ItemType Directory -Path $DotnetDir -Force | Out-Null
+    $installer = Join-Path $DotnetDir 'dotnet-install.ps1'
+    Save-Url 'https://dot.net/v1/dotnet-install.ps1' $installer
+    $signature = Get-AuthenticodeSignature -LiteralPath $installer
+    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+        Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
+        throw (New-Failure 'dotnet-install.ps1 is not signed by Microsoft. Download the release ZIP instead.' `
+                'dotnet-install.ps1 non e'' firmato da Microsoft. Scarica invece lo ZIP della Release.')
+    }
+    $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    Assert-Tool $powershell @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-Channel', $DotnetChannel,
+        '-InstallDir', $DotnetDir, '-NoPath') 'Could not download the .NET SDK.' 'Impossibile scaricare .NET SDK.'
+    if (-not (Test-DotnetSdk $private)) {
+        throw (New-Failure 'The .NET SDK was not installed.' '.NET SDK non e'' stato installato.')
+    }
+    return $private
+}
+
 function Install-Desktop {
     $stampFile = Join-Path $Root 'bin\LucyAI.stamp'
     $stamp = Get-SourceStamp
@@ -270,7 +314,14 @@ function Install-Desktop {
             return
         }
     }
-    Write-Info 'Compiling Lucy with .NET Framework (build.cmd)...' 'Compilo Lucy con .NET Framework (build.cmd)...'
+    $dotnet = Get-Dotnet
+    # Process-only: keep the SDK's caches and NuGet packages inside the Lucy folder.
+    $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+    $env:DOTNET_NOLOGO = '1'
+    $env:DOTNET_CLI_HOME = Join-Path $DotnetDir 'home'
+    $env:NUGET_PACKAGES = Join-Path $DotnetDir 'packages'
+    $env:LUCYAI_DOTNET = $dotnet
+    Write-Info 'Compiling Lucy (build.cmd)...' 'Compilo Lucy (build.cmd)...'
     Assert-Tool (Join-Path $Root 'build.cmd') @() 'Compilation failed. See the messages above.' 'Compilazione non riuscita. Leggi i messaggi qui sopra.'
     if (-not (Test-Path -LiteralPath $Exe)) {
         throw (New-Failure 'bin\LucyAI.exe was not created.' 'bin\LucyAI.exe non e'' stato creato.')
@@ -505,8 +556,8 @@ function Install-LocalModel {
     $code = Invoke-Tool $VenvPython $arguments
     if ($code -eq 3 -or $code -eq 4) { return $code }
     if ($code -ne 0) {
-        throw (New-Failure "Local model setup failed (exit code $code). Run InstallModel.cmd again to resume." `
-                "Installazione del modello locale non riuscita (codice $code). Riavvia InstallaModello.cmd per riprendere.")
+        throw (New-Failure "Local model setup failed (exit code $code). Run "Install.cmd model" again to resume." `
+                "Installazione del modello locale non riuscita (codice $code). Riavvia "Installa.cmd modello" per riprendere.")
     }
     Write-Info 'Local model ready. Lucy starts it only when a request needs it.' `
         "Modello locale pronto. Lucy lo avvia solo quando una richiesta ne ha bisogno."

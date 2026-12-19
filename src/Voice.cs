@@ -44,13 +44,12 @@ namespace LucyAI
         private readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
         private readonly DispatcherTimer watchdog = new DispatcherTimer();
         private readonly Action<string> receive;
-        private Process engine, panel;
+        private Process engine;
         private dynamic sapi;
         private long ticket;
         private bool disposed;
         internal string Speaker = Lang.Primary;
         internal bool Duplex;
-        internal string Mode = "guide";
         internal bool Ready { get { return File.Exists(Python) && File.Exists(Path.Combine(Root, "models", "ready")); } }
         internal bool Active { get; private set; }
         // Optional Level-1 planner: only when the user created models\llm.json for a local server.
@@ -80,30 +79,6 @@ namespace LucyAI
         internal void ResetLanguage()
         {
             sapi = null;
-            CloseProcess(ref panel);
-        }
-
-        internal void OpenPanel(Action<string> action)
-        {
-            if (panel != null && !panel.HasExited) return;
-            CloseProcess(ref panel);
-            var info = new ProcessStartInfo(Path.Combine(Root, @"bin\lucy-panel.exe")) {
-                WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardOutput = true
-            };
-            info.EnvironmentVariables["LUCY_LANG"] = Lang.T("it", "en");
-            info.EnvironmentVariables["LUCY_VOICE"] = Speaker;
-            info.EnvironmentVariables["LUCY_DUPLEX"] = Duplex ? "1" : "0";
-            info.EnvironmentVariables["LUCY_MODE"] = Mode;
-            panel = new Process { StartInfo = info };
-            panel.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e) {
-                if (e.Data == null || !e.Data.StartsWith("lucy:", StringComparison.Ordinal)) return;
-                ui.BeginInvoke(new Action(delegate {
-                    if (!disposed && sender == panel) action(e.Data.Substring(5));
-                }));
-            };
-            try { panel.Start(); panel.BeginOutputReadLine(); }
-            catch (Exception) { CloseProcess(ref panel); receive("panel-error"); }
         }
 
         private void StartEngine()
@@ -218,7 +193,6 @@ namespace LucyAI
             disposed = true;
             Stop();
             CloseProcess(ref engine);
-            CloseProcess(ref panel);
         }
     }
 }

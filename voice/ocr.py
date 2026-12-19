@@ -1,4 +1,4 @@
-"""Optional local OCR fallback for the desktop (install.ps1 -Ocr, InstallaOCR.cmd / InstallOCR.cmd).
+"""Optional local OCR fallback for the desktop (install.ps1 -Ocr, "Installa.cmd ocr").
 
 Lucy reads screen text first with the OCR built into Windows (Windows.Media.Ocr, in the desktop app);
 this module is used only when Windows has no OCR language for Italian or English. It wraps RapidOCR

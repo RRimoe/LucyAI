@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The desktop app: bin\LucyAI.exe. Build with build.cmd or "dotnet build LucyAI.csproj -c Release". -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>LucyAI</AssemblyName>
+    <RootNamespace>LucyAI</RootNamespace>
+  </PropertyGroup>
+</Project>

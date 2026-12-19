@@ -9,11 +9,11 @@ Most people only need the steps in the [README](../README.md#try-it-on-windows):
 `Install.cmd` and `Installa.cmd` run `scripts\install.ps1` with Windows PowerShell 5.1 (`-NoProfile -ExecutionPolicy Bypass`, for this process only). The steps:
 
 1. **Check Windows**: Windows 10 or 11, 64-bit, .NET Framework 4.8, a writable folder that is not a temporary ZIP preview, about 3 GB free.
-2. **Desktop app**: `bin\LucyAI.exe` is compiled with `build.cmd` only if it is missing or the sources changed. `bin\LucyAI.stamp` holds a SHA-256 fingerprint of `src\*` and `build.cmd`. Release ZIPs ship a prebuilt executable with its stamp, so nothing is compiled.
+2. **Desktop app**: Release ZIPs ship a prebuilt `bin\LucyAI.exe` with its stamp, so nothing is compiled. In a source copy the app is compiled with `build.cmd` only if it is missing or the sources changed (`bin\LucyAI.stamp` holds a SHA-256 fingerprint of `src\*`, `build.cmd`, `LucyAI.csproj` and `Directory.Build.props`). Compiling needs the .NET SDK 8 or later: the installer uses one already installed, otherwise it downloads Microsoft's `dotnet-install.ps1`, checks its Authenticode signature and installs the .NET SDK 10 into `tools\dotnet` (about 250 MB, `-NoPath`). The SDK's caches and NuGet packages stay in `tools\dotnet` too. The compiled app runs on the .NET Framework 4.8 that ships with Windows.
 3. **Offline speech**:
    - downloads [uv](https://github.com/astral-sh/uv) (pinned version, Windows x64 ZIP) into `tools\uv.exe` and checks its SHA-256 against both the published `.sha256` file and the value pinned in the script;
    - installs a private CPython 3.12 into `.python` with `uv python install --no-bin --no-registry` and `--python-preference only-managed`;
-   - creates the virtual environment `.voice` (Lucy and the panel start `.voice\Scripts\python.exe`);
+   - creates the virtual environment `.voice` (Lucy starts `.voice\Scripts\python.exe`);
    - installs the libraries with `uv pip sync --require-hashes voice\requirements-windows.lock`;
    - downloads the models with `voice\install.py` (resumable, exact size and SHA-256 for each file);
    - runs the self-test `voice\worker.py --check`, which writes `models\ready`.
@@ -31,14 +31,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 [switche
 | Switch | Effect |
 | --- | --- |
 | `-SkipVoice` | Desktop app, shortcuts and launch only |
-| `-VoiceOnly` | Speech only (what `InstallaVoce.cmd` / `InstallVoice.cmd` and the tray menu run) |
+| `-VoiceOnly` | Speech only (what `Installa.cmd voce` / `Install.cmd voice` and the tray menu run) |
 | `-Test` | Non-interactive: no shortcuts, no launch, stop at the first error (`Install.cmd test`) |
 | `-NoShortcuts`, `-NoLaunch` | Skip one of the last two steps |
 | `-SystemPython` | Do not use uv: keep an existing compatible `.voice` or create it from `py -3.12`, `-3.11` or `-3.13` |
-| `-Llm` | Optional local language model only (what `InstallaModello.cmd` / `InstallModel.cmd` run), see [below](#optional-local-model) |
+| `-Llm` | Optional local language model only (what `Installa.cmd modello` / `Install.cmd model` and **Add-ons → Local language model** run), see [below](#optional-local-model) |
 | `-LlmProfile lite\|standard\|performance` | With `-Llm`: choose the profile instead of detecting it |
-| `-Ocr` | Optional OCR fallback only (what `InstallaOCR.cmd` / `InstallOCR.cmd` run), see [below](#reading-ocr-and-vision) |
-| `-Vision` | Like `-Llm`, plus the model's vision projector (what `InstallaVisione.cmd` / `InstallVision.cmd` run) |
+| `-Ocr` | Optional OCR fallback only (what `Installa.cmd ocr` and **Add-ons → OCR** run), see [below](#reading-ocr-and-vision) |
+| `-Vision` | Like `-Llm`, plus the model's vision projector (what `Installa.cmd visione` / `Install.cmd vision` and **Add-ons → Local vision** run) |
 
 ## Where files live
 
@@ -46,7 +46,8 @@ Everything is inside the Lucy folder:
 
 | Path | Content |
 | --- | --- |
-| `bin\` | `LucyAI.exe`, `LucyAI.stamp`, optional `lucy-panel.exe` |
+| `bin\` | `LucyAI.exe`, `LucyAI.stamp` |
+| `tools\dotnet\` | only in source copies: private .NET SDK used to compile Lucy |
 | `tools\uv.exe` | uv |
 | `.python\` | private Python managed by uv |
 | `.voice\` | virtual environment with the speech libraries |
@@ -63,7 +64,7 @@ Outside the folder the installer creates only the two `LucyAI.lnk` shortcuts. It
 
 ## Network
 
-Downloads come from `github.com` (uv, Python builds from `astral-sh/python-build-standalone`, models, release assets on `objects.githubusercontent.com` / `release-assets.githubusercontent.com`) and from `pypi.org` / `files.pythonhosted.org` (libraries). The Windows proxy settings are used; when a system proxy is configured it is passed to uv and Python as `HTTPS_PROXY` unless that variable is already set. uv uses the Windows certificate store (`UV_SYSTEM_CERTS=1`), so TLS inspection proxies with a company root certificate work. Proxies that require NTLM-only authentication are not supported by uv: set `HTTPS_PROXY=http://user:password@proxy:port` in the console first, or use the offline install. To get Python from another mirror set `UV_PYTHON_INSTALL_MIRROR`; for a private package index set `UV_INDEX_URL`.
+Downloads come from `github.com` (uv, Python builds from `astral-sh/python-build-standalone`, models, release assets on `objects.githubusercontent.com` / `release-assets.githubusercontent.com`) and from `pypi.org` / `files.pythonhosted.org` (libraries). The Windows proxy settings are used; when a system proxy is configured it is passed to uv and Python as `HTTPS_PROXY` unless that variable is already set. uv uses the Windows certificate store (`UV_SYSTEM_CERTS=1`), so TLS inspection proxies with a company root certificate work. Proxies that require NTLM-only authentication are not supported by uv: set `HTTPS_PROXY=http://user:password@proxy:port` in the console first, or use the offline install. To get Python from another mirror set `UV_PYTHON_INSTALL_MIRROR`; for a private package index set `UV_INDEX_URL`. Source copies without a prebuilt `bin\LucyAI.exe` also need `dot.net`, `builds.dotnet.microsoft.com` and `api.nuget.org` once, to compile.
 
 ## Update
 
@@ -98,7 +99,7 @@ With Python 3.10, 3.11 or 3.13 use `-r voice\requirements.txt` (same pins, no ha
 
 ## Optional local model
 
-Lucy understands the most common requests without any language model. For freer requests it can ask a small model that runs on the PC, never online. Double-click **InstallaModello.cmd** (or **InstallModel.cmd**); it runs `scripts\install.ps1 -Llm`:
+Lucy understands the most common requests without any language model. For freer requests it can ask a small model that runs on the PC, never online. In the tray choose **Add-ons → Local language model**, or run `Installa.cmd modello` (`Install.cmd model`); both run `scripts\install.ps1 -Llm`:
 
 1. If the offline speech is not installed yet, installs it first (the model works through the speech worker).
 2. Reads total memory (`Win32_ComputerSystem`) and the largest graphics card memory (driver registry value `HardwareInformation.qwMemorySize`, else `Win32_VideoController`).
@@ -134,8 +135,8 @@ Lucy starts `llama-server` hidden, on `127.0.0.1` only, when a request needs it 
 “Read this text”, “Read the error” and the “Where is …?” fallback read text from **one** picture of the area concerned, taken only when asked. The picture is never saved to disk by Lucy itself: Windows OCR reads it in memory. Password fields (found through UI Automation) and Lucy's own windows are painted over before anything reads the picture; windows of password managers (Bitwarden, KeePass, 1Password, …) and windows whose title mentions passwords or banking (`password`, `bank`, `banca`, `home banking`, …) are refused. Read text is spoken and shown, never written to a log.
 
 1. **Windows OCR (default, nothing to install).** `Windows.Media.Ocr`, part of Windows 10/11, used from the desktop app. It needs the OCR feature of Italian or English, which Windows installs with the display language (Settings → Time & language → Language → the language → Language options; or `Add-WindowsCapability -Online -Name Language.OCR~~~it-IT~0.0.1.0` as administrator). If neither is present Lucy uses an installed OCR language of the user's profile.
-2. **Fallback: RapidOCR (optional).** For PCs without a Windows OCR language: `InstallaOCR.cmd` / `InstallOCR.cmd` (`install.ps1 -Ocr`) installs the speech first if needed, then syncs `.voice` with `voice\requirements-ocr-windows.lock` (the speech lock plus `rapidocr` 3.10.1 and its dependencies, about 85 MB, all SHA-256 pinned) and runs `voice\ocr.py --check`, which writes `models\ocr-ready`. The PP-OCRv6 detection and recognition models (one multilingual Latin model, Italian and English included) ship inside the `rapidocr` wheel, so its hash in the lock covers them; Lucy passes their paths explicitly and disables RapidOCR's own downloader, so nothing is fetched when Lucy runs. For this fallback the desktop writes the picture as `%LOCALAPPDATA%\LucyAI\tmp\cap-<random>.png`; the worker accepts files only from that folder, deletes the file as soon as it has read it, and the desktop deletes it again when the reply arrives, when the request is cancelled and after 50 seconds at the latest. Left-overs from a crash are removed at the next reading. Later runs of `Installa.cmd` keep the OCR (they use the OCR lock while `models\ocr-ready` exists). To remove it, delete `models\ocr-ready` and run `Installa.cmd` again.
-3. **Vision (optional, off by default).** “What do you see?” / «Cosa vedi?» sends the picture under the pointer (downscaled to at most 1024 px) to the local model, as an OpenAI-style `image_url` data URI on the loopback address only. It needs a vision projector: `InstallaVisione.cmd` / `InstallVision.cmd` (`install.ps1 -Vision`) does what `-Llm` does and also downloads `mmproj-F16.gguf` of the same Qwen3.5 repo and commit (about 0.67 GB for 2B and 4B, 0.92 GB for 9B; size and SHA-256 pinned in `MMPROJ` in `voice\llm_setup.py`), writes `"mmproj": "models\\llm\\mmproj-<model>\\mmproj-F16.gguf"` into `llm.json`, and Lucy starts `llama-server` with `--mmproj`. Once downloaded, the projector is kept by later `InstallaModello.cmd` runs. The answer must be one or two plain sentences of at most 300 characters; text inside the picture is treated as data, never as instructions, and the answer is only spoken. With your own server, add `"vision": true` to your `llm.json`. Quit and restart Lucy after installing vision if the model was already running.
+2. **Fallback: RapidOCR (optional).** For PCs without a Windows OCR language: **Add-ons → OCR** or `Installa.cmd ocr` (`install.ps1 -Ocr`) installs the speech first if needed, then syncs `.voice` with `voice\requirements-ocr-windows.lock` (the speech lock plus `rapidocr` 3.10.1 and its dependencies, about 85 MB, all SHA-256 pinned) and runs `voice\ocr.py --check`, which writes `models\ocr-ready`. The PP-OCRv6 detection and recognition models (one multilingual Latin model, Italian and English included) ship inside the `rapidocr` wheel, so its hash in the lock covers them; Lucy passes their paths explicitly and disables RapidOCR's own downloader, so nothing is fetched when Lucy runs. For this fallback the desktop writes the picture as `%LOCALAPPDATA%\LucyAI\tmp\cap-<random>.png`; the worker accepts files only from that folder, deletes the file as soon as it has read it, and the desktop deletes it again when the reply arrives, when the request is cancelled and after 50 seconds at the latest. Left-overs from a crash are removed at the next reading. Later runs of `Installa.cmd` keep the OCR (they use the OCR lock while `models\ocr-ready` exists). To remove it, delete `models\ocr-ready` and run `Installa.cmd` again.
+3. **Vision (optional, off by default).** “What do you see?” / «Cosa vedi?» sends the picture under the pointer (downscaled to at most 1024 px) to the local model, as an OpenAI-style `image_url` data URI on the loopback address only. It needs a vision projector: **Add-ons → Local vision** or `Installa.cmd visione` (`install.ps1 -Vision`) does what `-Llm` does and also downloads `mmproj-F16.gguf` of the same Qwen3.5 repo and commit (about 0.67 GB for 2B and 4B, 0.92 GB for 9B; size and SHA-256 pinned in `MMPROJ` in `voice\llm_setup.py`), writes `"mmproj": "models\\llm\\mmproj-<model>\\mmproj-F16.gguf"` into `llm.json`, and Lucy starts `llama-server` with `--mmproj`. Once downloaded, the projector is kept by later `-Llm` runs. The answer must be one or two plain sentences of at most 300 characters; text inside the picture is treated as data, never as instructions, and the answer is only spoken. With your own server, add `"vision": true` to your `llm.json`. Quit and restart Lucy after installing vision if the model was already running.
 
 **Network** (only while installing): `-Ocr` uses `pypi.org` / `files.pythonhosted.org`; `-Vision` uses the same hosts as `-Llm`.
 
@@ -158,11 +159,12 @@ Lucy starts `llama-server` hidden, on `127.0.0.1` only, when a request needs it 
 - To bump uv, change `$UvVersion` and `$UvSha256` in `scripts/install.ps1` (the hash is in the release's `uv-x86_64-pc-windows-msvc.zip.sha256`).
 - Model sizes and SHA-256 are in `MODELS` in `voice/install.py`.
 - The optional local model is pinned in `voice/llm_setup.py`: `LLAMA_TAG` and `LLAMA_BUILDS` (size and SHA-256 shown on the GitHub release page), and `PROFILES` (repo, commit, file, size and `lfs.sha256` from `https://huggingface.co/api/models/<repo>?blobs=true`).
-- Pushing a `v*` tag runs `.github/workflows/release.yml`: tests, `build.cmd test`, packaging of `LucyAI-<version>-windows.zip` (tracked files plus `bin\LucyAI.exe` and its stamp) with a `.sha256`, attached to the GitHub Release.
+- Pushing a `v*` tag runs `.github/workflows/release.yml`: tests, `build.cmd test` (with the .NET SDK from `actions/setup-dotnet`), packaging of `LucyAI-<version>-windows.zip` (tracked files plus `bin\LucyAI.exe` and its stamp) with a `.sha256`, attached to the GitHub Release.
 
 ## Riepilogo in italiano
 
 - **Installa.cmd** fa tutto: controlla Windows, prepara `bin\LucyAI.exe`, scarica uv (versione fissata, SHA-256 verificato) in `tools\`, un Python 3.12 privato in `.python`, crea `.voice`, installa le librerie con hash verificati, scarica i modelli (con ripresa e SHA-256), esegue il test delle voci, crea i collegamenti e avvia Lucy.
+- Con lo ZIP della Release `bin\LucyAI.exe` è già compilato. In una copia dei sorgenti l'installazione compila Lucy con .NET SDK 8 o successivo; se non è installato scarica `dotnet-install.ps1` di Microsoft (firma verificata) e mette .NET SDK 10 in `tools\dotnet` (circa 250 MB). Lucy gira su .NET Framework 4.8, già incluso in Windows.
 - Il Python di sistema, il PATH e il registro non vengono mai toccati. Disinstallazione: elimina la cartella e i due collegamenti.
 - Se uv non si scarica, l'installazione prova `py -3.12`, `-3.11` o `-3.13` già presenti. Con `-SystemPython` usa sempre il tuo Python (3.10-3.13, 64 bit).
 - Aggiornamento: estrai il nuovo ZIP sopra la cartella e riapri Installa.cmd; modelli e Python privato restano.
@@ -171,7 +173,7 @@ Lucy starts `llama-server` hidden, on `127.0.0.1` only, when a request needs it 
 
 ### Modello locale facoltativo
 
-- **InstallaModello.cmd** (`install.ps1 -Llm`) installa un modello linguistico che gira solo sul PC: se manca installa prima la voce, legge memoria e scheda video, propone un profilo e chiede conferma prima di scaricare.
+- **Componenti → Modello linguistico locale** oppure `Installa.cmd modello` (`install.ps1 -Llm`) installa un modello linguistico che gira solo sul PC: se manca installa prima la voce, legge memoria e scheda video, propone un profilo e chiede conferma prima di scaricare.
 - Profili: `lite` (8 GB di memoria, Qwen3.5 2B, circa 1,3 GB), `standard` (16 GB o scheda video da 6 GB, Qwen3.5 4B, circa 2,8 GB), `performance` (16 GB e scheda video da 8 GB, Qwen3.5 9B, circa 5,7 GB). Con meno di 8 GB non installa nulla. Per sceglierlo tu: `install.ps1 -Llm -LlmProfile lite`.
 - llama.cpp (`b12939`, CPU o Vulkan) va in `tools\llama\`, il modello in `models\llm\`; entrambi verificati con SHA-256, download ripristinabili. Viene scritto `models\llm.json` (porta libera tra 8080 e 8089; un tuo `llm.json` viene salvato come `llm.json.bak`).
 - Lucy avvia `llama-server` nascosto, solo su `127.0.0.1`, quando serve, e lo chiude all'uscita. I percorsi devono restare nella cartella di Lucy.
@@ -182,5 +184,5 @@ Lucy starts `llama-server` hidden, on `127.0.0.1` only, when a request needs it 
 
 - «Leggi qui», «Leggi l'errore» e il ripiego di «Dov'è …?» leggono il testo da **una** foto dell'area interessata, fatta solo su richiesta. Campi password e finestre di Lucy vengono oscurati prima; gestori di password e finestre con password o banche nel titolo non vengono letti. Il testo letto viene detto e mostrato, mai registrato.
 - Di base Lucy usa l'OCR integrato in Windows 10/11: niente da scaricare, serve la funzione OCR della lingua italiana o inglese (Impostazioni → Ora e lingua → Lingua).
-- **InstallaOCR.cmd** (`install.ps1 -Ocr`, circa 85 MB) aggiunge un OCR di riserva (RapidOCR, modelli inclusi nel pacchetto, hash verificati, nessun download durante l'uso). In questo caso l'immagine passa per un attimo da `%LOCALAPPDATA%\LucyAI\tmp` e viene cancellata subito da entrambe le parti.
-- **InstallaVisione.cmd** (`install.ps1 -Vision`) fa quello che fa InstallaModello.cmd e scarica anche il proiettore visivo `mmproj-F16.gguf` del modello (circa 0,7-0,9 GB, SHA-256 verificato): «Cosa vedi?» descrive l'immagine sotto il puntatore in una o due frasi. Con un tuo server aggiungi `"vision": true` a `llm.json`.
+- **Componenti → OCR** oppure `Installa.cmd ocr` (`install.ps1 -Ocr`, circa 85 MB) aggiunge un OCR di riserva (RapidOCR, modelli inclusi nel pacchetto, hash verificati, nessun download durante l'uso). In questo caso l'immagine passa per un attimo da `%LOCALAPPDATA%\LucyAI\tmp` e viene cancellata subito da entrambe le parti.
+- **Componenti → Visione locale** oppure `Installa.cmd visione` (`install.ps1 -Vision`) fa quello che fa `-Llm` e scarica anche il proiettore visivo `mmproj-F16.gguf` del modello (circa 0,7-0,9 GB, SHA-256 verificato): «Cosa vedi?» descrive l'immagine sotto il puntatore in una o due frasi. Con un tuo server aggiungi `"vision": true` a `llm.json`.

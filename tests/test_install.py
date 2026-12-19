@@ -241,8 +241,7 @@ class ScriptTests(unittest.TestCase):
     """Windows PowerShell 5.1 reads BOM-less scripts as ANSI and lacks newer operators."""
 
     def test_scripts_are_ascii_and_powershell_51_compatible(self):
-        for name in ("scripts/install.ps1", "scripts/bootstrap.ps1", "Installa.cmd", "Install.cmd",
-                     "InstallaVoce.cmd", "InstallVoice.cmd"):
+        for name in ("scripts/install.ps1", "scripts/bootstrap.ps1", "Installa.cmd", "Install.cmd", "build.cmd"):
             text = (REPO / name).read_text(encoding="utf-8")
             self.assertTrue(text.isascii(), name)
             if name.endswith(".ps1"):
@@ -259,11 +258,27 @@ class ScriptTests(unittest.TestCase):
         self.assertIn("only-managed", text)
         self.assertIn("--no-registry", text)
 
-    def test_wrappers_call_the_installer(self):
-        self.assertIn(r"scripts\install.ps1", (REPO / "Installa.cmd").read_text())
-        self.assertIn("-VoiceOnly", (REPO / "InstallaVoce.cmd").read_text())
+    def test_one_installer_with_parts(self):
+        body = (REPO / "Installa.cmd").read_text()
+        self.assertIn(r"scripts\install.ps1", body)
+        for word, switch in (("voce", "-VoiceOnly"), ("voice", "-VoiceOnly"), ("ocr", "-Ocr"), ("modello", "-Llm"),
+                             ("model", "-Llm"), ("visione", "-Vision"), ("vision", "-Vision"), ("test", "-Test")):
+            self.assertRegex(body, r'if /i "%%~a"=="' + word + r'" \(?set "\w+=' + switch + '"', word)
         self.assertIn("Installa.cmd", (REPO / "Install.cmd").read_text())
-        self.assertIn("InstallaVoce.cmd", (REPO / "InstallVoice.cmd").read_text())
+        # One installer at the top level: the optional parts are arguments and tray menu items.
+        self.assertEqual(sorted(p.name for p in REPO.glob("*.cmd")), ["Install.cmd", "Installa.cmd", "build.cmd"])
+
+    def test_desktop_builds_with_the_dotnet_sdk(self):
+        text = (REPO / "scripts" / "install.ps1").read_text(encoding="utf-8")
+        for needle in ("'LucyAI.csproj'", "'Directory.Build.props'", "Get-AuthenticodeSignature", "-NoPath",
+                       "NUGET_PACKAGES", "DOTNET_CLI_HOME"):
+            self.assertIn(needle, text)
+        build = (REPO / "build.cmd").read_text()
+        self.assertIn("LucyAI.csproj", build)
+        self.assertIn(r"tests\Tests.csproj", build)
+        props = (REPO / "Directory.Build.props").read_text()
+        self.assertIn("<TargetFramework>net48</TargetFramework>", props)
+        self.assertIn("<LangVersion>latest</LangVersion>", props)
 
 
 if __name__ == "__main__":

@@ -409,12 +409,9 @@ class OcrInstallTests(unittest.TestCase):
         self.assertTrue(text.isascii())
         for needle in ("[switch]$Ocr", "[switch]$Vision", "requirements-ocr-windows.lock", "voice\\ocr.py", "'--vision'"):
             self.assertIn(needle, text)
-        for name, switch in (("InstallaOCR.cmd", "-Ocr"), ("InstallaVisione.cmd", "-Vision")):
-            body = (REPO / name).read_text(encoding="utf-8")
-            self.assertTrue(body.isascii(), name)
-            self.assertIn("scripts\\install.ps1\" " + switch, body)
-        self.assertIn("InstallaOCR.cmd", (REPO / "InstallOCR.cmd").read_text())
-        self.assertIn("InstallaVisione.cmd", (REPO / "InstallVision.cmd").read_text())
+        body = (REPO / "Installa.cmd").read_text(encoding="utf-8")
+        for switch in ("-Ocr", "-Vision"):
+            self.assertIn('set "part=%s"' % switch, body)
 
 
 if __name__ == "__main__":

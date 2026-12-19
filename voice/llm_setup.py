@@ -1,4 +1,4 @@
-"""Optional local language model: one-click setup (InstallaModello.cmd / InstallModel.cmd).
+"""Optional local language model: one-click setup ("Installa.cmd modello" or the tray's Add-ons menu).
 
 Picks a profile from the PC's memory, downloads llama.cpp's Windows build into ``tools\\llama``
 and one Qwen GGUF model into ``models\\llm``, both pinned and checked with SHA-256 (resumable,

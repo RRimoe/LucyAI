@@ -639,7 +639,7 @@ namespace LucyAI
         };
         private static readonly HashSet<string> ShellApps = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "StartMenuExperienceHost", "SearchHost", "SearchApp", "ShellExperienceHost", "TextInputHost",
-            "LockApp", "lucy-panel", "LucyAI"
+            "LockApp", "LucyAI"
         };
 
         internal MemoryWatch(Memory memory)

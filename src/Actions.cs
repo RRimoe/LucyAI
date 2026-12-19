@@ -44,7 +44,7 @@ namespace LucyAI
             return mode == Mode.Observe ? "observe" : mode == Mode.Act ? "act" : "guide";
         }
 
-        // Accepts "observe" and the settings panel's "mode-observe"; null when unknown.
+        // Accepts "observe" and "mode-observe"; null when unknown.
         internal static Mode? ParseMode(string text)
         {
             if (text == null) return null;
