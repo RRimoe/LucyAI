@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, una gattina con una stellina"></p>
 
-# LucyAI · 0.5.1
+# LucyAI · 0.6.0
 
 [English](README.md) · **Italiano**
 
@@ -54,6 +54,8 @@ Scegli **Lingua / Language** dal menu dell’icona vicino all’orologio. Lucy p
 | Breve riepilogo (memoria) | «Cosa ho fatto negli ultimi 10 minuti?» |
 | Memoria accesa, spenta o cancellata | Menu → **Memoria / Memory** → Spenta · Solo in RAM · Anche su disco · Dimentica tutto |
 | Installa le parti facoltative | Menu → **Componenti / Add-ons** |
+| Più azioni in una frase | «Apri Blocco note e ingrandisci» · «Clicca Inserisci, poi clicca Grafico» |
+| Un compito passo per passo (modello locale) | «Come faccio a creare un grafico?» · «Vabbè, fallo tu» · «Aspetta» · «Continua» |
 | Chiudi | Menu → Esci |
 
 Se una scorciatoia è occupata, usa i comandi ritardati del menu e torna nell’app entro tre secondi. Dal menu puoi anche provare o disattivare la voce, scegliere Nicola o Michael e spostare Lucy in alto.
@@ -67,6 +69,17 @@ Chiedi dov’è un comando: Lucy legge i pulsanti, i menu, le schede, le caselle
 Scegli la modalità dal menu (**Modalità / Mode**) o a voce. **Osserva** risponde soltanto: se le chiedi di agire, Lucy dice cosa farebbe e non tocca nulla. **Guidami** (predefinita) evidenzia il comando e aspetta il tuo clic, come sopra; per le azioni su finestre e sistema spiega cosa serve e propone la modalità Agisci. **Agisci** permette a Lucy un piccolo insieme fisso di azioni: premere un comando con un nome nella finestra attiva (tramite UI Automation, con un clic al centro solo se il comando non offre altro), chiudere, ridurre a icona, ingrandire o ripristinare la finestra, passare a un’altra finestra aperta, scorrere, tornare indietro, copiare la selezione, regolare il volume, oppure aprire un’app **solo** dai collegamenti del tuo menu Start (più Calcolatrice, Blocco note, Paint, Strumento di cattura e Foto di Windows). Lucy non scrive testo, non esegue comandi e non apre percorsi arbitrari.
 
 **Sicurezza in modalità Agisci.** Ctrl + Alt + X ferma subito qualsiasi azione. Prima di ogni passo Lucy controlla che in primo piano ci sia ancora la stessa finestra della stessa app; se stai muovendo il mouse o scrivendo aspetta un attimo e poi rinuncia: le tue mani hanno sempre la precedenza. Chiudere una finestra, o premere qualcosa che si chiama invia, elimina, cancella, acquista, paga, ordina, pubblica, esci, disinstalla o «non salvare», richiede un «sì» a voce entro 10 secondi. Lucy rifiuta i campi password, le app avviate come amministratore, i terminali (per Ctrl + C) e le proprie finestre, e chiude le finestre in modo gentile (come la × della barra del titolo), mai terminando un processo. Dopo ogni azione verifica il risultato quando può e te lo dice. Ogni azione viene scritta in una riga (ora, modalità, azione, app, tipo e nome del comando, esito; mai testo digitato o contenuti dei campi) in `%LOCALAPPDATA%\LucyAI\actions.log`, tenuto intorno a 1 MB; aprilo dal menu con **Registro azioni / Action log**.
+
+### Compiti in più passaggi
+
+Molte cose richiedono più di un clic. **Senza nessun modello** puoi chiedere da due a quattro azioni in una frase e Lucy le esegue in ordine: «Apri Blocco note e ingrandisci», «Scorri giù e poi copia», «Clicca Inserisci, poi clicca Grafico». Ogni parte segue le regole della modalità: in Guidami Lucy evidenzia un comando alla volta e aspetta il tuo clic.
+
+**Con il modello locale facoltativo** chiedi come si fa qualcosa, per esempio «Come faccio a creare un grafico?». Lucy evidenzia il primo comando e aspetta il tuo clic. Poi rilegge la finestra e chiede al modello solo il passo successivo, con l’obiettivo e i passi già fatti, fino alla fine. Puoi intervenire quando vuoi:
+
+- «Vabbè, fallo tu»: Lucy preme il comando che ti stava indicando e completa da sola i passi rimanenti, con tutte le regole di sicurezza di Agisci (i passi delicati chiedono sempre un «sì»). Funziona anche dalla modalità Guidami, solo per questo compito; mai in Osserva.
+- «Aspetta» ferma e tiene il compito; «Continua» riprende.
+- Una correzione, come «Aspetta, lo preferisco a torta», aggiorna l’obiettivo e ripianifica.
+- Ctrl + Alt + X, «Basta» o il passaggio a un’altra app chiudono il compito. Un compito si ferma da solo dopo 8 passi o 5 minuti.
 
 ### Leggi e guarda
 
@@ -94,4 +107,4 @@ Il desktop è scritto in C# moderno e WPF e si compila con [.NET SDK](https://do
 
 Usa `build.cmd test` in una sessione Windows interattiva e `python -m unittest discover -s tests` per i test di voce e installazione senza dispositivi. Il test di installazione usa audio sintetico in memoria. Microfono, altoparlanti, monitor a scale diverse e app reali richiedono una prova sul dispositivo. La [CI Windows](.github/workflows/windows.yml) esegue entrambi a ogni push e l’installazione completa con i modelli su richiesta o con `[models]` nel messaggio del commit. Un tag `v*` pubblica lo ZIP della Release.
 
-LucyAI è distribuita con [licenza MIT](LICENSE). I [modelli](README.md#development) sono distribuiti separatamente e hanno licenze proprie (Silero VAD MIT, Parakeet CC-BY-4.0, Kokoro Apache-2.0, Qwen Apache-2.0). La prossima tappa, la 0.6, sono le attività in più passaggi.
+LucyAI è distribuita con [licenza MIT](LICENSE). I [modelli](README.md#development) sono distribuiti separatamente e hanno licenze proprie (Silero VAD MIT, Parakeet CC-BY-4.0, Kokoro Apache-2.0, Qwen Apache-2.0). La prossima tappa, la 0.7, rende Lucy un server MCP, così qualunque assistente locale o cloud può usarne gli strumenti con le stesse regole di sicurezza, e aggiunge le procedure salvate.

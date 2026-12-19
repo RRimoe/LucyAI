@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace LucyAI
+{
+    // 0.6 multi-step tasks. A mission is one goal pursued step by step in the active app:
+    //  - Level 0 (no model): a compound command, "apri Blocco note e ingrandisci", run as a queue;
+    //  - Level 1 (local model): after every step Lucy reads the window again and asks brain.py for the
+    //    single next step, with the goal and what was already done ("closed loop").
+    // Every step goes through the same mode gate and safety checks as a single spoken command.
+    internal sealed class Mission
+    {
+        internal const int MaxSteps = 8;
+        internal const int MaxHistory = 120;
+        internal static readonly TimeSpan Limit = TimeSpan.FromMinutes(5);
+
+        internal string Goal = "";
+        internal readonly List<string> History = new List<string>();
+        internal Queue<Intent> Queue;   // Level 0 only: the remaining parts of a compound command.
+        internal bool MayAct;           // The request asked for an action, so "invoke" plans may act (Act mode).
+        internal bool Hands;            // The user said "fallo tu": Lucy presses the remaining steps herself.
+        internal uint Pid;              // The app the mission belongs to: its dialogs keep it alive.
+        internal DateTime Started;
+        internal string Step = "";      // The step in progress, recorded when it ends.
+
+        internal Mission(string goal, uint pid, DateTime now)
+        {
+            Goal = Clip(Target.Clean(goal), 300);
+            Pid = pid;
+            Started = now;
+        }
+
+        internal static Mission Compound(List<Intent> parts, string heard, uint pid, DateTime now)
+        {
+            var mission = new Mission(heard, pid, now);
+            mission.Queue = new Queue<Intent>(parts);
+            mission.MayAct = true;
+            return mission;
+        }
+
+        internal int Number { get { return History.Count + 1; } }
+
+        internal bool Expired(DateTime now)
+        {
+            return History.Count >= MaxSteps || now - Started > Limit;
+        }
+
+        // A correction while the task runs: "aspetta, lo preferisco a torta" refines the goal.
+        internal void Refine(string words)
+        {
+            string extra = Target.Clean(words);
+            string plain = Intent.Normalize(extra);
+            foreach (string lead in new[] { "aspetta ", "anzi ", "no ", "wait ", "actually ", "no wait " })
+                if (plain.StartsWith(lead, StringComparison.Ordinal) && extra.Length > lead.Length)
+                {
+                    extra = extra.Substring(extra.IndexOf(' ') + 1).TrimStart(',', ' ');
+                    plain = plain.Substring(lead.Length);
+                }
+            Step = ""; // The step in progress is dropped: the plan changes.
+            if (extra.Length == 0) return;
+            Goal = Clip(Goal + " — " + extra, 300);
+        }
+
+        internal void Record(string outcome)
+        {
+            string line = Target.Clean((Step.Length > 0 ? Step + ": " : "") + outcome);
+            Step = "";
+            if (line.Length == 0) return;
+            History.Add(Clip(line, MaxHistory));
+            while (History.Count > MaxSteps) History.RemoveAt(0);
+        }
+
+        // Describes a step for the model in plain English, like "highlighted tab Inserisci".
+        internal static string Describe(string verb, Element element)
+        {
+            return element == null ? verb : verb + " " + (element.Kind ?? "control") + " " + element.Name;
+        }
+
+        // The request for brain.py: the usual payload plus goal, history and step (mission mode).
+        internal string Payload(string words, string app, Snapshot snapshot, int budget)
+        {
+            var extra = new StringBuilder();
+            extra.Append(",\"goal\":").Append(Json.Quote(Goal)).Append(",\"history\":[");
+            for (int i = 0; i < History.Count; i++)
+            {
+                if (i > 0) extra.Append(',');
+                extra.Append(Json.Quote(History[i]));
+            }
+            extra.Append("],\"step\":").Append(Math.Min(Number, MaxSteps)).Append('}');
+            string body = Perception.Payload(words, app, snapshot, Math.Max(1000, budget - extra.Length));
+            return body.Substring(0, body.Length - 1) + extra;
+        }
+
+        private static string Clip(string text, int limit)
+        {
+            return text.Length <= limit ? text : text.Substring(0, limit);
+        }
+    }
+}
