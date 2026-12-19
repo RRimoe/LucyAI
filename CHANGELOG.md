@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.2.0
+
+**File e terminale / Files and terminal**
+- Lucy trova, apre, sposta, copia e rinomina i file e crea cartelle nelle tue cartelle, anche senza modello: «trova il file preventivo», «aprilo», «sposta preventivo.pdf in Documenti», «crea una cartella Fatture sul Desktop». Non cancella e non sovrascrive mai; «annulla l'ultimo spostamento». Find, open, move, copy, rename, new folders; never deletes or overwrites; undo.
+- Comandi del terminale (spenti di default, menu Modalità): «esegui il comando …» mostra il comando intero e lo esegue solo dopo il tuo «sì», ogni volta. Blocca i comandi che cancellano o toccano il sistema; PowerShell nascosta, mai da amministratore, 60 s, Ctrl + Alt + X la ferma. Terminal commands, off by default, always after your yes.
+
+**Web**
+- «cerca Leroy Merlin vicino a me», «cerca su internet…», «apri il sito leroymerlin.it» aprono il browser predefinito (Google, Bing o DuckDuckGo dal menu Web), senza modello. Voice searches open your default browser.
+- Risposte dal web (spente di default, con consenso): «cerca e dimmi…», «cosa dice internet su…», «riassumi questa pagina». Lucy cerca su DuckDuckGo, legge fino a 3 pagine e risponde in poche frasi con le fonti; niente indirizzi di rete locale, limiti di tempo e dimensione, il testo delle pagine non può far fare azioni a Lucy. Opt-in web answers with sources.
+
+**Memoria a lungo termine / Long-term memory**
+- «ricorda che mia moglie si chiama Anna», «cosa sai di me?», «come si chiama mia moglie?», «dimentica la numero 2», «dimentica tutto di me» (con «sì»). Funziona senza modello; menu «Cosa ricordo di te…» per modificare. Remember, list, ask, forget.
+- I ricordi restano sul PC, cifrati (DPAPI); password, PIN, codici, IBAN e numeri di carta vengono rifiutati. I ricordi utili accompagnano le richieste al modello locale: «scrivi una mail al mio capo» usa nome e indirizzo salvati. Al cervello esterno solo se lo scegli. Facts stay encrypted on the PC; sent to an external brain only if you opt in.
+
+**MCP**: nuovi strumenti `find_files`, `file_action`, `run_command`, `web_search`, `web_read`, `remember_fact`, `list_facts`, `forget_fact`, con la tua modalità e le tue conferme. Eight new tools under the same rules.
+
 ## 1.1.0
 
 **Risposte più affidabili / More reliable answers**

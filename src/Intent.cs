@@ -173,6 +173,7 @@ namespace LucyAI
             if (scheduled != null) return scheduled;
             Intent taught = Procedural(s);
             if (taught != null) return taught;
+            if (FileWords.Parse(text) != null) return new Intent("files", text); // 1.2 files: before background jobs and actions.
             Intent job = Background(s, text);
             if (job != null) return job;
             Intent recall = Recall(s);

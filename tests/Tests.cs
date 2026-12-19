@@ -99,6 +99,9 @@ namespace LucyAI
             SpeedTests.Run(Check);
             WhyTests.Run(Check); // 1.1 why
             SensorsTests.Run(Check);
+            FilesTests.Run(Check); // 1.2 files
+            WebTests.Run(Check); // 1.2 web
+            FactsTests.Run(Check); // 1.2 memory
 
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var hud = new Overlay();

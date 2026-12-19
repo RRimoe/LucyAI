@@ -5,7 +5,7 @@
 <p align="center"><b>A local-first AI desktop assistant for Windows that you talk to, write to and give tasks to.</b><br>
 Voice and chat computer control, background work, reminders and an MCP server. Open source, MIT.</p>
 
-<p align="center"><b>English</b> · <a href="README.it.md">Italiano</a> · version 1.1.0</p>
+<p align="center"><b>English</b> · <a href="README.it.md">Italiano</a> · version 1.2.0</p>
 
 ---
 
@@ -37,6 +37,9 @@ Lucy is not affiliated with OpenAI or the OpenClaw project; the names are only t
 - **Remember what happened.** “What did the error say?”, “what app did I have open five minutes ago?”, “go back to the previous window”.
 - **Explain herself.** “Why did you click Save?” and Lucy answers from her action log: who asked, which step of which task, whether you confirmed it.
 - **Suggest, quietly.** Off by default: when a file lands in Downloads, the same error shows up three times, or you copy a date or an email address, Lucy can offer one thing and wait for your “yes”. Never more than one suggestion every 30 minutes, never in full screen or while you type.
+- **Handle your files.** “Find the file invoice”, “open it”, “move invoice.pdf to Documents”, “create a folder Invoices on the Desktop”. Only in your own folders; Lucy never deletes or overwrites, and “undo that” puts the last move back. Optional terminal commands (off by default) always show the full command and wait for your “yes”.
+- **Search the web.** “Find a pharmacy near me” opens your browser. With web search turned on, “search and tell me…” and “summarize this page” read up to three pages and answer with sources.
+- **Remember you.** “Remember that my boss is Marco Rossi, marco@example.com”, “what do you know about me?”. Facts stay encrypted on your PC; “write an email to my boss” uses them.
 - **Be a tool for other AIs.** Turn on the MCP server and Claude Desktop, or any MCP client, can ask Lucy to read the window, press a control, draft an email or write an Excel range, always under your rules.
 
 ## Install on Windows
@@ -69,6 +72,10 @@ Troubleshooting: SmartScreen may warn about the unsigned script (**More info →
 | Memory | “What did the error say?” · “What did I do in the last 10 minutes?” · “Go back to the previous window” |
 | Why did Lucy do that? | “Why did you do that?” · “Why did you click Save?” · “What did you just do?” |
 | Suggestions | Tray → **Suggerimenti / Suggestions** · “Turn on download suggestions” · “Don't ask me again” · “Stop suggestions” |
+| Files | “Find the file invoice” · “Open the second one” · “Move invoice.pdf to Documents” · “Rename it to Report 2025” · “Undo that” |
+| Terminal (off by default) | Tray → Mode → **Comandi del terminale / Terminal commands** · “Run the command Get-Date” → “Yes” |
+| Web | “Find a pharmacy near me” · “Open the website wikipedia.org” · with Tray → **Web → Web search** on: “Search and tell me who won the match” · “Summarize this page” |
+| Long-term memory | “Remember that my wife is called Anna” · “What do you know about me?” · “What's my wife's name?” · “Forget number 2” · Tray → **What I remember…** |
 | Procedures | “Record a procedure” · “Save the procedure as …” · “Run the procedure …” · “What procedures do you know?” |
 | Change mode | Tray → **Modalità / Mode** · chat mode chip · “Act mode” · “Guide me” · “Observe mode” |
 | Confirm a risky step | “Yes” / “No” (within 10 seconds), spoken or typed |
@@ -114,10 +121,10 @@ Tools: `lucy_status`, `read_window`, `highlight_control`, `press_control`, `wind
 
 ## Privacy
 
-- Speech recognition, voice, memory, OCR, vision and the local model all run on your PC. Nothing leaves it unless you connect an external brain or an MCP client yourself.
+- Speech recognition, voice, memory, OCR, vision and the local model all run on your PC. Nothing leaves it unless you connect an external brain or an MCP client, or turn on web search (queries go to DuckDuckGo and the pages' own sites), yourself.
 - No screenshots except the single on-demand picture for “read …” and “what do you see?”, kept in memory or for a moment in a private temporary file. Password fields and Lucy's own windows are blanked first; password managers and banking windows are never read.
 - Memory records app names, window titles and dialog messages only, never keystrokes, field values or documents, and nothing from password managers, banking pages or private browsing. Choose **RAM only** (default), **Also on disk** (encrypted with DPAPI) or **Off** in the tray, and add your own private apps as `"privateApps": "Signal, MyBank"` in `settings.json`.
-- The chat transcript stays in memory and disappears when Lucy quits. Reminders are in `%APPDATA%\LucyAI\tasks.json`, procedures in `procedures.json`.
+- The chat transcript stays in memory and disappears when Lucy quits. Reminders are in `%APPDATA%\LucyAI\tasks.json`, procedures in `procedures.json`. Facts you ask Lucy to remember are in `facts.json`, encrypted with DPAPI; they go to an external brain only if you tick the box for it.
 - Labels on screen can contain private information and may be read aloud: mute or pause before sharing your screen.
 
 ## Limits

@@ -42,10 +42,15 @@ namespace LucyAI
         internal string PrivateApps;
         // 0.7: external assistants (MCP, LucyMcp.exe) may use Lucy's tools. Off by default.
         internal bool Mcp;
+        // 1.2 files: terminal commands (tray → Modalità → Comandi del terminale). Off by default.
+        internal bool Terminal;
         // 1.1 sensors ("Suggerimenti" menu): each off by default; a file without these keys keeps them off.
         internal bool SuggestDownloads, SuggestErrors, SuggestClipboard;
         // "Silenzia per oggi": the local day (yyyy-MM-dd) on which suggestions stay quiet, or "".
         internal string SuggestMutedOn = "";
+        // 1.2 web: answers from the web (html.duckduckgo.com) off by default; the engine «cerca su internet» opens.
+        internal bool WebSearch;
+        internal string SearchEngine = Web.Google;
 
         internal static string FilePath
         {
@@ -115,10 +120,13 @@ namespace LucyAI
             settings.TopRight = Flag(values, "topRight", settings.TopRight);
             settings.FirstRunDone = Flag(values, "firstRunDone", settings.FirstRunDone);
             settings.Mcp = Flag(values, "mcp", settings.Mcp);
+            settings.Terminal = Flag(values, "terminal", false); // 1.2 files
             settings.SuggestDownloads = Flag(values, "suggestDownloads", false);
             settings.SuggestErrors = Flag(values, "suggestErrors", false);
             settings.SuggestClipboard = Flag(values, "suggestClipboard", false);
             if (values.TryGetValue("suggestMutedOn", out value) && IsDay(value)) settings.SuggestMutedOn = value;
+            settings.WebSearch = Flag(values, "webSearch", false); // 1.2 web
+            if (values.TryGetValue("searchEngine", out value) && Web.IsEngine(value)) settings.SearchEngine = value;
             return settings;
         }
 
@@ -147,6 +155,7 @@ namespace LucyAI
             if (!LucyAI.Memory.IsMode(Memory)) Memory = LucyAI.Memory.Ram;
             PrivateApps = String.Join(", ", AppList(PrivateApps));
             if (!IsDay(SuggestMutedOn)) SuggestMutedOn = "";
+            if (!Web.IsEngine(SearchEngine)) SearchEngine = Web.Google; // 1.2 web
         }
 
         // Process names only (letters, digits, space, . _ -), ".exe" dropped, at most 50 of 64 characters.
@@ -180,9 +189,12 @@ namespace LucyAI
                 "  \"memory\": " + Json.Quote(Memory) + ",\n" +
                 "  \"privateApps\": " + Json.Quote(PrivateApps) + ",\n" +
                 "  \"mcp\": " + Bool(Mcp) + ",\n" +
+                "  \"terminal\": " + Bool(Terminal) + ",\n" + // 1.2 files
                 "  \"suggestDownloads\": " + Bool(SuggestDownloads) + ",\n" +
                 "  \"suggestErrors\": " + Bool(SuggestErrors) + ",\n" +
                 "  \"suggestClipboard\": " + Bool(SuggestClipboard) + ",\n" +
+                "  \"webSearch\": " + Bool(WebSearch) + ",\n" +                // 1.2 web
+                "  \"searchEngine\": " + Json.Quote(SearchEngine) + ",\n" +    // 1.2 web
                 "  \"suggestMutedOn\": " + Json.Quote(SuggestMutedOn) + "\n" +
                 "}\n";
         }

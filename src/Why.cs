@@ -58,7 +58,8 @@ namespace LucyAI
             "do-minimize", "do-maximize", "do-restore", "do-close", "do-scroll-up", "do-scroll-down", "do-back", "do-copy",
             "do-volume-up", "do-volume-down", "do-mute",
             "lucy_status", "read_window", "highlight_control", "press_control", "window_action", "open_app", "switch_window",
-            "say", "list_procedures", "run_procedure", "draft_email", "excel_read", "excel_write", "background_status"
+            "say", "list_procedures", "run_procedure", "draft_email", "excel_read", "excel_write", "background_status",
+            "files", "find_files", "file_action", "run_command" // 1.2 files
         };
 
         // --- writing --------------------------------------------------------------------------------
@@ -482,6 +483,14 @@ namespace LucyAI
                 case "volumeup": return done ? Lang.T("ho alzato il volume", "I turned the volume up") : Lang.T("alzare il volume", "turn the volume up");
                 case "volumedown": return done ? Lang.T("ho abbassato il volume", "I turned the volume down") : Lang.T("abbassare il volume", "turn the volume down");
                 case "mute": return done ? Lang.T("ho attivato o tolto il muto", "I toggled mute") : Lang.T("attivare o togliere il muto", "toggle mute");
+                // 1.2 files: the name is a file or folder name, or the first word of a command.
+                case "filemove": return done ? Lang.T("ho spostato ", "I moved ") + quoted : Lang.T("spostare ", "move ") + quoted;
+                case "filecopy": return done ? Lang.T("ho copiato ", "I copied ") + quoted : Lang.T("copiare ", "copy ") + quoted;
+                case "filerename": return done ? Lang.T("ho rinominato ", "I renamed ") + quoted : Lang.T("rinominare ", "rename ") + quoted;
+                case "filemkdir": return done ? Lang.T("ho creato la cartella ", "I created the folder ") + quoted : Lang.T("creare la cartella ", "create the folder ") + quoted;
+                case "fileopen": return done ? Lang.T("ho aperto ", "I opened ") + quoted : Lang.T("aprire ", "open ") + quoted;
+                case "fileundo": return done ? Lang.T("ho rimesso a posto ", "I put back ") + quoted : Lang.T("rimettere a posto ", "put back ") + quoted;
+                case "command": return done ? Lang.T("ho eseguito il comando ", "I ran the command ") + quoted : Lang.T("eseguire il comando ", "run the command ") + quoted;
                 default: return done ? Lang.T("ho fatto «", "I did “") + entry.Verb + Lang.T("»", "”") : entry.Verb;
             }
         }
