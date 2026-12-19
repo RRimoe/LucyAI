@@ -1,6 +1,8 @@
-"""Optional Level-1 planner. Off unless models/llm.json exists.
+"""Optional Level-1 planner. Off unless models/llm.json exists or the user turned on an external brain.
 
-Talks to a local OpenAI-compatible server (llama.cpp ``llama-server``) on a loopback address only,
+Talks to a local OpenAI-compatible server (llama.cpp ``llama-server``) on a loopback address only, or,
+only when the user chose it in the tray menu (brain.json, see load_config), to an external OpenAI-compatible
+server (Ollama or LM Studio on this PC, or an https API), falling back to the local model when it fails,
 and turns a request plus the window's command list into one validated plan:
 {"action": "highlight", "target": "e12", "say": "..."}, {"action": "invoke", "target": "e12", "say": "..."}
 or {"action": "answer", "say": "..."}. "invoke" only asks to press one listed control: the desktop runs it
@@ -20,8 +22,10 @@ travel inside the fenced data block, never in the system text.
 import base64
 import ipaddress
 import json
+import os
 import re
 import secrets
+import ssl
 import time
 import urllib.error
 import urllib.parse
@@ -75,13 +79,151 @@ def loopback(url):
         return False
 
 
-def load_config(path=None):
-    """The one place that says which server and model the planner talks to (models/llm.json).
+# --- Optional external brain (1.0), off by default --------------------------------------------
+# %APPDATA%\LucyAI\brain.json, written only by the desktop app ("Cervello / Brain" in the tray menu):
+# {"mode": "local"|"external", "url": "https://.../v1" or "http://127.0.0.1:11434/v1", "model": "...",
+#  "consent": "<date>", "vision": false}. The API key, if any, is in brain.key next to it, encrypted with
+# Windows DPAPI for the current user; it is read only here, sent only as an Authorization header to that
+# url, and never logged, echoed or put in an error. A remote server must use https; plain http is allowed
+# only on this PC (Ollama, LM Studio). No proxy from the environment and no redirects, as for the local
+# model: a corporate proxy is not supported. Every answer goes through the same validation as before.
+BRAIN_FILE, KEY_FILE = "brain.json", "brain.key"
+BRAIN_TIMEOUT = 35  # Seconds for one request to an external server.
+BRAIN_BUDGET = 80  # Whole plan in external mode, local fallback included: below the desktop's 90-second watchdog.
+EXTERNAL_TOKENS = 1024  # Reply cap for external models; reasoning models need room before the answer.
+MAX_MODEL = 200
+MAX_KEY = 512
+ENTROPY = b"LucyAI.brain.v1"  # Must match the desktop's Brain.Entropy.
+JSON_FORMAT = {"type": "json_object"}
+last_brain = "local"  # Which brain answered the last plan/describe: "local", "external" or "external-failed".
+on_status = None  # Optional callback(state), set by the worker: "external-failed" is reported at once.
+_COMPAT = {}  # (url, model) -> request tweaks an external server asked for with a 400 reply.
 
-    Loopback only. An optional external endpoint (off by default) would be added here and only here: an
-    explicit opt-in flag, an API key header, and a separate allow rule; complete() and describe() just use
-    config["url"] and config["model"].
+
+class _Secret:
+    """An API key that never shows up in repr(), str() or a traceback's locals."""
+    __slots__ = ("value",)
+
+    def __init__(self, value):
+        self.value = value
+
+    def __repr__(self):
+        return "<hidden>"
+
+    __str__ = __repr__
+
+
+def allowed(url, external=False):
+    """The endpoint rule. Local model: loopback only. External brain: also https to any named host.
+
+    Never: other schemes, user:password in the URL, a query or a fragment, plain http off this PC.
     """
+    if not isinstance(url, str):
+        return False
+    try:
+        parts = urllib.parse.urlsplit(url)
+        host, _ = parts.hostname, parts.port
+    except ValueError:
+        return False
+    if parts.query or parts.fragment or "#" in url or any(c.isspace() or not c.isprintable() for c in url):
+        return False
+    if loopback(url):
+        return True
+    return bool(external and parts.scheme == "https" and host and not parts.username and not parts.password
+                and "%" not in host)
+
+
+def brain_folder():
+    """%APPDATA%\\LucyAI, where the desktop keeps settings.json and brain.json; None when unknown."""
+    appdata = os.environ.get("APPDATA")
+    return Path(appdata) / "LucyAI" if appdata else None
+
+
+def _unprotect(data):
+    """DPAPI CryptUnprotectData for the current Windows user, or None (also on other systems)."""
+    if os.name != "nt":
+        return None
+    import ctypes
+    from ctypes import wintypes
+
+    class Blob(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("data", ctypes.POINTER(ctypes.c_char))]
+
+    def blob(raw):
+        buffer = ctypes.create_string_buffer(raw, max(1, len(raw)))
+        return Blob(len(raw), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_char))), buffer
+
+    crypt32, kernel32 = ctypes.windll.crypt32, ctypes.windll.kernel32
+    kernel32.LocalFree.argtypes = [ctypes.c_void_p]
+    kernel32.LocalFree.restype = ctypes.c_void_p
+    source, keep1 = blob(bytes(data))
+    entropy, keep2 = blob(ENTROPY)
+    output = Blob()
+    if not crypt32.CryptUnprotectData(ctypes.byref(source), None, ctypes.byref(entropy), None, None, 0x1,
+                                      ctypes.byref(output)):
+        return None
+    try:
+        return ctypes.string_at(output.data, output.size)
+    finally:
+        kernel32.LocalFree(ctypes.cast(output.data, ctypes.c_void_p))
+
+
+def clean_key(value):
+    """An API key as a header may carry it: printable ASCII without spaces, 1..MAX_KEY characters."""
+    if not isinstance(value, str):
+        return None
+    value = value.strip()
+    if not value or len(value) > MAX_KEY or any(not 33 <= ord(c) <= 126 for c in value):
+        return None
+    return value
+
+
+def load_key(folder):
+    """The saved API key (decrypted), or None. Never raises."""
+    try:
+        path = Path(folder) / KEY_FILE
+        if not path.is_file() or path.stat().st_size > 8192:
+            return None
+        plain = _unprotect(path.read_bytes())
+        return clean_key(plain.decode("utf-8")) if plain else None
+    except Exception:
+        return None
+
+
+def clean_model(value):
+    if not isinstance(value, str):
+        return ""
+    value = value.strip()
+    return value if 0 < len(value) <= MAX_MODEL and all(c.isprintable() for c in value) else ""
+
+
+def load_external(folder=None):
+    """The external brain from brain.json when the user chose it, else None. Never raises."""
+    try:
+        folder = Path(folder) if folder else brain_folder()
+        if folder is None:
+            return None
+        path = folder / BRAIN_FILE
+        if not path.is_file() or path.stat().st_size > 65536:
+            return None
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(data, dict) or data.get("mode") != "external":
+            return None
+        url, model, consent = data.get("url"), clean_model(data.get("model")), data.get("consent")
+        if not isinstance(url, str) or not model or not isinstance(consent, str) or not consent.strip():
+            return None
+        url = url.strip().rstrip("/")
+        if not allowed(url, True):
+            return None
+        key = load_key(folder)
+        return {"url": url, "model": model, "external": True, "vision": data.get("vision") is True,
+                **({"key": _Secret(key)} if key else {})}
+    except Exception:
+        return None
+
+
+def load_local(path=None):
+    """The local model from models/llm.json: loopback only, or None."""
     try:
         config = json.loads(Path(path or CONFIG).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -91,7 +233,27 @@ def load_config(path=None):
     url, model = config.get("url"), config.get("model", "")
     if not isinstance(url, str) or not isinstance(model, str) or not loopback(url):
         return None
-    return {"url": url.rstrip("/"), "model": model}
+    result = {"url": url.rstrip("/"), "model": model}
+    if type(config.get("ctx")) is int and config["ctx"] > 0:
+        result["ctx"] = config["ctx"]  # Lets a fallback request be trimmed to fit a small model.
+    return result
+
+
+def load_config(path=None, folder=None):
+    """The one place that says which server and model the planner talks to.
+
+    With a path: that llm.json only (local, loopback). Without: the external brain when the user turned it
+    on in brain.json (with the local model, if any, as "fallback"), otherwise models/llm.json.
+    complete() and describe() just use what this returns.
+    """
+    local = load_local(path)
+    if path is not None:
+        return local
+    external = load_external(folder)
+    if external is None:
+        return local
+    external["fallback"] = local
+    return external
 
 
 def clean(value, limit):
@@ -363,59 +525,195 @@ def validate(content, ids, mission=False):
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
-        return None  # A redirect could leave the machine.
+        return None  # A redirect could leave the machine, or take the key to another host.
 
 
 def _opener():
-    # No proxies from the environment either: screen content must stay on loopback.
-    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
+    # No proxies from the environment either: screen content goes only where the user chose.
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect,
+                                       urllib.request.HTTPSHandler(context=ssl.create_default_context()))
 
 
-def complete(config, conversation, deadline, tokens=160):
-    """One chat completion from the loopback server: the reply text, or None.
+def _report(state):
+    global last_brain
+    last_brain = state
+    try:
+        if on_status is not None:
+            on_status(state)
+    except Exception:
+        pass
 
-    llama-server answers 503 while it is still loading the model, and the port is closed for a moment
-    right after Lucy starts it: both are retried until the deadline. Nothing else is retried here.
+
+def _request(config, body, timeout):
+    """One POST to the configured server's /chat/completions: the reply's text (or None). Raises on errors.
+
+    The endpoint rule is checked here, for every request: loopback, or https when the user chose an
+    external brain. The key goes only into this header, only for an external brain.
     """
-    body = {
-        "model": config["model"], "messages": conversation,
-        "temperature": 0, "max_tokens": tokens, "stream": False,
-        # llama-server turns this into a JSON grammar, so even small models emit a parsable object.
-        "response_format": {"type": "json_object"},
-        # Qwen3 / Qwen3.5 chat templates: answer directly, without a thinking block.
-        "chat_template_kwargs": {"enable_thinking": False},
-    }
-    data = json.dumps(body).encode("utf-8")
+    external = config.get("external") is True
+    if not allowed(config.get("url"), external):
+        raise ValueError("endpoint not allowed")
+    headers = {"Content-Type": "application/json"}
+    if external:
+        headers["User-Agent"] = "LucyAI"
+        key = config.get("key")
+        if isinstance(key, _Secret) and clean_key(key.value):
+            headers["Authorization"] = "Bearer " + key.value
+    call = urllib.request.Request(config["url"] + "/chat/completions", data=json.dumps(body).encode("utf-8"),
+                                  headers=headers, method="POST")
+    with _opener().open(call, timeout=timeout) as response:
+        if response.status != 200:
+            raise ValueError("status")
+        reply = json.loads(response.read(1 << 20).decode("utf-8"))
+    content = reply["choices"][0]["message"]["content"]
+    return content if isinstance(content, str) else None
+
+
+def _local(config, body, deadline, timeout):
+    """The local llama-server: answers 503 while it loads the model, and the port is closed for a moment
+    right after Lucy starts it: both are retried until the deadline. Nothing else is retried."""
     while True:
         left = deadline - time.monotonic()
         if left <= 0:
             return None
-        call = urllib.request.Request(
-            config["url"] + "/chat/completions", data=data,
-            headers={"Content-Type": "application/json"}, method="POST")
         try:
-            with _opener().open(call, timeout=min(TIMEOUT, left)) as response:
-                if response.status != 200:
-                    return None
-                reply = json.loads(response.read(1 << 20).decode("utf-8"))
-            content = reply["choices"][0]["message"]["content"]
-            return content if isinstance(content, str) else None
+            return _request(config, body, min(timeout, left))
         except urllib.error.HTTPError as error:
             if error.code != 503:
                 return None
         except urllib.error.URLError as error:
             if not isinstance(error.reason, ConnectionRefusedError):
                 return None
+        except Exception:
+            return None
         time.sleep(min(1.0, max(0.0, deadline - time.monotonic())))
+
+
+def _tweak(body, tweaks):
+    body = dict(body)
+    if "no_format" in tweaks:
+        body.pop("response_format", None)
+    if "no_temperature" in tweaks:
+        body.pop("temperature", None)
+    if "completion_tokens" in tweaks and "max_tokens" in body:
+        body["max_completion_tokens"] = body.pop("max_tokens")
+    return body
+
+
+def _external(config, body, deadline):
+    """The external brain: the reply's text, or None when it failed (network, key, timeout, refusal).
+
+    Sets config["error"] to a fixed reason code, never to the server's words. One retry only, after a
+    400 that may mean "this field is not supported here" (response_format, temperature, max_tokens).
+    """
+    known = (config["url"], config["model"])
+    tweaks = set(_COMPAT.get(known, ()))
+    for attempt in range(2):
+        left = deadline - time.monotonic()
+        if left < 1:
+            config["error"] = "timeout"
+            return None
+        try:
+            content = _request(config, _tweak(body, tweaks), min(BRAIN_TIMEOUT, left))
+            if content is None or not content.strip():
+                config["error"] = "empty"
+                return None
+            return content
+        except urllib.error.HTTPError as error:
+            config["error"] = {401: "auth", 403: "auth", 404: "model", 429: "busy"}.get(error.code, "server")
+            if error.code != 400 or attempt:
+                return None
+            try:
+                said = error.read(4096).decode("utf-8", "replace").lower()
+            except Exception:
+                said = ""
+            tweaks |= {"no_format"} | ({"no_temperature"} if "temperature" in said else set()) \
+                | ({"completion_tokens"} if "max_tokens" in said else set())
+            _COMPAT[known] = frozenset(tweaks)
+        except ValueError as error:
+            config["error"] = "url" if str(error) == "endpoint not allowed" else "reply"
+            return None
+        except (urllib.error.URLError, OSError):
+            config["error"] = "network"  # Also timeouts and certificate errors.
+            return None
+        except Exception:
+            config["error"] = "reply"
+            return None
+    return None
+
+
+def _unthink(content):
+    """Some external models put their reasoning in <think>...</think> before the answer."""
+    end = content.rfind("</think>")
+    return content[end + len("</think>"):] if end >= 0 else content
+
+
+def fit(conversation, ctx, tokens):
+    """Drops listed controls from the end of the data block until the prompt fits a small model's context
+    (about 3 characters a token). Used when a request built for an external brain falls back to the local
+    model. Messages without a data block, or that already fit, come back unchanged."""
+    if type(ctx) is not int or ctx <= 0:
+        return conversation
+    limit = max(2000, (ctx - tokens - 256) * 3)
+    total = sum(len(m["content"]) for m in conversation if isinstance(m.get("content"), str))
+    if total <= limit:
+        return conversation
+    result = [dict(m) for m in conversation]
+    for message in reversed(result):
+        if message.get("role") != "user" or not isinstance(message.get("content"), str) or "<<<DATA-" not in message["content"]:
+            continue
+        lines = message["content"].split("\n")
+        index = len(lines) - 2  # The last line closes the fence.
+        while total > limit and index > 0 and lines[index].startswith('{"id": "e'):
+            total -= len(lines[index]) + 1
+            del lines[index]
+            index -= 1
+        message["content"] = "\n".join(lines)
+        break
+    return result
+
+
+def complete(config, conversation, deadline, tokens=160):
+    """One chat completion: the reply text, or None.
+
+    Local model: as before. External brain: tried first; if it fails (network, key, timeout) the local
+    model answers instead when there is one, and "external-failed" is reported once. The caller validates
+    whatever comes back exactly the same way: it is untrusted model output either way.
+    """
+    body = {"model": config["model"], "messages": conversation, "temperature": 0, "max_tokens": tokens,
+            "stream": False}
+    external = config.get("external") is True
+    local = config.get("fallback") if external else config
+    if external and config.get("used") != "external-failed":
+        until = deadline - (BUDGET if local else 0)  # Leave the local model its usual time.
+        if until - time.monotonic() >= 2:
+            content = _external(config, dict(body, max_tokens=max(tokens, EXTERNAL_TOKENS),
+                                             response_format=JSON_FORMAT), until)
+            if content is not None:
+                config["used"] = "external"
+                _report("external")
+                return _unthink(content)
+            config["used"] = "external-failed"
+            _report("external-failed")
+    if not local:
+        return None
+    return _local(local, dict(body, model=local["model"], messages=fit(conversation, local.get("ctx"), tokens),
+                              # llama-server turns this into a JSON grammar, so even small models emit an object.
+                              response_format=JSON_FORMAT,
+                              # Qwen3 / Qwen3.5 chat templates: answer directly, without a thinking block.
+                              chat_template_kwargs={"enable_thinking": False}), deadline, TIMEOUT)
 
 
 def plan(request, config=None):
     """Return a validated plan dict or None. Never raises. Asks once more after an invalid reply."""
+    global last_brain
+    last_brain = "local"
     try:
-        deadline = time.monotonic() + BUDGET
         config = config or load_config()
+        external = bool(config) and config.get("external") is True
+        deadline = time.monotonic() + (BRAIN_BUDGET if external else BUDGET)
         request = sanitize(request)
-        if not config or not request or not loopback(config["url"]):
+        if not config or not request or not allowed(config["url"], external):
             return None
         mission = is_mission(request)
         if not (request["goal"] if mission else request["text"]):
@@ -434,6 +732,34 @@ def plan(request, config=None):
         return validate(complete(config, conversation, deadline, tokens), ids, mission)
     except Exception:
         return None
+
+
+PROBE_BUDGET = 30
+
+
+def probe(request):
+    """The "Test" button of the external brain dialog: one tiny completion with the url, model and key the
+    user typed (not saved yet). Returns "ok" or a fixed reason code: url, model, auth, network, timeout,
+    busy, server, reply, empty. Nothing the server says is passed on. Never raises."""
+    try:
+        if not isinstance(request, dict):
+            return "url"
+        url = request.get("url").strip().rstrip("/") if isinstance(request.get("url"), str) else ""
+        model = clean_model(request.get("model"))
+        if not allowed(url, True):
+            return "url"
+        if not model:
+            return "model"
+        key = clean_key(request.get("key"))
+        config = {"url": url, "model": model, "external": True, **({"key": _Secret(key)} if key else {})}
+        conversation = [{"role": "system", "content": 'Reply with exactly this JSON object: {"ok":true}'},
+                        {"role": "user", "content": "ping"}]
+        body = {"model": model, "messages": conversation, "temperature": 0, "max_tokens": EXTERNAL_TOKENS,
+                "stream": False, "response_format": JSON_FORMAT}
+        return "ok" if _external(config, body, time.monotonic() + PROBE_BUDGET) is not None \
+            else config.get("error", "server")
+    except Exception:
+        return "server"
 
 
 # --- Optional vision (level 4): "cosa vedi?" / "what do you see?" -------------------------------
@@ -480,11 +806,13 @@ def vision_messages(data, lang, question):
 
 
 def vision_body(config, data, lang, question):
-    return {
+    body = {
         "model": config["model"], "messages": vision_messages(data, lang, question),
         "temperature": 0, "max_tokens": SEE_TOKENS, "stream": False,
-        "chat_template_kwargs": {"enable_thinking": False},
     }
+    if config.get("external") is not True:  # A llama.cpp field: other servers may refuse it.
+        body["chat_template_kwargs"] = {"enable_thinking": False}
+    return body
 
 
 def validate_seen(content):
@@ -506,35 +834,39 @@ def validate_seen(content):
     return text
 
 
+def vision_config(config=None):
+    """Vision stays on the local model unless brain.json marks the external model "vision": true."""
+    config = config or load_config()
+    if config and config.get("external") is True and config.get("vision") is not True:
+        return config.get("fallback")
+    return config
+
+
 def describe(data, lang="it", question="", config=None):
-    """Short description of a screen capture from the local vision model, or None. Never raises."""
+    """Short description of a screen capture from the vision model, or None. Never raises."""
+    global last_brain
+    last_brain = "local"
     try:
-        deadline = time.monotonic() + SEE_BUDGET
-        config = config or load_config()
+        config = vision_config(config)
+        external = bool(config) and config.get("external") is True
+        deadline = time.monotonic() + (BRAIN_BUDGET if external else SEE_BUDGET)
         size = png_size(data)
-        if not config or not loopback(config["url"]) or size is None or len(data) > MAX_IMAGE \
+        if not config or not allowed(config["url"], external) or size is None or len(data) > MAX_IMAGE \
                 or not (0 < size[0] <= MAX_SIDE and 0 < size[1] <= MAX_SIDE):
             return None
-        body = json.dumps(vision_body(config, data, "it" if lang == "it" else "en", question)).encode("utf-8")
-        while True:
-            left = deadline - time.monotonic()
-            if left <= 0:
+        body = vision_body(config, data, "it" if lang == "it" else "en", question)
+        if external:
+            local = config.get("fallback")
+            until = deadline - (SEE_BUDGET if local else 0)
+            content = _external(config, dict(body, max_tokens=EXTERNAL_TOKENS), until) \
+                if until - time.monotonic() >= 2 else None
+            if content is not None:
+                _report("external")
+                return validate_seen(_unthink(content))
+            _report("external-failed")
+            if not local:
                 return None
-            call = urllib.request.Request(
-                config["url"] + "/chat/completions", data=body,
-                headers={"Content-Type": "application/json"}, method="POST")
-            try:
-                with _opener().open(call, timeout=min(TIMEOUT + 10, left)) as response:
-                    if response.status != 200:
-                        return None
-                    reply = json.loads(response.read(1 << 20).decode("utf-8"))
-                return validate_seen(reply["choices"][0]["message"]["content"])
-            except urllib.error.HTTPError as error:
-                if error.code != 503:  # 503: llama-server is still loading the model.
-                    return None
-            except urllib.error.URLError as error:
-                if not isinstance(error.reason, ConnectionRefusedError):
-                    return None
-            time.sleep(min(1.0, max(0.0, deadline - time.monotonic())))
+            config, body = local, dict(body, model=local["model"], chat_template_kwargs={"enable_thinking": False})
+        return validate_seen(_local(config, body, deadline, TIMEOUT + 10))
     except Exception:
         return None

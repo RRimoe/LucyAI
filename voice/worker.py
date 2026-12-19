@@ -168,13 +168,29 @@ def planner():
     return brain
 
 
+def brain_status(module, cancel, ticket):
+    """1.0 external brain: "brain external-failed" as soon as it fails (the desktop may start the local model
+    for the fallback and tells the user once), "brain external" when it answered. Nothing for the local model."""
+    if hasattr(module, "on_status"):
+        module.on_status = lambda state: None if cancel.is_set() or state == "external" else emit(ticket, "brain " + state)
+
+
+def brain_used(module, cancel, ticket):
+    if not cancel.is_set() and getattr(module, "last_brain", None) == "external":
+        emit(ticket, "brain external")
+
+
 def think(cancel, ticket, encoded):
+    module = None
     try:
-        result = planner().plan(json.loads(base64.b64decode(encoded).decode("utf-8")))
+        module = planner()
+        brain_status(module, cancel, ticket)
+        result = module.plan(json.loads(base64.b64decode(encoded).decode("utf-8")))
     except Exception:
         result = None
     if cancel.is_set():
         return
+    brain_used(module, cancel, ticket)
     if result:
         emit(ticket, "plan " + base64.b64encode(json.dumps(result).encode()).decode())
     else:
@@ -222,17 +238,32 @@ def read_text(cancel, ticket, encoded):
 
 def see(cancel, ticket, encoded):
     """Optional vision: replies "seen <base64 json {"say": ...}>" or "seen-none"."""
+    module = None
     try:
         request, data = capture_request(encoded)
-        say = planner().describe(data, request.get("lang"), request.get("question"))
+        module = planner()
+        brain_status(module, cancel, ticket)
+        say = module.describe(data, request.get("lang"), request.get("question"))
     except Exception:
         say = None
     if cancel.is_set():
         return
+    brain_used(module, cancel, ticket)
     if say:
         emit(ticket, "seen " + base64.b64encode(json.dumps({"say": say}).encode()).decode())
     else:
         emit(ticket, "seen-none")
+
+
+def probe(cancel, ticket, encoded):
+    """The external brain dialog's Test button: replies "probe ok" or "probe-none <reason code>".
+    The request carries the key the user typed: it is never echoed, logged or stored here."""
+    try:
+        result = planner().probe(json.loads(base64.b64decode(encoded).decode("utf-8")))
+    except Exception:
+        result = "server"
+    if not cancel.is_set():
+        emit(ticket, "probe ok" if result == "ok" else "probe-none " + (result if re.fullmatch(r"[a-z]{1,12}", str(result)) else "server"))
 
 
 def check():
@@ -279,6 +310,8 @@ def serve():
                 read_text(cancel, ticket, args[0])
             elif command == "see":
                 see(cancel, ticket, args[0])
+            elif command == "probe":
+                probe(cancel, ticket, args[0])
             else:
                 speak(cancel, ticket, args[0], args[1], command == "duplex")
         except Exception as error:

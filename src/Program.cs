@@ -170,7 +170,7 @@ namespace LucyAI
                 new Forms.MenuItem("LucyAI   ·   0.7.1") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
-                new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(),
+                new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), BrainMenu(),
                 logItem, installItem, addonsMenu, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
                 new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
             });
@@ -243,6 +243,7 @@ namespace LucyAI
             actItem.Text = Lang.T("Agisci (posso cliccare per te)", "Act (I may click for you)");
             logItem.Text = Lang.T("Registro azioni", "Action log");
             LocalizeMemory();
+            LocalizeBrain();
             italianItem.Checked = !Lang.English;
             englishItem.Checked = Lang.English;
             inspectItem.Text = Lang.T("Ispeziona tra 3 secondi", "Inspect in 3 seconds");
@@ -474,6 +475,7 @@ namespace LucyAI
         private void OnVoice(string message)
         {
             if (disposed) return;
+            if (BrainMessage(message)) return; // 1.0 external brain: status and Test replies, also while paused.
             if (session.Paused) return;
             if (session.Window != Native.GetForegroundWindow()) { Sync(false); return; }
             if (message == "no-voice") {
@@ -775,9 +777,9 @@ namespace LucyAI
             ponderingAct = current.MayAct || current.Hands;
             ponderingMission = true;
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"),
-                Lang.T("Passo ", "Step ") + current.Number + "    ·    " + Lang.T("Modello locale", "Local model"), 30);
-            localModel.Start();
-            voice.Think(current.Payload(words, app, snapshot, 12000));
+                Lang.T("Passo ", "Step ") + current.Number + "    ·    " + BrainLabel(false), 30);
+            if (!brain.Active) localModel.Start(); // External brain: started only if it fails (BrainMessage).
+            voice.Think(current.Payload(words, app, snapshot, PlanBudget()));
         }
 
         // A step finished: remember it and, after a moment, look at the window again.
@@ -929,6 +931,124 @@ namespace LucyAI
             catch (Exception) { Notify(exe); }
         }
 
+        // --- 1.0 optional external brain (Brain.cs, BrainDialog.cs, voice\brain.py) ------------------
+        // Off by default. "Cervello / Brain" in the tray: Locale / Esterno… / Configura cervello esterno….
+        // Only url, model and host appear here or in MCP; the key stays DPAPI-encrypted in brain.key.
+
+        private BrainConfig brain = BrainConfig.Load();
+        private Forms.MenuItem brainMenu, brainLocal, brainExternal, brainSetup;
+        private BrainDialog brainDialog;
+        private bool brainWarned;
+
+        private Forms.MenuItem BrainMenu()
+        {
+            voice.ExternalBrain = brain.Active;
+            brainLocal = new Forms.MenuItem("", delegate { SetBrain(false); }) { RadioCheck = true };
+            brainExternal = new Forms.MenuItem("", delegate { SetBrain(true); }) { RadioCheck = true };
+            brainSetup = new Forms.MenuItem("", delegate { OpenBrainDialog(); });
+            brainMenu = new Forms.MenuItem("Cervello / Brain", new[] { brainLocal, brainExternal, new Forms.MenuItem("-"), brainSetup });
+            return brainMenu;
+        }
+
+        private void LocalizeBrain()
+        {
+            brainLocal.Checked = !brain.Active;
+            brainExternal.Checked = brain.Active;
+            brainLocal.Text = Lang.T("Locale (sul PC)", "Local (on this PC)");
+            brainExternal.Text = brain.Configured ? Lang.T("Esterno · ", "External · ") + brain.Host : Lang.T("Esterno…", "External…");
+            brainSetup.Text = Lang.T("Configura cervello esterno…", "Set up external brain…");
+        }
+
+        private bool ExternalVision { get { return brain.Active && brain.Vision; } }
+
+        // Footer of the "thinking" bubble: which brain answers.
+        private string BrainLabel(bool see)
+        {
+            if (brain.Active && (!see || brain.Vision)) return Lang.T("Cervello esterno · ", "External brain · ") + brain.Host;
+            return Lang.T("Modello locale", "Local model");
+        }
+
+        // Characters of screen data per plan: smaller for the 2B profile (4096-token context).
+        private int PlanBudget()
+        {
+            int ctx = 0;
+            try
+            {
+                var info = new System.IO.FileInfo(localModel.ConfigPath);
+                if (info.Exists && info.Length <= Settings.MaxBytes) ctx = BrainConfig.ContextOf(System.IO.File.ReadAllText(localModel.ConfigPath));
+            }
+            catch (Exception) { }
+            return BrainConfig.PayloadBudget(brain.Active, ctx);
+        }
+
+        // Choosing local never deletes the saved url, model or key.
+        private void SetBrain(bool external)
+        {
+            if (external && !brain.Configured) { OpenBrainDialog(); return; }
+            brain.Mode = external ? BrainConfig.External : BrainConfig.Local;
+            brain.Save();
+            ApplyBrain();
+            Notify(external ? Lang.T("Cervello esterno attivo: ", "External brain on: ") + brain.Host
+                            : Lang.T("Lucy usa solo il cervello locale, sul PC.", "Lucy uses only the local brain, on this PC."));
+        }
+
+        private void ApplyBrain()
+        {
+            voice.ExternalBrain = brain.Active;
+            brainWarned = false;
+            LocalizeMenu();
+        }
+
+        private void OpenBrainDialog()
+        {
+            if (disposed) return;
+            if (brainDialog != null) { brainDialog.Activate(); return; }
+            brainDialog = new BrainDialog(brain, BrainConfig.HasKey());
+            brainDialog.TestRequested += delegate(string url, string model, string key) {
+                if (!voice.Ready) { brainDialog.ShowTest(BrainConfig.ProbeText("voice"), false); return; }
+                // null: the saved key; "": none (the user asked to delete it).
+                if (key == null) key = BrainConfig.LoadKey(BrainConfig.KeyPath, new Dpapi(BrainConfig.KeyPurpose));
+                voice.Probe(url, model, key);
+            };
+            brainDialog.Saved += delegate(BrainConfig config, string key, bool dropKey) {
+                bool keyOk = true;
+                if (key != null) keyOk = BrainConfig.SaveKey(key, BrainConfig.KeyPath, new Dpapi(BrainConfig.KeyPurpose));
+                else if (dropKey) BrainConfig.DeleteKey(BrainConfig.KeyPath);
+                brain = config;
+                bool saved = brain.Save();
+                ApplyBrain();
+                Notify(!saved || !keyOk ? Lang.T("Non riesco a salvare la configurazione del cervello.", "I can’t save the brain configuration.")
+                                        : Lang.T("Cervello esterno attivo: ", "External brain on: ") + brain.Host);
+            };
+            brainDialog.Closed += delegate { brainDialog = null; };
+            brainDialog.Show();
+            brainDialog.Activate();
+        }
+
+        // Worker lines about the brain: "brain external", "brain external-failed", "probe ok", "probe-none <code>".
+        private bool BrainMessage(string message)
+        {
+            if (message == "probe ok" || message.StartsWith("probe-none", StringComparison.Ordinal))
+            {
+                if (brainDialog != null)
+                {
+                    bool ok = message == "probe ok";
+                    brainDialog.ShowTest(BrainConfig.ProbeText(ok ? "ok" : message.Substring("probe-none".Length).Trim()), ok);
+                }
+                return true;
+            }
+            if (message == "brain external") { brainWarned = false; return true; }
+            if (message != "brain external-failed") return message.StartsWith("brain ", StringComparison.Ordinal);
+            bool local = localModel.Start() || System.IO.File.Exists(localModel.ConfigPath); // brain.py is already waiting for it.
+            if (!brainWarned)
+            {
+                brainWarned = true;
+                Notify(local ? Lang.T("Il cervello esterno non risponde: per ora uso il modello locale.", "The external brain is not answering: I’m using the local model for now.")
+                             : Lang.T("Il cervello esterno non risponde. Controlla la connessione o la chiave nel menu Cervello.", "The external brain is not answering. Check the connection or the key in the Brain menu."));
+            }
+            return true;
+        }
+
         // One tool call from LucyMcp.exe, on the desktop thread. reply must be called exactly once
         // (McpHost drops later calls). Actions go through the same gates as spoken requests.
         private void OnMcp(string tool, IDictionary<string, object> args, Action<Dictionary<string, object>> reply)
@@ -941,7 +1061,8 @@ namespace LucyAI
             {
                 case "lucy_status":
                     reply(McpHost.Ok(Actions.Key(mode), MiniJson.Map("mode", Actions.Key(mode), "app", app, "paused", session.Paused,
-                        "language", Lang.T("it", "en"), "speech", voice.Ready, "local_model", voice.Planner, "busy", mission != null || watch != null)));
+                        "language", Lang.T("it", "en"), "speech", voice.Ready, "local_model", voice.Planner, "busy", mission != null || watch != null,
+                        "brain", brain.Active ? BrainConfig.External : BrainConfig.Local, "brain_host", brain.Active ? brain.Host : "")));
                     return;
                 case "read_window":
                     External(Lang.T("Guarda i comandi", "Reading the commands"));
@@ -1494,10 +1615,10 @@ namespace LucyAI
             pondering = snapshot;
             ponderingAct = mayAct;
             ponderingMission = false;
-            overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"), Lang.T("Modello locale", "Local model"), 30);
+            overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"), BrainLabel(false), 30);
             // Starts llama-server on demand when "Installa.cmd modello" configured one; brain.py waits for it.
-            localModel.Start();
-            voice.Think(Perception.Payload(heard, app, snapshot, 12000));
+            if (!brain.Active) localModel.Start(); // External brain: started only if it fails (BrainMessage).
+            voice.Think(Perception.Payload(heard, app, snapshot, PlanBudget()));
         }
 
         private void OnPlan(string message)
@@ -1745,7 +1866,7 @@ namespace LucyAI
             job.Window = hwnd;
             string refusal = Capture.Refusal(pid == Input.Self, Desktop.Title(hwnd), app);
             if (refusal != null) { ReadFailed(job, refusal); return; }
-            if (kind == "see" && !(voice.Planner && localModel.Vision)) { ReadFailed(job, "vision-off"); return; }
+            if (kind == "see" && !(voice.Planner && (localModel.Vision || ExternalVision))) { ReadFailed(job, "vision-off"); return; }
             if (kind != "see" && !CanReadText) { ReadFailed(job, "ocr-off"); return; }
             var position = Forms.Cursor.Position;
             job.Pointer = new System.Drawing.Point(position.X, position.Y);
@@ -1828,11 +1949,12 @@ namespace LucyAI
                         readingTimer.Tick += delegate { EndReading(); };
                     }
                     readingTimer.Stop();
+                    readingTimer.Interval = TimeSpan.FromSeconds(voice.ExternalBrain ? Voice.ExternalThinkSeconds + 5 : 50);
                     readingTimer.Start();
                     if (kind == "see")
                     {
-                        overlay.Message("LUCY", app, Lang.T("Guardo l’immagine…", "Looking at the picture…"), Lang.T("Modello locale", "Local model"), 40);
-                        localModel.Start();
+                        overlay.Message("LUCY", app, Lang.T("Guardo l’immagine…", "Looking at the picture…"), BrainLabel(true), 40);
+                        if (!ExternalVision) localModel.Start();
                         voice.See(file, lang, job.Heard);
                     }
                     else voice.Read(file, lang);
@@ -2091,6 +2213,7 @@ namespace LucyAI
             taskTimer.Stop();
             recordTimer.Stop();
             mcp.Dispose();
+            if (brainDialog != null) brainDialog.Close();
             voice.Dispose();
             localModel.Dispose();
             if (canTalk) Native.UnregisterHotKey(overlay.Handle, TalkKey);

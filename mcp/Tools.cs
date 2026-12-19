@@ -45,7 +45,8 @@ namespace LucyAI
         {
             return new List<object> {
                 Tool("lucy_status", "Lucy status",
-                    "Lucy's mode (observe, guide or act), the app in front, whether she is paused and which local parts are installed.",
+                    "Lucy's mode (observe, guide or act), the app in front, whether she is paused, which local parts are installed " +
+                    "and which brain plans her steps (brain: local or external, brain_host: the external server's host).",
                     Schema(), true, false),
                 Tool("read_window", "Read the window",
                     "Named controls (buttons, menus, tabs, links...) of the window in front, with ids for highlight_control and press_control. " +

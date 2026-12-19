@@ -81,7 +81,7 @@ class ConfigTests(unittest.TestCase):
                 "url": "http://127.0.0.1:8081/v1", "model": "qwen3.5-4b",
                 "server": "tools\\llama\\llama-server.exe", "gguf": "models\\llm\\Qwen3.5-4B-Q4_K_M.gguf",
                 "ctx": 8192, "profile": "standard", "build": "cpu"})
-            self.assertEqual(brain.load_config(path), {"url": "http://127.0.0.1:8081/v1", "model": "qwen3.5-4b"})
+            self.assertEqual(brain.load_config(path), {"url": "http://127.0.0.1:8081/v1", "model": "qwen3.5-4b", "ctx": 8192})
             self.assertFalse((path.parent / "llm.json.tmp").exists())
 
     def test_hand_made_config_is_backed_up(self):
