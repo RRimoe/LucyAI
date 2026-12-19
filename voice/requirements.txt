@@ -1,5 +1,7 @@
-numpy>=2.2.6,<3
+# Keep in sync with pyproject.toml. Windows installs use the hashed lock in
+# voice/requirements-windows.lock (regenerate it with the command in docs/INSTALL.md).
+numpy==2.2.6
 sounddevice==0.5.2
 sherpa-onnx==1.12.40
 kokoro-onnx==0.6.1
-onnxruntime>=1.22.1,<2
+onnxruntime==1.23.2

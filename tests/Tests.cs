@@ -64,7 +64,9 @@ namespace LucyAI
             Check(SpeechText.Command("Ehi Lucy, basta!") == "stop", "stop");
             Check(SpeechText.Command("Vai in pausa") == "pause", "pause");
             Check(SpeechText.Command("non andare in pausa") == "unknown", "no substring commands");
-            Check(SpeechText.Command("apri il browser") == "unknown", "no autonomous actions");
+            // 0.4: "apri …" is an explicit action intent; whether it runs is decided by the mode gate.
+            Check(SpeechText.Command("apri il browser") == "open", "open is an explicit action request");
+            Check(SpeechText.Command("non aprire il browser") == "unknown", "no substring actions");
             Check(Lang.Primary == "if_sara" && Lang.Secondary == "im_nicola", "Italian voices");
             Lang.English = true;
             Check(Lang.Primary == "af_heart" && Lang.Secondary == "am_michael", "English voices");
@@ -82,6 +84,11 @@ namespace LucyAI
             Check(!Target.CanMark(new Rect(-1920, 0, 1920, 1080), point, monitor), "skip large surfaces");
             Check(!Target.CanMark(Rect.Empty, point, monitor), "skip empty rect");
             Check(!Target.CanMark(new Rect(0, 0, 70, 80), point, monitor), "skip moved target");
+            GuideTests.Run(Check);
+            ActionTests.Run(Check);
+            SettingsTests.Run(Check);
+            MemoryTests.Run(Check);
+            VisionTests.Run(Check);
 
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var hud = new Overlay();

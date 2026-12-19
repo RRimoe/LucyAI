@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
-using System.Text.RegularExpressions;
 using System.Windows.Threading;
 
 namespace LucyAI
@@ -18,33 +17,8 @@ namespace LucyAI
 
     internal static class SpeechText
     {
-        internal static string Command(string text)
-        {
-            string s = Regex.Replace(text.ToLowerInvariant(), @"[^a-zàèéìòù0-9]+", " ").Trim();
-            s = Regex.Replace(s, @"^(?:ehi |ciao |hey |hello |hi )?(?:lucy|luci|lusi) ", "");
-            switch (s)
-            {
-                case "what s this": case "what is this": case "what button is this":
-                case "what am i pointing at": case "what am i pointing to":
-                case "what s under the cursor": case "what number is this":
-                case "inspect": case "read this": case "what key is this":
-                case "che cos è": case "che cosa è": case "cos è": case "cos è questo":
-                case "che cosa sto indicando": case "cosa sto indicando": case "cosa sto puntando":
-                case "che tasto è": case "che pulsante è": case "cosa c è qui":
-                case "ispeziona": case "leggi": case "che numero è": return "inspect";
-                case "where am i": case "what app is this": case "which app am i in":
-                case "what app am i in": case "what app am i using":
-                case "dove sono": case "che app è": case "che programma è":
-                case "che applicazione è": return "app";
-                case "pause": case "pause lucy": case "pausa": case "vai in pausa": return "pause";
-                case "quiet": case "stop talking": case "stop": case "ferma": case "basta": case "silenzio": return "stop";
-                case "hello": case "hi": case "hello lucy": case "hi lucy": case "can you hear me":
-                case "ciao": case "ciao lucy": case "ciao luci": case "ciao lusi":
-                case "lucy": case "luci": case "mi senti": return "hello";
-                case "help": case "what can you do": case "aiuto": case "cosa sai fare": case "cosa puoi fare": return "help";
-                default: return "unknown";
-            }
-        }
+        // Kept for callers and tests that only need the intent kind.
+        internal static string Command(string text) { return Intent.Parse(text).Kind; }
 
         internal static string Describe(Target target)
         {
@@ -70,7 +44,7 @@ namespace LucyAI
         private readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
         private readonly DispatcherTimer watchdog = new DispatcherTimer();
         private readonly Action<string> receive;
-        private Process engine, panel;
+        private Process engine;
         private dynamic sapi;
         private long ticket;
         private bool disposed;
@@ -78,6 +52,8 @@ namespace LucyAI
         internal bool Duplex;
         internal bool Ready { get { return File.Exists(Python) && File.Exists(Path.Combine(Root, "models", "ready")); } }
         internal bool Active { get; private set; }
+        // Optional Level-1 planner: only when the user created models\llm.json for a local server.
+        internal bool Planner { get { return Ready && File.Exists(Path.Combine(Root, "models", "llm.json")); } }
 
         internal Voice(Action<string> handler)
         {
@@ -103,29 +79,6 @@ namespace LucyAI
         internal void ResetLanguage()
         {
             sapi = null;
-            CloseProcess(ref panel);
-        }
-
-        internal void OpenPanel(Action<string> action)
-        {
-            if (panel != null && !panel.HasExited) return;
-            CloseProcess(ref panel);
-            var info = new ProcessStartInfo(Path.Combine(Root, @"bin\lucy-panel.exe")) {
-                WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardOutput = true
-            };
-            info.EnvironmentVariables["LUCY_LANG"] = Lang.T("it", "en");
-            info.EnvironmentVariables["LUCY_VOICE"] = Speaker;
-            info.EnvironmentVariables["LUCY_DUPLEX"] = Duplex ? "1" : "0";
-            panel = new Process { StartInfo = info };
-            panel.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e) {
-                if (e.Data == null || !e.Data.StartsWith("lucy:", StringComparison.Ordinal)) return;
-                ui.BeginInvoke(new Action(delegate {
-                    if (!disposed && sender == panel) action(e.Data.Substring(5));
-                }));
-            };
-            try { panel.Start(); panel.BeginOutputReadLine(); }
-            catch (Exception) { CloseProcess(ref panel); receive("panel-error"); }
         }
 
         private void StartEngine()
@@ -144,7 +97,8 @@ namespace LucyAI
                     if (e.Data != null && !e.Data.StartsWith(prefix, StringComparison.Ordinal)) return;
                     string result = e.Data == null ? "error process" : e.Data.Substring(prefix.Length);
                     if (result == "done" || result == "silence" || result.StartsWith("text ") ||
-                        result.StartsWith("error"))
+                        result.StartsWith("error") || result == "plan-none" || result.StartsWith("plan ") ||
+                        result == "ocr-none" || result.StartsWith("ocr ") || result == "seen-none" || result.StartsWith("seen "))
                     {
                         Active = false;
                         watchdog.Stop();
@@ -168,6 +122,32 @@ namespace LucyAI
         }
 
         internal void Listen() { Send("listen"); }
+
+        // Replies with "plan <base64 json>" or "plan-none"; the worker never acts on the PC.
+        internal void Think(string request)
+        {
+            Send("think " + Convert.ToBase64String(Encoding.UTF8.GetBytes(request)));
+        }
+
+        // OCR fallback (voice\ocr.py): replies "ocr <base64 json {"lines":[...]}>" or "ocr-none".
+        // The worker deletes the capture as soon as it has read it; Program deletes it too.
+        internal void Read(string png, string lang)
+        {
+            Send("read " + Capture64(png, lang, null));
+        }
+
+        // Optional vision (voice\brain.py describe): replies "seen <base64 json {"say":...}>" or "seen-none".
+        internal void See(string png, string lang, string question)
+        {
+            Send("see " + Capture64(png, lang, question));
+        }
+
+        private static string Capture64(string png, string lang, string question)
+        {
+            string json = "{\"png\":" + Json.Quote(png) + ",\"lang\":" + Json.Quote(lang == "en" ? "en" : "it") +
+                (question == null ? "" : ",\"question\":" + Json.Quote(question)) + "}";
+            return Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
+        }
 
         private void Send(string command)
         {
@@ -213,7 +193,6 @@ namespace LucyAI
             disposed = true;
             Stop();
             CloseProcess(ref engine);
-            CloseProcess(ref panel);
         }
     }
 }

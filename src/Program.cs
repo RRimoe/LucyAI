@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.Versioning;
 using System.Threading;
@@ -8,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("0.2.0.0")]
-[assembly: AssemblyInformationalVersion("0.2.0")]
+[assembly: AssemblyVersion("0.5.1.0")]
+[assembly: AssemblyInformationalVersion("0.5.1")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -29,13 +30,35 @@ namespace LucyAI
         private readonly DispatcherTimer delay = new DispatcherTimer();
         private readonly bool canInspect, canPause, canTalk, canStop;
         private readonly Voice voice;
-        private readonly Forms.MenuItem talkItem, muteItem, duplexItem, stopItem, corner, panelItem, previewItem,
-            quitItem, italianItem, englishItem, installItem, otherVoice;
+        private readonly Forms.MenuItem talkItem, muteItem, duplexItem, stopItem, corner, previewItem,
+            quitItem, italianItem, englishItem, installItem, otherVoice,
+            addonsMenu, addVoice, addOcr, addModel, addVision;
         private readonly DispatcherTimer listenDelay = new DispatcherTimer();
+        private readonly DispatcherTimer guideTimer = new DispatcherTimer();
+        private readonly DispatcherTimer confirmTimer = new DispatcherTimer();
+        private readonly Forms.MenuItem observeItem, guideItem, actItem, logItem;
+        private readonly Executor executor = new Executor();
+        private readonly Settings settings = Settings.Load();
+        private readonly LocalModel localModel = new LocalModel(Voice.Root);
+        private readonly Memory memory = new Memory();
+        private readonly MemoryWatch memoryWatch;
+        private Forms.MenuItem memoryOff, memoryRam, memoryDisk, forgetItem;
+        private Mode mode = Mode.Guide;
+        private Plan pending;
+        private bool ponderingAct;
+        private ClickWatch watch;
+        private IntPtr guideWindow;
+        private DateTime guideEnd;
+        private string guideName = "";
+        private Snapshot seen, pondering;
         private IntPtr hook;
         private int busy;
         private bool disposed, top;
         private string app = "";
+
+        // Guide me by default; the saved choice is restored at startup and persisted on change.
+        internal Mode CurrentMode { get { return mode; } }
+        internal event Action<Mode> ModeChanged;
 
         [STAThread]
         public static void Main()
@@ -55,7 +78,15 @@ namespace LucyAI
 
         internal Program()
         {
+            // Restore the saved choices before any UI text or voice is produced.
+            Lang.English = settings.Language == "en";
             voice = new Voice(OnVoice);
+            memoryWatch = new MemoryWatch(memory);
+            voice.Speaker = settings.Speaker;
+            voice.Duplex = settings.Duplex;
+            top = settings.TopRight;
+            mode = Actions.ParseMode(settings.Mode) ?? Mode.Guide;
+                        ModeChanged += delegate { Persist(); };
             source = HwndSource.FromHwnd(overlay.Handle);
             source.AddHook(HotKey);
             source.AddHook(BlockAccidentalClose);
@@ -82,23 +113,33 @@ namespace LucyAI
                 top = !top;
                 ((Forms.MenuItem)sender).Checked = top;
                 overlay.Dock(session.Window, top);
+                Persist();
             });
             stopItem = new Forms.MenuItem("", delegate { Cancel(); });
-            panelItem = new Forms.MenuItem("", delegate { voice.OpenPanel(Configure); });
-            panelItem.Visible = System.IO.File.Exists(System.IO.Path.Combine(Voice.Root, @"bin\lucy-panel.exe"));
             previewItem = new Forms.MenuItem("", delegate { Configure("preview"); });
-            installItem = new Forms.MenuItem("", delegate { Configure("install"); });
+            installItem = new Forms.MenuItem("", delegate { RunInstaller("voce"); });
+            // Optional parts, each installed by Installa.cmd in its own console window.
+            addVoice = new Forms.MenuItem("", delegate { RunInstaller("voce"); });
+            addOcr = new Forms.MenuItem("", delegate { RunInstaller("ocr"); });
+            addModel = new Forms.MenuItem("", delegate { RunInstaller("modello"); });
+            addVision = new Forms.MenuItem("", delegate { RunInstaller("visione"); });
+            addonsMenu = new Forms.MenuItem("", new[] { addVoice, addOcr, addModel, addVision });
             otherVoice = new Forms.MenuItem("", delegate {
                 Configure(voice.Speaker == Lang.Secondary ? Lang.Primary : Lang.Secondary);
             });
             quitItem = new Forms.MenuItem("", delegate { Dispose(); Application.Current.Shutdown(); });
+            observeItem = new Forms.MenuItem("", delegate { SetMode(Mode.Observe, false); }) { RadioCheck = true };
+            guideItem = new Forms.MenuItem("", delegate { SetMode(Mode.Guide, false); }) { RadioCheck = true };
+            actItem = new Forms.MenuItem("", delegate { SetMode(Mode.Act, false); }) { RadioCheck = true };
+            logItem = new Forms.MenuItem("", delegate { OpenLog(); });
             italianItem = new Forms.MenuItem("Italiano", delegate { Language(false); });
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   0.2.0") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   0.5.1") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, stopItem,
-                new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }),
-                panelItem, installItem, previewItem, otherVoice, muteItem, duplexItem,
+                new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
+                new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(),
+                logItem, installItem, addonsMenu, previewItem, otherVoice, muteItem, duplexItem,
                 new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
             });
             menu.Popup += delegate { LocalizeMenu(); };
@@ -109,6 +150,15 @@ namespace LucyAI
             focusCallback = OnFocus;
             refresh.Interval = TimeSpan.FromSeconds(2);
             refresh.Tick += delegate { Sync(false); };
+            guideTimer.Interval = TimeSpan.FromMilliseconds(150);
+            guideTimer.Tick += delegate { GuideTick(); };
+            confirmTimer.Interval = TimeSpan.FromSeconds(Actions.ConfirmSeconds);
+            confirmTimer.Tick += delegate {
+                if (pending == null) { confirmTimer.Stop(); return; }
+                ActionLog.Write(pending, "expired");
+                DropPending();
+                overlay.Message("LUCY", app, Lang.T("Nessuna conferma: lascio stare.", "No confirmation, so I left it."), "", 4);
+            };
             Resume();
             Welcome();
         }
@@ -122,18 +172,53 @@ namespace LucyAI
             voice.ResetLanguage();
             if (voice.Speaker != "mute") voice.Speaker = second ? Lang.Secondary : Lang.Primary;
             LocalizeMenu();
+            Persist();
             if (session.Paused) overlay.Update("", true);
             else { Sync(true); Welcome(); }
         }
 
+        // Writes the user's current choices to %APPDATA%\LucyAI\settings.json. Failures are silent:
+        // Lucy keeps working with the in-memory choices.
+        private void Persist()
+        {
+            settings.Language = Lang.English ? "en" : "it";
+            settings.Mute = voice.Speaker == "mute";
+            if (!settings.Mute) settings.Voice = voice.Speaker;
+            settings.Duplex = voice.Duplex;
+            settings.TopRight = top;
+            settings.Mode = Actions.Key(mode);
+            settings.FirstRunDone = true;
+            settings.Save();
+        }
+
         private void LocalizeMenu()
         {
+            observeItem.Checked = mode == Mode.Observe;
+            guideItem.Checked = mode == Mode.Guide;
+            actItem.Checked = mode == Mode.Act;
+            // Restored settings must show in the menu too, not only after a click.
+            muteItem.Checked = voice.Speaker == "mute";
+            duplexItem.Checked = voice.Duplex;
+            corner.Checked = top;
+            observeItem.Text = Lang.T("Osserva (rispondo soltanto)", "Observe (answers only)");
+            guideItem.Text = Lang.T("Guidami (ti mostro dove cliccare)", "Guide me (I show where to click)");
+            actItem.Text = Lang.T("Agisci (posso cliccare per te)", "Act (I may click for you)");
+            logItem.Text = Lang.T("Registro azioni", "Action log");
+            LocalizeMemory();
             italianItem.Checked = !Lang.English;
             englishItem.Checked = Lang.English;
             inspectItem.Text = Lang.T("Ispeziona tra 3 secondi", "Inspect in 3 seconds");
             talkItem.Text = Lang.T("Ascolta tra 3 secondi", "Listen in 3 seconds") + (canTalk ? "    Ctrl+Alt+V" : "");
             stopItem.Text = Lang.T("Ferma", "Stop") + (canStop ? "    Ctrl+Alt+X" : "");
-            panelItem.Text = Lang.T("Voce e ascolto", "Voice and listening");
+            addonsMenu.Text = Lang.T("Componenti / Add-ons", "Add-ons / Componenti");
+            addVoice.Text = Lang.T("Voce offline (circa 1 GB)", "Offline speech (about 1 GB)");
+            addVoice.Checked = voice.Ready;
+            addOcr.Text = Lang.T("Lettura del testo di riserva, OCR (85 MB)", "Fallback text reading, OCR (85 MB)");
+            addOcr.Checked = System.IO.File.Exists(System.IO.Path.Combine(Voice.Root, @"models\ocr-ready"));
+            addModel.Text = Lang.T("Modello linguistico locale (1,3–6 GB)", "Local language model (1.3–6 GB)");
+            addModel.Checked = localModel.Configured;
+            addVision.Text = Lang.T("Visione locale (0,7–0,9 GB in più)", "Local vision (0.7–0.9 GB more)");
+            addVision.Checked = localModel.Vision;
             installItem.Visible = !voice.Ready;
             installItem.Text = Lang.T("Installa i modelli vocali", "Install voice models");
             previewItem.Text = Lang.T("Prova la voce", "Try voice");
@@ -154,7 +239,7 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  0.2", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  0.5", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 canInspect ? Lang.T("Punta un pulsante e premi Ctrl + Alt + L per riconoscerlo.", "Point to a button and press Ctrl + Alt + L to identify it.")
                            : Lang.T("Scorciatoia occupata. Usa Ispeziona dal menu vicino all’orologio.", "Shortcut in use. Choose Inspect from the tray menu."),
                 canTalk ? Lang.T("Ctrl + Alt + V    ·    Parla con me", "Ctrl + Alt + V    ·    Talk to me") : Lang.T("Ascolta dal menu di Lucy", "Choose Listen from my menu"), 9);
@@ -194,10 +279,14 @@ namespace LucyAI
             if (disposed || session.Paused) return;
             IntPtr hwnd = Native.GetForegroundWindow();
             if (!force && hwnd == session.Window) return;
+            StopGuide();
+            DropPending(); // A confirmation belongs to the window it was asked in.
+            seen = null;
             voice.Stop();
             session.Focus(hwnd);
             overlay.Clear();
             app = Desktop.AppName(hwnd);
+            memoryWatch.Switched(hwnd);
             overlay.Update(app, false);
             overlay.Dock(hwnd, top);
         }
@@ -210,6 +299,7 @@ namespace LucyAI
             hook = Native.SetWinEventHook(ForegroundChanged, ForegroundChanged, IntPtr.Zero,
                                           focusCallback, 0, 0, 0);
             if (hook == IntPtr.Zero) refresh.Start();
+            StartMemory();
             Sync(true);
         }
 
@@ -220,6 +310,7 @@ namespace LucyAI
             delay.Stop();
             if (hook != IntPtr.Zero) Native.UnhookWinEvent(hook);
             hook = IntPtr.Zero;
+            memoryWatch.Stop(); // Pause also stops recording.
             session.SetPaused(true);
             app = "";
             overlay.Clear();
@@ -244,10 +335,12 @@ namespace LucyAI
                     Cancel();
                     voice.Speaker = command;
                     muteItem.Checked = command == "mute";
+                    Persist();
                     break;
                 case "single": case "duplex":
                     Cancel();
                     voice.Duplex = duplexItem.Checked = command == "duplex";
+                    Persist();
                     break;
                 case "stop": Cancel(); break;
                 case "preview":
@@ -257,17 +350,21 @@ namespace LucyAI
                     if (voice.Speaker == "mute") { Notify(Lang.T("Attiva la voce dal menu di Lucy.", "Unmute me in the tray menu.")); return; }
                     voice.Speak(Lang.T("Ciao, sono Lucy. Ora posso parlare con te in italiano.", "Hi, I’m Lucy. I can speak English with you."), false);
                     break;
-                case "install":
-                    if (voice.Ready) return;
-                    try {
-                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                            System.IO.Path.Combine(Voice.Root, "InstallaVoce.cmd")) {
-                            WorkingDirectory = Voice.Root, UseShellExecute = true
-                        });
-                    }
-                    catch (Exception) { Notify(Lang.T("Apri InstallaVoce.cmd dalla cartella di Lucy.", "Open InstallVoice.cmd in the Lucy folder.")); }
-                    break;
             }
+        }
+
+        // Opens Installa.cmd for one optional part ("voce", "ocr", "modello", "visione") in a console
+        // window the user can follow. The installer closes the speech worker itself when it must.
+        private void RunInstaller(string part)
+        {
+            if (part == "voce" && voice.Ready) { Notify(Lang.T("La voce offline è già installata.", "Offline speech is already installed.")); return; }
+            try {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    System.IO.Path.Combine(Voice.Root, "Installa.cmd"), part) {
+                    WorkingDirectory = Voice.Root, UseShellExecute = true
+                });
+            }
+            catch (Exception) { Notify(Lang.T("Apri Installa.cmd dalla cartella di Lucy.", "Open Install.cmd in the Lucy folder.")); }
         }
 
         private void Notify(string message)
@@ -275,11 +372,22 @@ namespace LucyAI
             tray.ShowBalloonTip(5000, "LucyAI", message, Forms.ToolTipIcon.Info);
         }
 
+        // Kill switch (Ctrl+Alt+X, "stop", tray): also drops any running or pending action.
         private void Cancel()
+        {
+            executor.Abort();
+            DropPending();
+            Quiet();
+        }
+
+        private void Quiet()
         {
             listenDelay.Stop();
             delay.Stop();
             session.Next();
+            StopGuide();
+            pondering = null;
+            EndReading();
             voice.Stop();
             overlay.Clear();
             if (!disposed) overlay.Audio(null);
@@ -289,10 +397,10 @@ namespace LucyAI
         {
             if (disposed || session.Paused) return;
             Sync(false);
-            Cancel();
+            Quiet(); // Keep a pending confirmation: the answer comes through this request.
             if (!voice.Ready)
             {
-                overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Attiviamo la voce", "Set up speech"), Lang.T("Esegui InstallaVoce.cmd nella cartella di Lucy.", "Run InstallVoice.cmd in the Lucy folder."),
+                overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Attiviamo la voce", "Set up speech"), Lang.T("Menu → Componenti → Voce offline.", "Tray → Add-ons → Offline speech."),
                     Lang.T("Poi premi Ctrl + Alt + V", "Then press Ctrl + Alt + V"), 8);
                 return;
             }
@@ -304,18 +412,17 @@ namespace LucyAI
         private void OnVoice(string message)
         {
             if (disposed) return;
-            if (message == "panel-error") { Notify(Lang.T("Pannello non compilato. Usa il menu o CompilaPannello.cmd.", "Panel unavailable. Use the tray or CompilaPannello.cmd.")); return; }
             if (session.Paused) return;
             if (session.Window != Native.GetForegroundWindow()) { Sync(false); return; }
             if (message == "no-voice") {
-                Notify(Lang.T("Voce italiana Windows non disponibile. Esegui InstallaVoce.cmd.", "No English Windows voice available. Run InstallVoice.cmd."));
+                Notify(Lang.T("Voce italiana Windows non disponibile. Installa la voce offline dal menu Componenti.", "No English Windows voice available. Install offline speech from the Add-ons menu."));
                 return;
             }
             if (message == "speaking" || message == "duplex" || message == "listening")
             {
                 overlay.Audio(message);
                 if (message == "listening")
-                    overlay.Message(Lang.T("MICROFONO ATTIVO", "MICROPHONE ON"), Lang.T("Ti ascolto…", "Listening…"), Lang.T("Prova «Che tasto è?» oppure «Dove sono?»", "Try “What button is this?” or “Where am I?”"),
+                    overlay.Message(Lang.T("MICROFONO ATTIVO", "MICROPHONE ON"), Lang.T("Ti ascolto…", "Listening…"), Lang.T("Prova «Che tasto è?» oppure «Dov’è Salva?»", "Try “What button is this?” or “Where is Save?”"),
                         canStop ? Lang.T("Ctrl + Alt + X    ·    Ferma", "Ctrl + Alt + X    ·    Stop") : Lang.T("Ferma dal menu", "Stop from the tray"), 10);
                 return;
             }
@@ -334,23 +441,473 @@ namespace LucyAI
                     message.Substring(5).Trim(), 7);
                 return;
             }
+            if (message == "plan-none" || message.StartsWith("plan ")) { OnPlan(message); return; }
+            if (message == "ocr-none" || message.StartsWith("ocr ") || message == "seen-none" || message.StartsWith("seen "))
+            {
+                OnRead(message);
+                return;
+            }
             if (!message.StartsWith("text ")) return;
-            string command;
-            try { command = SpeechText.Command(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.Substring(5)))); }
+            string heard;
+            try { heard = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.Substring(5))); }
             catch (FormatException) { return; }
-            string reply;
-            switch (command)
+            var intent = Intent.Parse(heard);
+            StopGuide();
+            switch (intent.Kind)
             {
                 case "inspect": Inspect(true); return;
                 case "pause": TogglePause(); return;
                 case "stop": Cancel(); return;
-                case "app": reply = Lang.T("Sei in ", "You’re in ") + app + "."; break;
-                case "hello": reply = Lang.T("Ciao, ti sento! Sono Lucy.", "Hi, I can hear you! I’m Lucy."); break;
-                case "help": reply = Lang.T("Chiedimi che tasto è, oppure dove sei.", "Ask me what button this is or where you are."); break;
-                default: reply = Lang.T("Non ho capito. Prova a dire che tasto è.", "I didn’t catch that. Try asking what button this is."); break;
+                case "cancel": Cancel(); Reply(Lang.T("Va bene, lascio stare.", "Okay, never mind.")); return;
+                case "app": Reply(Lang.T("Sei in ", "You’re in ") + app + "."); return;
+                case "hello": Reply(Lang.T("Ciao, ti sento! Sono Lucy.", "Hi, I can hear you! I’m Lucy.")); return;
+                case "help":
+                    Reply(Lang.T("Chiedimi che tasto è, dove sei, oppure dov’è un comando: per esempio «dov’è Salva?». Ti mostro dove cliccare. " +
+                                 "In modalità Agisci posso anche premere un pulsante, aprire un’app, cambiare finestra o scorrere: per esempio «clicca Salva» o «apri Calcolatrice». " +
+                                 "Posso leggere un testo con «leggi qui» e ricordare cosa è successo: «cosa diceva l’errore?». " +
+                                 "Ctrl + Alt + X mi ferma sempre.",
+                                 "Ask me what button this is, where you are, or where a command is, like “where is Save?”. I’ll show you where to click. " +
+                                 "In Act mode I can also press a button, open an app, switch windows or scroll, like “click Save” or “open Notepad”. " +
+                                 "I can read text with “read this text” and remember what happened: “what did the error say?”. " +
+                                 "Ctrl + Alt + X always stops me."));
+                    return;
+                case "guide": Perceive(delegate(Snapshot snapshot) { GuideTo(snapshot, intent.Argument, heard); }); return;
+                case "list": Perceive(ListCommands); return;
+                case "read": ReadScreen("here", null, heard, null); return;
+                case "read-error": ReadScreen("error", null, heard, null); return;
+                case "see": ReadScreen("see", null, heard, null); return;
+                case "mode": SetMode(Actions.ParseMode(intent.Argument).Value, true); return;
+                case "previous": case "error": case "earlier": case "recap": Recall(intent); return;
+                case "yes": Confirm(); return;
+                case "no":
+                    if (pending == null) { Reply(Lang.T("Va bene.", "Okay.")); return; }
+                    ActionLog.Write(pending, "declined");
+                    DropPending();
+                    Reply(Lang.T("Va bene, non lo faccio.", "Okay, I won’t."));
+                    return;
+                case "click":
+                    if (mode == Mode.Observe) { Reply(Actions.Describe(Gate.Describe, Verb.Invoke, intent.Argument)); return; }
+                    Perceive(delegate(Snapshot snapshot) {
+                        if (mode == Mode.Act) ActOn(snapshot, intent.Argument, heard);
+                        else GuideTo(snapshot, intent.Argument, heard);
+                    });
+                    return;
+                default:
+                    Verb verb;
+                    if (Actions.FromIntent(intent, out verb)) { Request(verb, intent.Argument); return; }
+                    if (voice.Planner) { Perceive(delegate(Snapshot snapshot) { Think(heard, snapshot, true); }); return; }
+                    Reply(NotUnderstood());
+                    return;
             }
-            overlay.Message("LUCY", app, reply, Lang.T("Voce locale", "Offline speech"), 7);
-            voice.Speak(reply, true);
+        }
+
+        // 0.5 screen memory (Memory.cs): the mode lives in settings, recording follows pause.
+        private Forms.MenuItem MemoryMenu()
+        {
+            memoryOff = new Forms.MenuItem("", delegate { SetMemory(Memory.Off); }) { RadioCheck = true };
+            memoryRam = new Forms.MenuItem("", delegate { SetMemory(Memory.Ram); }) { RadioCheck = true };
+            memoryDisk = new Forms.MenuItem("", delegate { SetMemory(Memory.Disk); }) { RadioCheck = true };
+            forgetItem = new Forms.MenuItem("", delegate { ForgetMemory(); });
+            return new Forms.MenuItem("Memoria / Memory", new[] { memoryOff, memoryRam, memoryDisk, new Forms.MenuItem("-"), forgetItem });
+        }
+
+        private void LocalizeMemory()
+        {
+            memoryOff.Checked = settings.Memory == Memory.Off;
+            memoryRam.Checked = settings.Memory == Memory.Ram;
+            memoryDisk.Checked = settings.Memory == Memory.Disk;
+            memoryOff.Text = Lang.T("Spenta", "Off");
+            memoryRam.Text = Lang.T("Solo in RAM (si cancella all’uscita)", "RAM only (gone when I quit)");
+            memoryDisk.Text = Lang.T("Anche su disco (cifrata, 24 ore)", "Also on disk (encrypted, 24 hours)");
+            forgetItem.Text = Lang.T("Dimentica tutto", "Forget everything");
+        }
+
+        private void ApplyMemory()
+        {
+            memory.PrivateApps = Settings.AppList(settings.PrivateApps);
+            bool disk = settings.Memory == Memory.Disk;
+            var store = new MemoryStore(MemoryStore.DefaultPath, new Dpapi());
+            // A file left by an earlier "disk" session goes away as soon as disk is not chosen.
+            if (!disk) store.Delete();
+            memory.Apply(settings.Memory, disk ? store : null);
+        }
+
+        private void StartMemory()
+        {
+            ApplyMemory();
+            memoryWatch.Start();
+        }
+
+        private void SetMemory(string value)
+        {
+            if (disposed || !Memory.IsMode(value)) return;
+            settings.Memory = value;
+            Persist();
+            memoryWatch.Stop();
+            ApplyMemory();
+            if (!session.Paused) { memoryWatch.Start(); memoryWatch.Switched(session.Window); }
+            LocalizeMemory();
+            overlay.Message(Lang.T("MEMORIA", "MEMORY"), "LucyAI",
+                value == Memory.Off ? Lang.T("Memoria spenta: non ricordo più le finestre.", "Memory off: I no longer remember windows.") :
+                value == Memory.Ram ? Lang.T("Ricordo l’ultima ora solo in RAM: niente su disco.", "I remember the last hour in RAM only, nothing on disk.") :
+                Lang.T("Ricordo anche su disco, cifrato, per 24 ore.", "I also remember on disk, encrypted, for 24 hours."), "", 5);
+        }
+
+        private void ForgetMemory()
+        {
+            if (disposed) return;
+            memory.Forget();
+            new MemoryStore(MemoryStore.DefaultPath, null).Delete();
+            overlay.Message(Lang.T("MEMORIA", "MEMORY"), "LucyAI", Lang.T("Ho dimenticato tutto.", "I forgot everything."), "", 4);
+        }
+
+        // Answers only from what was recorded; "previous" in Act mode goes through the usual switch checks.
+        private void Recall(Intent intent)
+        {
+            int minutes;
+            Int32.TryParse(intent.Argument, out minutes);
+            if (intent.Kind == "error") { Reply(memory.AnswerError()); return; }
+            if (intent.Kind == "earlier") { Reply(memory.AnswerEarlier(minutes, session.Window)); return; }
+            if (intent.Kind == "recap") { Reply(memory.AnswerRecap(minutes)); return; }
+            var last = memory.Recording ? memory.Previous(session.Window, StillOpen) : null;
+            if (last == null || mode != Mode.Act) { Reply(memory.AnswerPrevious(last)); return; }
+            var plan = NewPlan(Verb.Switch, last.Name);
+            plan.Destination = last.Window;
+            plan.DestinationPid = last.Pid;
+            Propose(plan, null);
+        }
+
+        private static bool StillOpen(MemoryEvent e)
+        {
+            return Input.IsWindow(e.Window) && Input.IsWindowVisible(e.Window) && Desktop.ProcessId(e.Window) == e.Pid;
+        }
+
+        // Mode switch from the tray or by voice.
+        internal void SetMode(Mode value, bool announce)
+        {
+            if (disposed) return;
+            bool changed = value != mode;
+            if (changed) { Cancel(); mode = value; }
+            LocalizeMenu();
+            if (changed && ModeChanged != null) ModeChanged(value);
+            string text = value == Mode.Observe ?
+                Lang.T("Modalità Osserva: rispondo e basta, non tocco nulla.", "Observe mode: I only answer and touch nothing.") :
+                value == Mode.Guide ?
+                Lang.T("Modalità Guidami: ti mostro dove cliccare, clicchi tu.", "Guide me mode: I show you where to click, you click.") :
+                Lang.T("Modalità Agisci: posso cliccare e usare le finestre per te. Ctrl + Alt + X mi ferma.",
+                       "Act mode: I may click and handle windows for you. Ctrl + Alt + X stops me.");
+            if (announce && !session.Paused) Reply(text);
+            else overlay.Message(Lang.T("MODALITÀ", "MODE"), "LucyAI", text, "", 5);
+        }
+
+        private void OpenLog()
+        {
+            if (!System.IO.File.Exists(ActionLog.File)) { Notify(Lang.T("Il registro azioni è vuoto.", "The action log is empty.")); return; }
+            try { System.Diagnostics.Process.Start("notepad.exe", "\"" + ActionLog.File + "\"").Dispose(); }
+            catch (Exception) { Notify(ActionLog.File); }
+        }
+
+        private void DropPending()
+        {
+            confirmTimer.Stop();
+            if (pending == null) return;
+            pending = null;
+            if (watch == null) overlay.Beacon(Rect.Empty);
+        }
+
+        private Plan NewPlan(Verb verb, string label)
+        {
+            var hwnd = session.Window;
+            return new Plan { Verb = verb, Mode = mode, Window = hwnd, Pid = Desktop.ProcessId(hwnd), App = app, Label = label ?? "" };
+        }
+
+        // Window and system actions: resolve the target only when Lucy may really act.
+        private void Request(Verb verb, string spoken)
+        {
+            var plan = NewPlan(verb, spoken);
+            if (mode != Mode.Act) { Propose(plan, null); return; }
+            List<string> ambiguous;
+            if (verb == Verb.Open)
+            {
+                var shortcut = Shortcuts.Find(Shortcuts.List(), spoken, out ambiguous);
+                if (shortcut == null) { NotFound(ambiguous, Lang.T("Non trovo «", "I can’t find “") + spoken + Lang.T("» nel menu Start.", "” in the Start menu.")); return; }
+                plan.Label = shortcut.Name;
+                plan.Launch = shortcut.Launch;
+            }
+            else if (verb == Verb.Switch)
+            {
+                var window = TopWindows.Find(TopWindows.Visible(), spoken, out ambiguous);
+                if (window == null) { NotFound(ambiguous, Lang.T("Non vedo una finestra di «", "I don’t see a “") + spoken + Lang.T("».", "” window.")); return; }
+                plan.Label = TopWindows.TitleApp(window.Title);
+                plan.Destination = window.Handle;
+                plan.DestinationPid = window.Pid;
+            }
+            else plan.Label = "";
+            Propose(plan, null);
+        }
+
+        private void NotFound(List<string> ambiguous, string missing)
+        {
+            if (ambiguous.Count > 1)
+                Reply(Lang.T("Ne vedo più di uno: ", "I see more than one: ") + String.Join(Lang.T(" oppure ", " or "), ambiguous.ToArray()) + ". " +
+                      Lang.T("Ripeti con il nome completo.", "Say the full name."));
+            else Reply(missing);
+        }
+
+        // Act mode, control actions: same matching as Guide me, then the mode gate.
+        private void ActOn(Snapshot snapshot, string target, string heard)
+        {
+            if (snapshot == null) { Reply(Unreadable()); return; }
+            var chosen = Intent.Choose(Intent.Rank(snapshot.Elements, target));
+            if (chosen.Count == 1)
+            {
+                var plan = NewPlan(Verb.Invoke, chosen[0].Name);
+                plan.Element = chosen[0];
+                Propose(plan, null);
+                return;
+            }
+            if (chosen.Count > 1) { GuideTo(snapshot, target, heard); return; }
+            if (voice.Planner) { Think(heard, snapshot, true); return; }
+            Reply(Lang.T("Non trovo «", "I can’t find “") + target + Lang.T("» in questa finestra.", "” in this window."));
+        }
+
+        // The one place where a plan meets the mode: describe, highlight, ask, confirm or execute.
+        private void Propose(Plan plan, string lead)
+        {
+            var gate = Actions.Decide(mode, plan.Verb, Actions.Sensitive(plan));
+            plan.Mode = mode;
+            switch (gate)
+            {
+                case Gate.Highlight: StartGuide(plan.Element, lead); return;
+                case Gate.Describe: case Gate.AskAct: Reply(Actions.Describe(gate, plan.Verb, plan.Label)); return;
+                case Gate.Confirm:
+                    StopGuide();
+                    pending = plan;
+                    confirmTimer.Stop();
+                    confirmTimer.Start();
+                    if (plan.Element != null) overlay.Beacon(plan.Element.Bounds);
+                    Reply(Actions.Describe(gate, plan.Verb, plan.Label));
+                    return;
+                default: Execute(plan, lead); return;
+            }
+        }
+
+        private void Confirm()
+        {
+            var plan = pending;
+            if (plan == null) { Reply(Lang.T("Non c’è niente da confermare.", "There’s nothing to confirm.")); return; }
+            DropPending();
+            if (mode != Mode.Act) { Reply(Actions.Report(plan.Verb, plan.Label, "refused:mode")); return; }
+            Execute(plan, null);
+        }
+
+        private void Execute(Plan plan, string lead)
+        {
+            overlay.Message(Lang.T("AGISCI", "ACT"), String.IsNullOrEmpty(plan.Label) ? app : plan.Label,
+                String.IsNullOrEmpty(lead) ? Lang.T("Ci penso io…", "On it…") : lead,
+                canStop ? Lang.T("Ctrl + Alt + X    ·    Ferma", "Ctrl + Alt + X    ·    Stop") : Lang.T("Ferma dal menu", "Stop from the tray"), 5);
+            executor.Run(plan, delegate(string report) {
+                if (disposed) return;
+                seen = null; // The action probably changed the window.
+                Reply(report);
+            });
+        }
+
+        private static string NotUnderstood()
+        {
+            return Lang.T("Non ho capito. Prova a dire «che tasto è?» o «dov’è Salva?».",
+                          "I didn’t catch that. Try “what button is this?” or “where is Save?”.");
+        }
+
+        private void Reply(string text)
+        {
+            overlay.Message("LUCY", app, text, Lang.T("Voce locale", "Offline speech"), 7);
+            voice.Speak(text, true);
+        }
+
+        // Builds (or reuses) the semantic snapshot of the foreground window off the UI thread.
+        // then(null) means the window could not be read in time.
+        private void Perceive(Action<Snapshot> then)
+        {
+            var hwnd = session.Window;
+            var pid = Desktop.ProcessId(hwnd);
+            if (hwnd == IntPtr.Zero || pid == 0) { then(null); return; }
+            if (seen != null && seen.Fresh(hwnd, session.Epoch, DateTime.UtcNow)) { then(seen); return; }
+            if (Interlocked.CompareExchange(ref busy, 1, 0) != 0)
+            {
+                overlay.Message(Lang.T("FINESTRA ATTIVA", "ACTIVE WINDOW"), app, Lang.T("Sto ancora leggendo. Riprova.", "Still reading. Try again."), "", 4);
+                return;
+            }
+            var request = session.Next();
+            var epoch = session.Epoch;
+            overlay.Message(Lang.T("FINESTRA ATTIVA", "ACTIVE WINDOW"), app, Lang.T("Guardo i comandi…", "Looking at the commands…"), "", 3);
+            var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            timeout.Tick += delegate {
+                timeout.Stop();
+                if (disposed || !session.Accept(request, Native.GetForegroundWindow())) return;
+                session.Next();
+                then(null);
+            };
+            timeout.Start();
+            ThreadPool.QueueUserWorkItem(delegate {
+                Snapshot snapshot = null;
+                try { snapshot = Perception.Capture(hwnd, pid, epoch); }
+                catch (Exception ex)
+                {
+                    // Same policy as inspection: a failing provider must not take down the UI.
+                    System.Diagnostics.Debug.WriteLine(ex.GetType().Name);
+                }
+                finally { Interlocked.Exchange(ref busy, 0); }
+                dispatcher.BeginInvoke(new Action(delegate {
+                    timeout.Stop();
+                    if (disposed || !session.Accept(request, Native.GetForegroundWindow()) ||
+                        pid != Desktop.ProcessId(hwnd)) return;
+                    if (snapshot != null) seen = snapshot;
+                    then(snapshot);
+                }));
+            });
+        }
+
+        private static string Unreadable()
+        {
+            return Lang.T("Non riesco a leggere i comandi di questa finestra.", "I can’t read the commands in this window.");
+        }
+
+        private void GuideTo(Snapshot snapshot, string target, string heard)
+        {
+            if (snapshot == null) { Reply(Unreadable()); return; }
+            var chosen = Intent.Choose(Intent.Rank(snapshot.Elements, target));
+            if (chosen.Count == 1) { StartGuide(chosen[0], null); return; }
+            if (chosen.Count > 1)
+            {
+                var names = new List<string>();
+                foreach (var element in chosen) names.Add(element.Name);
+                Reply(Lang.T("Ne vedo più di uno: ", "I see more than one: ") +
+                      String.Join(Lang.T(" oppure ", " or "), names.ToArray()) + ". " +
+                      Lang.T("Ripeti con il nome completo.", "Say the full name."));
+                return;
+            }
+            // 0.5: a command UI Automation cannot name may still be written on the screen (level 3, OCR).
+            if (CanReadText) { ReadScreen("find", target, heard, snapshot); return; }
+            GuideFallback(snapshot, target, heard);
+        }
+
+        private void GuideFallback(Snapshot snapshot, string target, string heard)
+        {
+            if (voice.Planner && snapshot != null) { Think(heard, snapshot); return; }
+            Reply(Lang.T("Non trovo «", "I can’t find “") + target + Lang.T("» in questa finestra.", "” in this window."));
+        }
+
+        private void ListCommands(Snapshot snapshot)
+        {
+            if (snapshot == null) { Reply(Unreadable()); return; }
+            var main = Perception.Highlights(snapshot.Elements, 5);
+            if (main.Count == 0) { Reply(Lang.T("Non vedo comandi con un nome qui.", "I don’t see any named commands here.")); return; }
+            var names = new List<string>();
+            foreach (var element in main) names.Add(element.Name);
+            Reply(Lang.T("Qui puoi usare: ", "Here you can use: ") + String.Join(", ", names.ToArray()) + ". " +
+                  Lang.T("Chiedimi «dov’è…» e te lo mostro.", "Ask “where is…” and I’ll show you."));
+        }
+
+        // Level 1, optional: only reached when Level 0 has no answer and models\llm.json exists.
+        // mayAct: the request asked for an action (or was not a question), so an "invoke" plan may act.
+        private void Think(string heard, Snapshot snapshot, bool mayAct = false)
+        {
+            pondering = snapshot;
+            ponderingAct = mayAct;
+            overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"), Lang.T("Modello locale", "Local model"), 30);
+            // Starts llama-server on demand when "Installa.cmd modello" configured one; brain.py waits for it.
+            localModel.Start();
+            voice.Think(Perception.Payload(heard, app, snapshot, 12000));
+        }
+
+        private void OnPlan(string message)
+        {
+            var snapshot = pondering;
+            pondering = null;
+            Dictionary<string, string> plan = null;
+            if (message.StartsWith("plan "))
+            {
+                try { plan = Json.Flat(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.Substring(5)))); }
+                catch (FormatException) { }
+            }
+            string action, say, target;
+            if (plan == null || !plan.TryGetValue("action", out action) || !plan.TryGetValue("say", out say))
+            {
+                Reply(NotUnderstood());
+                return;
+            }
+            // brain.py already validated; check again because this is model output.
+            say = Target.Clean(say);
+            if (say.Length == 0 || say.Length > 200) { Reply(NotUnderstood()); return; }
+            if (action == "answer") { Reply(say); return; }
+            Element element = null;
+            if ((action == "highlight" || action == "invoke") && snapshot != null && snapshot.Window == session.Window &&
+                plan.TryGetValue("target", out target)) element = snapshot.Find(target);
+            if (element == null) { Reply(NotUnderstood()); return; }
+            // The model may ask to press a control; only Act mode and an action request let it through
+            // the same gate as spoken commands. Everything else is downgraded to pointing.
+            if (action == "invoke" && ponderingAct && mode == Mode.Act)
+            {
+                var invoke = NewPlan(Verb.Invoke, element.Name);
+                invoke.Element = element;
+                Propose(invoke, say);
+                return;
+            }
+            StartGuide(element, say);
+        }
+
+        // Guide me: highlight, explain, then wait for the user's own click. Lucy never clicks.
+        private static int PrimaryButton()
+        {
+            // GetAsyncKeyState reads physical buttons; SM_SWAPBUTTON tells which one is primary.
+            return Native.GetSystemMetrics(23) != 0 ? 0x02 : 0x01;
+        }
+
+        private void StartGuide(Element target, string lead)
+        {
+            StopGuide();
+            string sentence = (String.IsNullOrEmpty(lead) ? Perception.Here(target) : lead) + " " +
+                Lang.T("Clicca quando sei pronto.", "Click when you’re ready.");
+            overlay.Message(Lang.T("GUIDAMI", "GUIDE ME"), target.Name, sentence,
+                canStop ? Lang.T("Ctrl + Alt + X    ·    Annulla", "Ctrl + Alt + X    ·    Cancel") : Lang.T("Annulla dal menu", "Cancel from the tray"), 30);
+            overlay.Beacon(target.Bounds);
+            int key = PrimaryButton();
+            Native.GetAsyncKeyState(key); // Drop a stale "pressed since last call" bit.
+            watch = new ClickWatch(target.Bounds, (Native.GetAsyncKeyState(key) & 0x8000) != 0);
+            guideWindow = session.Window;
+            guideName = target.Name;
+            guideEnd = DateTime.UtcNow.AddSeconds(30);
+            guideTimer.Start();
+            voice.Speak(sentence, true);
+        }
+
+        private void GuideTick()
+        {
+            if (watch == null) { guideTimer.Stop(); return; }
+            if (disposed || session.Paused || Native.GetForegroundWindow() != guideWindow) { StopGuide(); return; }
+            if (DateTime.UtcNow > guideEnd)
+            {
+                StopGuide();
+                overlay.Message("LUCY", app, Lang.T("Guida terminata.", "Guidance ended."), Lang.T("Chiedimi di nuovo quando vuoi", "Ask me again anytime"), 4);
+                return;
+            }
+            var position = Forms.Cursor.Position;
+            short state = Native.GetAsyncKeyState(PrimaryButton());
+            if (!watch.Step((state & 0x8000) != 0, (state & 1) != 0, new Point(position.X, position.Y))) return;
+            string name = guideName;
+            StopGuide();
+            seen = null; // The click probably changed the window.
+            overlay.Message("LUCY", name, Lang.T("Fatto!", "Done!"), app, 3);
+            voice.Speak(Lang.T("Fatto!", "Done!"), false);
+        }
+
+        private void StopGuide()
+        {
+            guideTimer.Stop();
+            if (watch == null) return;
+            watch = null;
+            overlay.Beacon(Rect.Empty);
         }
 
         private void Inspect(bool conversation = false)
@@ -405,12 +962,234 @@ namespace LucyAI
             });
         }
 
+        // ---- Read and see (0.5): local OCR for text UI Automation cannot read, optional local vision ----
+        // Captures happen on demand only, in memory; Lucy's own windows and password fields are blanked and
+        // private apps (password managers, banking) are refused. Recognized text and descriptions are spoken
+        // and shown, never logged. Nothing here clicks: "dov'è …" found by OCR is Guide me only, in every mode.
+        private ReadRequest reading;
+        private DispatcherTimer readingTimer;
+
+        private bool PythonOcr
+        {
+            get { return voice.Ready && System.IO.File.Exists(System.IO.Path.Combine(Voice.Root, @"models\ocr-ready")); }
+        }
+
+        private bool CanReadText { get { return WindowsOcr.Available || PythonOcr; } }
+
+        // kind: "here" (around the pointer), "error" (the foreground dialog), "find" (Guide me fallback),
+        // "see" (vision model, around the pointer).
+        private void ReadScreen(string kind, string target, string heard, Snapshot snapshot)
+        {
+            if (disposed || session.Paused) return;
+            var job = new ReadRequest { Kind = kind, Target = target ?? "", Heard = heard ?? "", Snapshot = snapshot };
+            var hwnd = session.Window;
+            var pid = Desktop.ProcessId(hwnd);
+            if (hwnd == IntPtr.Zero || pid == 0) return;
+            job.Window = hwnd;
+            string refusal = Capture.Refusal(pid == Input.Self, Desktop.Title(hwnd), app);
+            if (refusal != null) { ReadFailed(job, refusal); return; }
+            if (kind == "see" && !(voice.Planner && localModel.Vision)) { ReadFailed(job, "vision-off"); return; }
+            if (kind != "see" && !CanReadText) { ReadFailed(job, "ocr-off"); return; }
+            var position = Forms.Cursor.Position;
+            job.Pointer = new System.Drawing.Point(position.X, position.Y);
+            var window = Capture.Clip(Capture.ClientRect(hwnd), Forms.SystemInformation.VirtualScreen);
+            if (kind == "here" || kind == "see")
+                job.Region = Capture.AroundPointer(job.Pointer, kind == "see" ? Capture.SeeSize : Capture.ReadSize,
+                    Capture.Scale(Native.GetDpiForWindow(hwnd)), Capture.Clip(window, Forms.Screen.FromPoint(position).Bounds));
+            else job.Region = window;
+            if (job.Region.IsEmpty) { ReadFailed(job, kind == "here" || kind == "see" ? "outside" : "empty"); return; }
+            if (Interlocked.CompareExchange(ref busy, 1, 0) != 0)
+            {
+                overlay.Message(Lang.T("FINESTRA ATTIVA", "ACTIVE WINDOW"), app, Lang.T("Sto ancora leggendo. Riprova.", "Still reading. Try again."), "", 4);
+                return;
+            }
+            EndReading();
+            Capture.Purge();
+            StopGuide();
+            overlay.Message(Lang.T("LEGGO", "READING"), app,
+                kind == "see" ? Lang.T("Guardo…", "Looking…") : Lang.T("Leggo lo schermo…", "Reading the screen…"),
+                Lang.T("Testo letto sul PC, mai salvato", "Read on this PC, never saved"), 10);
+            var hidden = new List<System.Drawing.Rectangle> { Capture.WindowRect(overlay.Handle) };
+            string lang = Lang.T("it", "en");
+            bool python = PythonOcr;
+            var request = session.Next();
+            var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+            timeout.Tick += delegate {
+                timeout.Stop();
+                if (disposed || !session.Accept(request, Native.GetForegroundWindow())) return;
+                session.Next();
+                ReadFailed(job, "timeout");
+            };
+            timeout.Start();
+            ThreadPool.QueueUserWorkItem(delegate {
+                List<OcrLine> lines = null;
+                string file = null, outcome = null;
+                try
+                {
+                    Thread.Sleep(60); // Let a highlight that was just hidden leave the screen.
+                    var passwords = Capture.PasswordFields(hwnd, job.Region);
+                    if (passwords == null) outcome = "unsafe";
+                    else
+                    {
+                        hidden.AddRange(passwords);
+                        using (var shot = Capture.Grab(job.Region, hidden))
+                        {
+                            if (kind != "see") lines = WindowsOcr.Recognize(shot, lang);
+                            job.Image = shot.Size;
+                            if (lines == null && (kind == "see" || python))
+                            {
+                                var small = Capture.Shrink(shot, kind == "see" ? Capture.VisionSide : Capture.OcrSide);
+                                try { file = Capture.Save(small); job.Image = small.Size; }
+                                finally { if (small != shot) small.Dispose(); }
+                            }
+                            else if (lines == null) outcome = "ocr-off";
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine(ex.GetType().Name); // Never the text.
+                    outcome = "failed";
+                }
+                finally { Interlocked.Exchange(ref busy, 0); }
+                dispatcher.BeginInvoke(new Action(delegate {
+                    timeout.Stop();
+                    if (disposed || !session.Accept(request, Native.GetForegroundWindow()) || pid != Desktop.ProcessId(hwnd))
+                    {
+                        Capture.Delete(file);
+                        return;
+                    }
+                    if (outcome != null || lines != null) Capture.Delete(file);
+                    if (outcome != null) { ReadFailed(job, outcome); return; }
+                    if (lines != null) { ReadDone(job, lines); return; }
+                    job.File = file;
+                    reading = job;
+                    if (readingTimer == null)
+                    {
+                        // Backstop: the capture never outlives the worker's 45-second watchdog by much.
+                        readingTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(50) };
+                        readingTimer.Tick += delegate { EndReading(); };
+                    }
+                    readingTimer.Stop();
+                    readingTimer.Start();
+                    if (kind == "see")
+                    {
+                        overlay.Message("LUCY", app, Lang.T("Guardo l’immagine…", "Looking at the picture…"), Lang.T("Modello locale", "Local model"), 40);
+                        localModel.Start();
+                        voice.See(file, lang, job.Heard);
+                    }
+                    else voice.Read(file, lang);
+                }));
+            });
+        }
+
+        // Deletes the capture handed to the worker, if any. Safe to call any time.
+        private void EndReading()
+        {
+            if (readingTimer != null) readingTimer.Stop();
+            var job = reading;
+            reading = null;
+            if (job != null) Capture.Delete(job.File);
+        }
+
+        private void OnRead(string message)
+        {
+            var job = reading;
+            EndReading();
+            if (job == null || job.Window != session.Window) return;
+            if (message.StartsWith("seen "))
+            {
+                Dictionary<string, string> seenReply = null;
+                try { seenReply = Json.Flat(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.Substring(5)))); }
+                catch (FormatException) { }
+                string say;
+                if (seenReply != null && seenReply.TryGetValue("say", out say))
+                {
+                    say = Target.Clean(say); // Model output: checked again after brain.py.
+                    if (say.Length > 0 && say.Length <= 300) { Reply(say); return; }
+                }
+                ReadFailed(job, "vision-failed");
+                return;
+            }
+            if (message == "seen-none") { ReadFailed(job, "vision-failed"); return; }
+            List<OcrLine> lines = null;
+            if (message.StartsWith("ocr "))
+            {
+                try { lines = OcrText.Parse(System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.Substring(4)))); }
+                catch (FormatException) { }
+            }
+            if (lines == null) { ReadFailed(job, "failed"); return; }
+            ReadDone(job, lines);
+        }
+
+        private void ReadDone(ReadRequest job, List<OcrLine> lines)
+        {
+            var ordered = OcrText.Order(lines);
+            if (job.Kind == "find") { FoundText(job, ordered); return; }
+            var used = job.Kind == "here" ? OcrText.From(ordered, Capture.ToImage(job.Pointer, job.Region, job.Image)) : ordered;
+            string text = job.Kind == "here" ? OcrText.Speakable(used, 2, 240) : OcrText.Speakable(used, 3, 300);
+            if (text.Length == 0) { ReadFailed(job, "empty"); return; }
+            Reply((job.Kind == "here" ? Lang.T("C’è scritto: ", "It says: ") : Lang.T("Il messaggio dice: ", "The message says: ")) + text);
+        }
+
+        // Guide me through text read on the screen: highlight it and wait for the user's own click.
+        private void FoundText(ReadRequest job, List<OcrLine> lines)
+        {
+            var elements = OcrText.Elements(lines, job.Region, job.Image);
+            var chosen = Intent.Choose(Intent.Rank(elements, job.Target));
+            if (chosen.Count == 1)
+            {
+                var element = chosen[0];
+                var part = Capture.ToScreen(OcrText.Narrow(OcrText.LineOf(lines, element), job.Target), job.Region, job.Image);
+                if (!part.IsEmpty) element.Bounds = part;
+                StartGuide(element, Lang.T("Eccolo: «", "Here it is: “") + element.Name +
+                    Lang.T("», l’ho letto sullo schermo.", "”, I read it on the screen."));
+                return;
+            }
+            if (chosen.Count > 1)
+            {
+                var names = new List<string>();
+                foreach (var element in chosen) names.Add(element.Name);
+                Reply(Lang.T("Ne vedo più di uno: ", "I see more than one: ") +
+                      String.Join(Lang.T(" oppure ", " or "), names.ToArray()) + ". " +
+                      Lang.T("Ripeti con il nome completo.", "Say the full name."));
+                return;
+            }
+            GuideFallback(job.Snapshot, job.Target, job.Heard);
+        }
+
+        private void ReadFailed(ReadRequest job, string outcome)
+        {
+            // "Where is…" falls back quietly to the planner or "not found": OCR was only a second chance.
+            if (job.Kind == "find") { GuideFallback(job.Snapshot, job.Target, job.Heard); return; }
+            Reply(ReadReport(outcome));
+        }
+
+        internal static string ReadReport(string outcome)
+        {
+            switch (outcome)
+            {
+                case "refused:own": return Lang.T("Non leggo le mie finestre.", "I don’t read my own windows.");
+                case "refused:private": return Lang.T("Questa app può contenere dati privati: non la leggo.", "This app may hold private data, so I won’t read it.");
+                case "unsafe": return Lang.T("Non riesco a controllare i campi password di questa finestra, quindi non la leggo.", "I can’t check this window for password fields, so I won’t read it.");
+                case "vision-off": return Lang.T("Per guardare le immagini serve la visione locale: installala dal menu Componenti.", "To look at pictures I need local vision: install it from the Add-ons menu.");
+                case "vision-failed": return Lang.T("Il modello locale non è riuscito a descrivere l’immagine.", "The local model couldn’t describe the picture.");
+                case "ocr-off": return Lang.T("Windows non ha la lettura del testo per l’italiano o l’inglese. Aggiungi la lingua nelle Impostazioni oppure installa l’OCR dal menu Componenti.",
+                                              "Windows has no text recognition for English or Italian. Add the language in Settings or install OCR from the Add-ons menu.");
+                case "outside": return Lang.T("Punta il mouse sul testo, dentro la finestra, e riprova.", "Point at the text inside the window and try again.");
+                case "empty": return Lang.T("Non vedo testo qui.", "I don’t see any text here.");
+                case "timeout": return Lang.T("Ci ho messo troppo. Riprova.", "That took too long. Try again.");
+                default: return Lang.T("Non riesco a leggere il testo.", "I couldn’t read the text.");
+            }
+        }
+
         public void Dispose()
         {
             if (disposed) return;
             disposed = true;
             StopWatching();
             voice.Dispose();
+            localModel.Dispose();
             if (canTalk) Native.UnregisterHotKey(overlay.Handle, TalkKey);
             if (canStop) Native.UnregisterHotKey(overlay.Handle, StopKey);
             if (canInspect) Native.UnregisterHotKey(overlay.Handle, InspectKey);

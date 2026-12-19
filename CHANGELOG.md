@@ -1,0 +1,53 @@
+# Changelog
+
+## 0.5.1
+
+**Pulizia per la pubblicazione / Clean-up before going public**
+- Il desktop si compila con .NET SDK (progetto `LucyAI.csproj`, C# moderno) e continua a girare su .NET Framework 4.8 incluso in Windows: per chi usa Lucy non cambia nulla. Lo ZIP della Release contiene l'eseguibile già pronto; da una copia dei sorgenti l'installazione scarica un .NET SDK privato in `tools\dotnet`. The desktop app now builds with the .NET SDK and modern C#, still running on the built-in .NET Framework 4.8.
+- Rimosso il pannello facoltativo Rust/Tauri/React: tutte le sue scelte erano già nel menu dell'icona. Removed the optional Rust/Tauri/React panel; the tray menu covers it.
+- Un solo installatore: `Installa.cmd` / `Install.cmd`, con `voce`, `ocr`, `modello`, `visione` per le parti facoltative, disponibili anche dal nuovo menu **Componenti / Add-ons**. Tolti gli altri dieci file `.cmd`. One installer with optional parts as arguments and a new Add-ons tray menu.
+- Licenza MIT. MIT License.
+- README e guida di installazione aggiornati (impostazioni salvate, componenti, sviluppo). Updated README and install guide.
+
+## 0.5.0
+
+**Leggi e guarda / Read and see**
+- «Leggi qui», «leggi l'errore»: una sola immagine dell'area richiesta, letta con l'OCR integrato in Windows (nessun download). "Read this text", "read the error" with the OCR built into Windows.
+- `InstallaOCR.cmd`: OCR locale di riserva (RapidOCR, circa 85 MB) se Windows non ha la lingua OCR. Optional local OCR fallback.
+- «Dov'è…» usa l'OCR quando UI Automation non trova il comando, solo in modalità guida. "Where is…" falls back to OCR, guide only.
+- `InstallaVisione.cmd`: parte visiva del modello locale; «cosa vedi?» descrive l'immagine sotto il puntatore. Optional local vision.
+- Le immagini non vengono salvate; campi password e finestre di Lucy oscurati, password manager e banche esclusi. Pictures are never saved; sensitive windows are excluded.
+
+**Memoria temporale / Temporal memory**
+- Cronologia locale di app, finestre e messaggi di errore: «torna alla finestra di prima», «cosa diceva l'errore?», «che programma avevo aperto cinque minuti fa?», «cosa ho fatto negli ultimi 10 minuti?». Local timeline of apps, windows and error dialogs.
+- Solo RAM per impostazione predefinita; su disco solo se scelto, cifrata con DPAPI, massimo 24 ore. «Dimentica tutto» dal menu. RAM-only by default; opt-in encrypted disk storage; Forget everything.
+- App private configurabili (`privateApps`), navigazione in incognito e password manager mai registrati. Private apps are never recorded.
+
+## 0.4.0
+
+**Controllo di finestre, mouse e tastiera / Window, mouse and keyboard control**
+- Tre modalità: **Osserva**, **Guidami** (predefinita) e **Agisci**, dal menu, dal pannello o a voce. Three modes: Observe, Guide me (default) and Act.
+- In modalità Agisci Lucy preme comandi con un nome (UI Automation prima, clic solo come ripiego), gestisce le finestre, scorre, torna indietro, copia, regola il volume e apre app solo dal menu Start. In Act mode Lucy presses named controls, handles windows, scrolls, goes back, copies, changes volume and opens apps from Start menu shortcuts only.
+- Sicurezza: Ctrl+Alt+X ferma tutto, verifica della finestra prima di ogni passo, le mani dell'utente hanno la precedenza, conferma a voce per chiusure e comandi sensibili (invia, elimina, paga…), niente app amministrative né campi password, registro locale delle azioni. Safety: kill switch, foreground checks, user input wins, spoken confirmation for sensitive actions, local action log.
+
+**Impostazioni e modello locale / Settings and local model**
+- Le scelte (lingua, voce, modalità, posizione…) restano salvate in `%APPDATA%\LucyAI\settings.json`. Choices now persist.
+- `InstallaModello.cmd` / `InstallModel.cmd`: rileva RAM e scheda video, sceglie un modello Qwen3.5 adatto, scarica llama.cpp e il modello con SHA-256 verificato. Lucy avvia il modello solo quando serve. Picks and installs a local model sized for the PC; started on demand.
+- Pannello: selettore di modalità, stato del modello locale, apertura del registro azioni. Panel: mode selector, local model status, action log.
+- Pianificatore più robusto per modelli piccoli (esempi, JSON obbligatorio, un nuovo tentativo) e nuova azione `invoke`, eseguita solo in modalità Agisci. Sturdier planner and a new `invoke` action, Act mode only.
+
+## 0.3.0
+
+**Installazione semplice / Easy install**
+- `Installa.cmd` / `Install.cmd`: un doppio clic installa tutto (desktop, voce, modelli, collegamenti) e avvia Lucy. One double-click installs everything and starts Lucy.
+- Python privato gestito da [uv](https://github.com/astral-sh/uv) dentro la cartella di Lucy: nessun Python da installare, il Python di sistema (anche 3.14/3.15) non viene mai toccato. Lucy brings its own private Python; the system Python is never touched.
+- Dipendenze bloccate con hash SHA-256, modelli verificati con SHA-256, download ripristinabili senza `curl.exe`. Hash-locked dependencies, SHA-256 verified models, resumable downloads.
+- `scripts/bootstrap.ps1`: installazione con una riga di PowerShell. One-line PowerShell install.
+- Release ZIP con `LucyAI.exe` già compilato (workflow `release.yml`). Release ZIPs ship a prebuilt executable.
+
+**Comprensione del contesto e Guidami / Context and Guide me**
+- Motore di percezione: istantanea semantica dei comandi della finestra attiva via UI Automation con cache. Perception engine with a cached semantic snapshot of the foreground window.
+- Router delle intenzioni di livello 0, senza LLM, in italiano e inglese. Level-0 intent router, no LLM.
+- Modalità Guidami: «dov'è Esporta?» evidenzia il comando e aspetta il tuo clic. Lucy non clicca mai. Guide me mode highlights the command and waits for your click.
+- «Cosa posso cliccare qui?» elenca i comandi principali. "What can I click here?" lists the main commands.
+- LLM locale facoltativo (llama.cpp, solo indirizzi locali) tramite `models\llm.json`. Optional local LLM, loopback only.

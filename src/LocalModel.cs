@@ -1,0 +1,302 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Net.Sockets;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+
+// Starts the optional local language model (llama.cpp llama-server) on demand.
+//
+// Intended usage (desktop thread):
+//   localModel = new LocalModel(Voice.Root);
+//   if (voice.Planner) localModel.Start();   // before voice.Think(...); cheap when already running
+//   localModel.Dispose();                   // on quit: stops the server
+// It acts only when models\llm.json (written by voice\llm_setup.py / "Installa.cmd modello") has a
+// "server" entry; a hand-made llm.json that points at a server you run yourself is left alone.
+// The server binary and the model must be inside the Lucy folder, the server listens on 127.0.0.1
+// only, runs without a window and is tied to Lucy with a job object, so it also ends if Lucy crashes.
+namespace LucyAI
+{
+    internal sealed class LocalModelConfig
+    {
+        internal string Url, Model, Server, Gguf, Mmproj; // Mmproj: optional vision projector (full path)
+        internal int Port, Ctx;
+    }
+
+    internal sealed class LocalModel : IDisposable
+    {
+        internal const int DefaultCtx = 4096, MinCtx = 512, MaxCtx = 131072;
+        private static readonly Regex ModelName = new Regex(@"^[A-Za-z0-9._-]{1,64}$");
+        private readonly string root;
+        private Process process;
+        private IntPtr job;
+        private DateTime started = DateTime.MinValue;
+        private bool disposed;
+
+        internal LocalModel(string root) { this.root = root; }
+
+        internal string ConfigPath { get { return Path.Combine(root, @"models\llm.json"); } }
+
+        // True when llm.json asks Lucy to run the bundled server and both files are present.
+        internal bool Configured
+        {
+            get
+            {
+                var config = Load();
+                return config != null && File.Exists(config.Server) && File.Exists(config.Gguf);
+            }
+        }
+
+        internal bool Running { get { return process != null && !HasExited(process); } }
+
+        // Optional vision ("cosa vedi?"): llm.json names a projector file that exists ("Installa.cmd visione"),
+        // or, for a server you run yourself, says "vision": true.
+        internal bool Vision
+        {
+            get
+            {
+                try
+                {
+                    var info = new FileInfo(ConfigPath);
+                    if (!info.Exists || info.Length > Settings.MaxBytes) return false;
+                    return VisionConfigured(File.ReadAllText(ConfigPath), root);
+                }
+                catch (Exception) { return false; }
+            }
+        }
+
+        internal static bool VisionConfigured(string json, string root)
+        {
+            var values = LooseJson.Flat(json);
+            string url, vision, mmproj;
+            if (values == null || !values.TryGetValue("url", out url) || LoopbackPort(url) <= 0) return false;
+            if (values.TryGetValue("vision", out vision) && vision == "true" && !values.ContainsKey("server")) return true;
+            if (!values.TryGetValue("mmproj", out mmproj) || !mmproj.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
+                return false;
+            string full = Inside(root, mmproj);
+            return full != null && File.Exists(full);
+        }
+
+        internal LocalModelConfig Load()
+        {
+            try
+            {
+                var info = new FileInfo(ConfigPath);
+                if (!info.Exists || info.Length > Settings.MaxBytes) return null;
+                return Parse(File.ReadAllText(ConfigPath), root);
+            }
+            catch (Exception) { return null; }
+        }
+
+        // Null unless url is http on a loopback host with an explicit port and both paths are
+        // relative paths that stay inside root. Server and Gguf come back as full paths.
+        internal static LocalModelConfig Parse(string json, string root)
+        {
+            var values = LooseJson.Flat(json);
+            if (values == null) return null;
+            string url, server, gguf, model, ctx, mmproj;
+            values.TryGetValue("url", out url);
+            values.TryGetValue("server", out server);
+            values.TryGetValue("gguf", out gguf);
+            values.TryGetValue("model", out model);
+            values.TryGetValue("ctx", out ctx);
+            values.TryGetValue("mmproj", out mmproj);
+            int port = LoopbackPort(url);
+            if (port <= 0 || server == null || gguf == null) return null;
+            if (!server.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ||
+                !gguf.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)) return null;
+            var config = new LocalModelConfig {
+                Url = url, Port = port, Server = Inside(root, server), Gguf = Inside(root, gguf),
+                Model = model != null && ModelName.IsMatch(model) ? model : null, Ctx = DefaultCtx
+            };
+            if (config.Server == null || config.Gguf == null) return null;
+            // A projector that is not a .gguf inside the folder is ignored: the text planner still works.
+            if (mmproj != null && mmproj.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
+                config.Mmproj = Inside(root, mmproj);
+            int size;
+            if (ctx != null && Int32.TryParse(ctx, NumberStyles.None, CultureInfo.InvariantCulture, out size))
+                config.Ctx = Math.Max(MinCtx, Math.Min(MaxCtx, size));
+            return config;
+        }
+
+        // Port of an http URL whose host is 127.0.0.1 or localhost, or 0.
+        internal static int LoopbackPort(string url)
+        {
+            Uri uri;
+            if (url == null || !Uri.TryCreate(url, UriKind.Absolute, out uri)) return 0;
+            if (uri.Scheme != Uri.UriSchemeHttp || uri.UserInfo.Length > 0) return 0;
+            if (uri.Host != "127.0.0.1" && !String.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase))
+                return 0;
+            return uri.Port > 0 && uri.Port <= 65535 ? uri.Port : 0;
+        }
+
+        // Full path of a relative path that stays inside root, or null.
+        internal static string Inside(string root, string relative)
+        {
+            try
+            {
+                if (String.IsNullOrEmpty(root) || String.IsNullOrEmpty(relative)) return null;
+                if (relative.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || relative.IndexOf('"') >= 0 ||
+                    relative.IndexOf(':') >= 0 || Path.IsPathRooted(relative)) return null;
+                string folder = Path.GetFullPath(root).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+                string full = Path.GetFullPath(Path.Combine(folder, relative));
+                return full.StartsWith(folder, StringComparison.OrdinalIgnoreCase) && full.Length > folder.Length ? full : null;
+            }
+            catch (Exception) { return null; } // ArgumentException, NotSupportedException, PathTooLongException
+        }
+
+        internal static string Arguments(LocalModelConfig config)
+        {
+            var parts = new List<string> {
+                "-m", "\"" + config.Gguf + "\"", "--host", "127.0.0.1",
+                "--port", config.Port.ToString(CultureInfo.InvariantCulture),
+                "-c", config.Ctx.ToString(CultureInfo.InvariantCulture), "-np", "1", "--no-webui"
+            };
+            if (config.Model != null) { parts.Add("-a"); parts.Add(config.Model); }
+            if (config.Mmproj != null) { parts.Add("--mmproj"); parts.Add("\"" + config.Mmproj + "\""); }
+            return String.Join(" ", parts.ToArray());
+        }
+
+        // Starts the server if llm.json asks for it and nothing answers on its port yet.
+        // Returns true when a server should be (or already is) listening. Does not wait for the model to load:
+        // voice\brain.py retries while llama-server reports that it is still loading.
+        internal bool Start()
+        {
+            if (disposed) return false;
+            if (Running) return true;
+            Close();
+            var config = Load();
+            if (config == null || !File.Exists(config.Server) || !File.Exists(config.Gguf)) return false;
+            if (config.Mmproj != null && !File.Exists(config.Mmproj)) config.Mmproj = null;
+            if (PortOpen(config.Port)) return true; // Already running (a previous Lucy, or the user's own server).
+            if (DateTime.UtcNow - started < TimeSpan.FromSeconds(30)) return false; // Crashed just now: do not loop.
+            started = DateTime.UtcNow;
+            var info = new ProcessStartInfo(config.Server, Arguments(config)) {
+                WorkingDirectory = Path.GetDirectoryName(config.Server), UseShellExecute = false,
+                CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden
+            };
+            try
+            {
+                process = Process.Start(info);
+                if (process == null) return false;
+                Tie(process);
+                return true;
+            }
+            catch (Win32Exception) { Close(); return false; }
+            catch (InvalidOperationException) { Close(); return false; }
+        }
+
+        internal void Stop() { Close(); }
+
+        private static bool PortOpen(int port)
+        {
+            try
+            {
+                using (var client = new TcpClient())
+                {
+                    var attempt = client.BeginConnect("127.0.0.1", port, null, null);
+                    if (!attempt.AsyncWaitHandle.WaitOne(TimeSpan.FromMilliseconds(250))) return false;
+                    client.EndConnect(attempt);
+                    return true;
+                }
+            }
+            catch (Exception) { return false; }
+        }
+
+        private static bool HasExited(Process target)
+        {
+            try { return target.HasExited; }
+            catch (InvalidOperationException) { return true; }
+            catch (Win32Exception) { return true; }
+        }
+
+        private void Close()
+        {
+            if (process != null)
+            {
+                try { if (!process.HasExited) process.Kill(); }
+                catch (InvalidOperationException) { }
+                catch (Win32Exception) { }
+                process.Dispose();
+                process = null;
+            }
+            if (job != IntPtr.Zero) { Native.CloseHandle(job); job = IntPtr.Zero; }
+        }
+
+        // Kill-on-close job: if Lucy exits for any reason, Windows ends the server too.
+        private void Tie(Process target)
+        {
+            try
+            {
+                job = Native.CreateJobObject(IntPtr.Zero, null);
+                if (job == IntPtr.Zero) return;
+                var limits = new Native.ExtendedLimits();
+                limits.Basic.LimitFlags = Native.KillOnJobClose;
+                if (!Native.SetInformationJobObject(job, Native.ExtendedLimitInformation, ref limits,
+                        (uint)Marshal.SizeOf(typeof(Native.ExtendedLimits))) ||
+                    !Native.AssignProcessToJobObject(job, target.Handle))
+                {
+                    Native.CloseHandle(job);
+                    job = IntPtr.Zero;
+                }
+            }
+            catch (Exception) { job = IntPtr.Zero; } // Best effort: Dispose still stops the server.
+        }
+
+        public void Dispose()
+        {
+            disposed = true;
+            Close();
+        }
+
+        private static class Native
+        {
+            internal const int ExtendedLimitInformation = 9;
+            internal const uint KillOnJobClose = 0x2000;
+
+            [StructLayout(LayoutKind.Sequential)]
+            internal struct BasicLimits
+            {
+                internal long PerProcessUserTimeLimit, PerJobUserTimeLimit;
+                internal uint LimitFlags;
+                internal UIntPtr MinimumWorkingSetSize, MaximumWorkingSetSize;
+                internal uint ActiveProcessLimit;
+                internal UIntPtr Affinity;
+                internal uint PriorityClass, SchedulingClass;
+            }
+
+            [StructLayout(LayoutKind.Sequential)]
+            internal struct IoCounters
+            {
+                internal ulong ReadOperationCount, WriteOperationCount, OtherOperationCount,
+                    ReadTransferCount, WriteTransferCount, OtherTransferCount;
+            }
+
+            [StructLayout(LayoutKind.Sequential)]
+            internal struct ExtendedLimits
+            {
+                internal BasicLimits Basic;
+                internal IoCounters Io;
+                internal UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
+            }
+
+            [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            internal static extern IntPtr CreateJobObject(IntPtr attributes, string name);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            internal static extern bool SetInformationJobObject(IntPtr job, int infoClass, ref ExtendedLimits info, uint length);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            internal static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            internal static extern bool CloseHandle(IntPtr handle);
+        }
+    }
+}

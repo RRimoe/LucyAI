@@ -1,0 +1,21 @@
+# Speech worker metadata. The desktop app is C# (build.cmd); this file only
+# describes the private Python environment created by scripts/install.ps1.
+[project]
+name = "lucyai-voice"
+version = "0.5.1"
+license = "MIT"
+description = "Offline speech worker for LucyAI (Silero VAD, Parakeet, Kokoro)"
+requires-python = ">=3.10,<3.14"
+# Keep in sync with voice/requirements.txt.
+# sherpa-onnx stays on 1.12.x: 2.x changed the VoiceActivityDetector API used by voice/worker.py.
+dependencies = [
+    "numpy==2.2.6",
+    "sounddevice==0.5.2",
+    "sherpa-onnx==1.12.40",
+    "kokoro-onnx==0.6.1",
+    "onnxruntime==1.23.2",
+]
+
+[tool.uv]
+package = false
+python-preference = "only-managed"

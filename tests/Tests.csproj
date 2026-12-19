@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- bin\Tests.exe: the desktop sources plus tests\*.cs, started from LucyAI.Tests.Main. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Tests</AssemblyName>
+    <RootNamespace>LucyAI</RootNamespace>
+    <StartupObject>LucyAI.Tests</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+</Project>
