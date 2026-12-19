@@ -57,6 +57,12 @@ namespace LucyAI
         private bool ponderingMission;
         private Element guided;
         private Plan told; // 1.0: what Guide me last told the user to type, press or open ("fallo tu" does it).
+        // 1.1 why: who asked for the request being handled; a task's steps keep the reason of the request
+        // that started it (never its goal). whyModel: the plan being handled came from the model.
+        private Reason asking = new Reason();
+        private Mission whyMission;
+        private Reason whyMissionReason = new Reason();
+        private bool whyScheduled, whyModel;
         // 0.7: saved procedures, teaching by showing, and external assistants over MCP.
         private Mission lastMission;
         private List<string> recording;
@@ -509,7 +515,12 @@ namespace LucyAI
                     message.Substring(5).Trim(), 7);
                 return;
             }
-            if (message.StartsWith("plan-none") || message.StartsWith("plan ")) { OnPlan(message); return; } // speed (1.0.1): with a reason
+            if (message.StartsWith("plan-none") || message.StartsWith("plan ")) // speed (1.0.1): with a reason
+            {
+                whyModel = true; // 1.1 why
+                try { OnPlan(message); } finally { whyModel = false; }
+                return;
+            }
             if (message == "ocr-none" || message.StartsWith("ocr ") || message == "seen-none" || message.StartsWith("seen "))
             {
                 OnRead(message);
@@ -581,11 +592,13 @@ namespace LucyAI
             if (disposed || session.Paused) return;
             chat.Thinking(true); // chat UI: off again in Reply, or by itself after a while.
             var intent = Intent.Parse(heard);
+            asking = Why.Ask(whyScheduled ? "task" : typed ? "chat" : "voice", intent); // 1.1 why
             if (TaskHeard(intent)) return; // 1.0 scheduled tasks, and the yes or no they wait for.
             if (BackgroundHeard(intent, heard)) return; // 1.0 background jobs.
             // 0.6: words the task in progress needs, before ending the current guide.
             switch (intent.Kind)
             {
+                case "why": case "did": Reply(Why.Answer(intent, Why.Recent(ActionLog.File), DateTime.UtcNow, TimeZoneInfo.Local)); return; // 1.1 why
                 case "takeover": TakeOver(heard); return;
                 case "wait":
                     StopGuide();
@@ -698,6 +711,7 @@ namespace LucyAI
         {
             EndMission(null);
             mission = new Mission(heard, Desktop.ProcessId(session.Window), DateTime.UtcNow) { MayAct = mayAct, App = app };
+            BindWhy("task", null); // 1.1 why
             ShowProgress(); // chat UI
             Perceive(delegate(Snapshot snapshot) { PlanStep(snapshot, heard); });
         }
@@ -708,6 +722,7 @@ namespace LucyAI
             EndMission(null);
             if (mode == Mode.Observe) { Reply(Lang.T("In modalità Osserva non faccio azioni: ", "In Observe mode I don’t act: ") + parts.Count + Lang.T(" passi richiesti.", " steps asked.")); return; }
             mission = Mission.Compound(parts, heard, Desktop.ProcessId(session.Window), DateTime.UtcNow);
+            BindWhy("compound", null); // 1.1 why
             NextStep();
         }
 
@@ -719,7 +734,30 @@ namespace LucyAI
             if (!Actions.FromIntent(lead, out verb)) return;
             if (mode == Mode.Observe) { Reply(Actions.Describe(Gate.Describe, verb, lead.Argument)); return; }
             mission = new Mission(heard, Desktop.ProcessId(session.Window), DateTime.UtcNow) { MayAct = true, App = app };
+            BindWhy("task", null); // 1.1 why
             Request(verb, lead.Argument);
+        }
+
+        // 1.1 why: the steps of the task just started keep who asked for it and its kind.
+        private void BindWhy(string kind, string target)
+        {
+            whyMission = mission;
+            whyMissionReason = new Reason { Origin = asking.Origin, Request = kind, Target = target ?? "" };
+        }
+
+        // 1.1 why: the reason of a new plan, from the request or task in progress.
+        private Reason StampWhy()
+        {
+            var current = mission;
+            var why = current != null && current == whyMission ? whyMissionReason.Copy() : asking.Copy();
+            if (current != null)
+            {
+                why.Step = current.Number;
+                why.Total = current.Queue == null ? 0 :
+                    Math.Max(current.Number, current.History.Count + current.Queue.Count + (current.Step.Length > 0 ? 1 : 0));
+            }
+            why.Lucy = whyModel;
+            return why;
         }
 
         // Start Menu apps and open windows: names "apri … e …" may belong to ("Bianco e nero").
@@ -906,6 +944,7 @@ namespace LucyAI
             StopRecording();
             EndMission(null);
             mission = Mission.Compound(parts, procedure.Name, Desktop.ProcessId(session.Window), DateTime.UtcNow);
+            BindWhy("procedure", procedure.Name); // 1.1 why
             string lead = Lang.T("Procedura «", "Procedure “") + procedure.Name + Lang.T("», ", "”, ") + procedure.Steps.Count + Lang.T(" passi.", " steps.");
             if (!String.IsNullOrEmpty(procedure.App) && !String.Equals(procedure.App, app, StringComparison.OrdinalIgnoreCase))
                 lead += Lang.T(" L’ho imparata in ", " I learned it in ") + procedure.App + ".";
@@ -1082,6 +1121,7 @@ namespace LucyAI
         {
             if (disposed || !settings.Mcp) { reply(McpHost.Error("External assistants are turned off in Lucy's tray menu.")); return; }
             if (session.Paused && tool != "lucy_status") { reply(McpHost.Error("Lucy is paused by the user.")); return; }
+            asking = Why.Ask("mcp", new Intent(tool, "")); // 1.1 why
             Action<string> say = delegate(string text) { reply(McpHost.Ok(text)); };
             string id = Target.Clean(MiniJson.Str(args, "id") ?? "");
             switch (tool)
@@ -1217,6 +1257,7 @@ namespace LucyAI
             {
                 // What Guide me told the user to type, press or open: Lucy does it herself.
                 if (mission != null) mission.Step = "";
+                if (instruction.Why != null) instruction.Why.Handed = true; // 1.1 why
                 if ((instruction.Verb == Verb.Open || instruction.Verb == Verb.Switch) && !Prepare(instruction)) return;
                 Propose(instruction, Lang.T("Va bene, ci penso io.", "Okay, I’ll do it."), Mode.Act);
                 return;
@@ -1381,7 +1422,7 @@ namespace LucyAI
         private Plan NewPlan(Verb verb, string label)
         {
             var hwnd = session.Window;
-            return new Plan { Verb = verb, Mode = mode, Window = hwnd, Pid = Desktop.ProcessId(hwnd), App = app, Label = label ?? "" };
+            return new Plan { Verb = verb, Mode = mode, Window = hwnd, Pid = Desktop.ProcessId(hwnd), App = app, Label = label ?? "", Why = StampWhy() }; // 1.1 why
         }
 
         // Window and system actions: resolve the target only when Lucy may really act.
@@ -1534,11 +1575,17 @@ namespace LucyAI
             DropPending();
             bool handedOver = mission != null && mission.Hands;
             if (mode == Mode.Observe || (mode != Mode.Act && !handedOver && plan.Mode != Mode.Act)) { Reply(Actions.Report(plan.Verb, plan.Label, "refused:mode")); return; }
+            if (plan.Why != null) plan.Why.Confirm = "yes"; // 1.1 why
             Execute(plan, null);
         }
 
         private void Execute(Plan plan, string lead)
         {
+            if (plan.Why != null) // 1.1 why
+            {
+                if (plan.Why.Confirm.Length == 0) plan.Why.Confirm = "none";
+                if (mission != null && mission.Hands) plan.Why.Handed = true;
+            }
             overlay.Message(Lang.T("AGISCI", "ACT"), String.IsNullOrEmpty(plan.Label) ? app : plan.Label,
                 String.IsNullOrEmpty(lead) ? Lang.T("Ci penso io…", "On it…") : lead,
                 canStop ? Lang.T("Ctrl + Alt + X    ·    Ferma", "Ctrl + Alt + X    ·    Stop") : Lang.T("Ferma dal menu", "Stop from the tray"), 5);
@@ -2258,8 +2305,13 @@ namespace LucyAI
                     DropTaskQuestion();
                     if (!yes) { Reply(Lang.T("Va bene, non lo faccio.", "Okay, I won’t.")); return true; }
                     // Same paths as asking now: mode gates, confirmations and the kill switch all apply.
-                    if (asked.Kind == Tasks.Procedure) RunProcedure(asked.Text);
-                    else Heard(asked.Text);
+                    whyScheduled = true; // 1.1 why: what follows was asked by a scheduled task.
+                    try
+                    {
+                        if (asked.Kind == Tasks.Procedure) { asking = Why.Ask("task", new Intent("run-procedure", asked.Text)); RunProcedure(asked.Text); }
+                        else Heard(asked.Text);
+                    }
+                    finally { whyScheduled = false; }
                     return true;
             }
             return false;
@@ -2511,15 +2563,16 @@ namespace LucyAI
 
         private bool Enqueue(Job job, Action<Job> after)
         {
+            var why = asking.Copy(); // 1.1 why
             job.Finished = delegate(Job done) {
-                JobFinished(done);
+                JobFinished(done, why);
                 if (after != null) after(done);
             };
             return Jobs.Enqueue(job);
         }
 
         // On the desktop thread. Never answers a waiting external assistant through Reply.
-        private void JobFinished(Job job)
+        private void JobFinished(Job job, Reason why)
         {
             if (disposed) return;
             string file = job.Data == null ? "" : System.IO.Path.GetFileName(MiniJson.Str(job.Data, "file") ?? MiniJson.Str(job.Data, "where") ?? "");
@@ -2527,7 +2580,8 @@ namespace LucyAI
             int cells = job.Data != null && job.Data.TryGetValue("rows", out rows) && rows is int && job.Data.TryGetValue("columns", out columns) && columns is int ? (int)rows * (int)columns : 0;
             // Kind, file name and cell count only: never the mail or the cells.
             ActionLog.Append(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) + "\t" + Actions.Key(mode) +
-                "\tbackground\t" + job.Kind + "\t" + Target.Clean(file) + (cells > 0 ? " " + cells + " cells" : "") + "\t" + job.State.ToString().ToLowerInvariant());
+                "\tbackground\t" + job.Kind + "\t" + Target.Clean(file) + (cells > 0 ? " " + cells + " cells" : "") + "\t" + job.State.ToString().ToLowerInvariant() +
+                Why.Fields(why)); // 1.1 why
             string text = job.State == JobState.Done ? job.Result :
                           job.State == JobState.Failed ? Lang.T("Non ho finito «", "I couldn’t finish “") + job.Title + Lang.T("»: ", "”: ") + job.Result :
                           Lang.T("Ho annullato «", "I cancelled “") + job.Title + Lang.T("».", "”.");

@@ -37,6 +37,7 @@ namespace LucyAI
         internal uint DestinationPid;
         internal string Text = "";     // Type: the text, "\t" = Tab, "\n" = Enter. Never logged; Element = the field, if any.
         internal string Keys = "";     // Keys: one entry of Keys.Allowed.
+        internal Reason Why;           // 1.1 why: who asked and how, appended to the log line (Why.cs).
     }
 
     internal static class Actions
@@ -684,7 +685,8 @@ namespace LucyAI
         }
     }
 
-    // %LOCALAPPDATA%\LucyAI\actions.log, one line per action, rotated at about 1 MB.
+    // %LOCALAPPDATA%\LucyAI\actions.log, one line per action, rotated at about 1 MB. From 1.1 each line
+    // ends with the reason fields of Why.Fields; readers accept the older six-field lines too.
     internal static class ActionLog
     {
         private static readonly object Lock = new object();
@@ -698,11 +700,12 @@ namespace LucyAI
             // Typed text never reaches the log: only the field's label and how many characters.
             if (plan.Verb == Verb.Type) name = Typing.Logged(plan.Text, plan.Element == null ? "" : plan.Element.Name);
             else if (plan.Verb == Verb.Keys) name = plan.Keys;
-            Append(Actions.LogLine(DateTime.UtcNow, plan.Mode, plan.Verb, plan.App, role, name, outcome));
+            Append(Actions.LogLine(DateTime.UtcNow, plan.Mode, plan.Verb, plan.App, role, name, outcome) + Why.Fields(plan.Why));
         }
 
         internal static void Append(string line)
         {
+            Why.Remember(line); // 1.1 why: also known when the file cannot be written.
             lock (Lock)
                 try
                 {
