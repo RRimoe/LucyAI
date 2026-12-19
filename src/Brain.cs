@@ -33,6 +33,7 @@ namespace LucyAI
         internal string Consent = "";
         internal bool Vision;
         internal bool Escalate;         // 1.1 brain: local first, external only when needed.
+        internal bool Facts;            // 1.2 memory: the user's remembered facts may go to the external brain too (off by default).
 
         internal static string Folder
         {
@@ -65,6 +66,7 @@ namespace LucyAI
             if (values.TryGetValue("consent", out value)) config.Consent = CleanConsent(value);
             if (values.TryGetValue("vision", out value)) config.Vision = value == "true";
             if (values.TryGetValue("escalate", out value)) config.Escalate = value == "true";
+            if (values.TryGetValue("facts", out value)) config.Facts = value == "true"; // 1.2 memory
             if (values.TryGetValue("mode", out value) && value == External && config.Configured) config.Mode = External;
             return config;
         }
@@ -81,7 +83,8 @@ namespace LucyAI
                 "  \"model\": " + Json.Quote(Model) + ",\n" +
                 "  \"consent\": " + Json.Quote(Consent) + ",\n" +
                 "  \"vision\": " + (Vision ? "true" : "false") + ",\n" +
-                "  \"escalate\": " + (Escalate ? "true" : "false") + "\n" +
+                "  \"escalate\": " + (Escalate ? "true" : "false") + ",\n" +
+                "  \"facts\": " + (Facts ? "true" : "false") + "\n" + // 1.2 memory
                 "}\n";
         }
 
