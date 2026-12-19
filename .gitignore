@@ -16,3 +16,4 @@ __pycache__/
 /tools/
 /.python/
 /.uv-cache/
+/mcp/obj/

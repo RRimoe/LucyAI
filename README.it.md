@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, una gattina con una stellina"></p>
 
-# LucyAI · 0.6.0
+# LucyAI · 0.7.0
 
 [English](README.md) · **Italiano**
 
@@ -56,6 +56,8 @@ Scegli **Lingua / Language** dal menu dell’icona vicino all’orologio. Lucy p
 | Installa le parti facoltative | Menu → **Componenti / Add-ons** |
 | Più azioni in una frase | «Apri Blocco note e ingrandisci» · «Clicca Inserisci, poi clicca Grafico» |
 | Un compito passo per passo (modello locale) | «Come faccio a creare un grafico?» · «Vabbè, fallo tu» · «Aspetta» · «Continua» |
+| Insegna e ripeti una procedura | «Registra una procedura» · «Salva la procedura come …» · «Esegui la procedura …» · «Quali procedure conosci?» |
+| Fai usare Lucy ad altri assistenti | Menu → **MCP** (spento di default) |
 | Chiudi | Menu → Esci |
 
 Se una scorciatoia è occupata, usa i comandi ritardati del menu e torna nell’app entro tre secondi. Dal menu puoi anche provare o disattivare la voce, scegliere Nicola o Michael e spostare Lucy in alto.
@@ -80,6 +82,20 @@ Molte cose richiedono più di un clic. **Senza nessun modello** puoi chiedere da
 - «Aspetta» ferma e tiene il compito; «Continua» riprende.
 - Una correzione, come «Aspetta, lo preferisco a torta», aggiorna l’obiettivo e ripianifica.
 - Ctrl + Alt + X, «Basta» o il passaggio a un’altra app chiudono il compito. Un compito si ferma da solo dopo 8 passi o 5 minuti.
+
+### Procedure salvate
+
+Insegna a Lucy una cosa che fai spesso. Di’ «Registra una procedura», poi fai tu i clic, uno alla volta, nella stessa app: Lucy annota il nome di ogni comando che premi. Di’ «Salva la procedura come report mensile». Puoi salvare così anche un compito appena finito con lei. Poi «Esegui la procedura report mensile» la ripete passo per passo con la tua modalità: in Guidami evidenzia ogni passo e aspetta il tuo clic, in Agisci preme lei con le solite regole di sicurezza. «Quali procedure conosci?» le elenca, «Dimentica la procedura …» ne cancella una. Le procedure contengono solo nomi di app e di comandi, in `%APPDATA%\LucyAI\procedures.json`.
+
+### Assistenti esterni (MCP)
+
+Lucy può fare da strumento per altri assistenti, locali o cloud, tramite il [Model Context Protocol](https://modelcontextprotocol.io). È **spento di default**. Dal menu scegli **MCP → Assistenti esterni (MCP)**, poi **Copia la configurazione per l’assistente** e incollala nelle impostazioni MCP del tuo assistente (per esempio `claude_desktop_config.json` di Claude Desktop):
+
+```json
+{ "mcpServers": { "lucy": { "command": "C:\\percorso\\di\\LucyAI\\bin\\LucyMcp.exe" } } }
+```
+
+L’assistente ottiene dieci strumenti: `lucy_status`, `read_window`, `highlight_control`, `press_control`, `window_action`, `open_app`, `switch_window`, `say`, `list_procedures` e `run_procedure`. Comanda sempre Lucy: ogni chiamata segue **la tua** modalità (Osserva rifiuta, Guidami evidenzia soltanto e aspetta il tuo clic, Agisci preme), le azioni delicate aspettano il **tuo** «sì» a voce, le app private non vengono lette, il fumetto mostra «Assistente esterno» quando ne lavora uno e Ctrl + Alt + X lo ferma. L’assistente riceve i nomi dell’app e dei comandi della finestra attiva, mai contenuti dei campi, documenti o password; se quei nomi escono dal PC dipende dall’assistente che colleghi. `LucyMcp.exe` parla con Lucy attraverso un canale locale che solo il tuo utente Windows può aprire.
 
 ### Leggi e guarda
 
@@ -107,4 +123,4 @@ Il desktop è scritto in C# moderno e WPF e si compila con [.NET SDK](https://do
 
 Usa `build.cmd test` in una sessione Windows interattiva e `python -m unittest discover -s tests` per i test di voce e installazione senza dispositivi. Il test di installazione usa audio sintetico in memoria. Microfono, altoparlanti, monitor a scale diverse e app reali richiedono una prova sul dispositivo. La [CI Windows](.github/workflows/windows.yml) esegue entrambi a ogni push e l’installazione completa con i modelli su richiesta o con `[models]` nel messaggio del commit. Un tag `v*` pubblica lo ZIP della Release.
 
-LucyAI è distribuita con [licenza MIT](LICENSE). I [modelli](README.md#development) sono distribuiti separatamente e hanno licenze proprie (Silero VAD MIT, Parakeet CC-BY-4.0, Kokoro Apache-2.0, Qwen Apache-2.0). La prossima tappa, la 0.7, rende Lucy un server MCP, così qualunque assistente locale o cloud può usarne gli strumenti con le stesse regole di sicurezza, e aggiunge le procedure salvate.
+LucyAI è distribuita con [licenza MIT](LICENSE). I [modelli](README.md#development) sono distribuiti separatamente e hanno licenze proprie (Silero VAD MIT, Parakeet CC-BY-4.0, Kokoro Apache-2.0, Qwen Apache-2.0). La prossima tappa è la 1.0: installatore firmato, configurazione automatica dell’hardware e gestione dei modelli.

@@ -163,6 +163,8 @@ namespace LucyAI
             s = Regex.Replace(s, @"^(.+?) (?:per favore|please|lucy|luci|lusi)$", "$1");
             string kind = Exact(s);
             if (kind != null) return new Intent(kind, "");
+            Intent taught = Procedural(s);
+            if (taught != null) return taught;
             Intent recall = Recall(s);
             if (recall != null) return recall;
             foreach (var list in Lists)
@@ -177,6 +179,30 @@ namespace LucyAI
                 return target.Length == 0 ? new Intent("unknown", "") : new Intent("guide", target);
             }
             return new Intent("unknown", "");
+        }
+
+        // 0.7 saved procedures: record, save, run, list, forget. Checked before actions, so
+        // "avvia la procedura…" runs a procedure instead of opening an app.
+        private const string ProcNoun = @"(?:la |una |questa |il |the |a |this |my )?(?:procedura|sequenza|routine|procedure|macro)";
+        private static readonly Regex Record = new Regex(@"^(?:registra|impara|osservami|guardami|record|learn|watch me)(?: " + ProcNoun + @")?(?: (?:nuova|new))?$");
+        private static readonly Regex Save = new Regex(@"^(?:salva|memorizza|ricorda|save|store|remember)(?: " + ProcNoun + @")? (?:come|con il nome|chiamandola|as|called|named) (?<t>.+)$");
+        private static readonly Regex Run = new Regex(@"^(?:esegui|fai|ripeti|avvia|lancia|run|do|play|start|repeat) " + ProcNoun + @" (?<t>.+)$");
+        private static readonly Regex Forget = new Regex(@"^(?:dimentica|cancella|elimina|forget|delete|remove) " + ProcNoun + @" (?<t>.+)$");
+        private static readonly Regex Known = new Regex(@"^(?:quali|che|elenca|elencami|mostrami|dimmi|what|which|list|show me)(?: (?:le|i|the|my))? (?:procedure|sequenze|routine|procedures|routines|macros)(?: (?:conosci|hai|sai|salvate|registrate|do you know|have you got|you know|saved))?(?: fare)?$");
+        private static readonly Regex EndRecord = new Regex(@"^(?:fine registrazione|ferma la registrazione|stop recording|end recording|ho finito|finito|i m done|done)$");
+
+        private static Intent Procedural(string s)
+        {
+            if (Record.IsMatch(s)) return new Intent("record", "");
+            if (EndRecord.IsMatch(s)) return new Intent("record-end", "");
+            if (Known.IsMatch(s)) return new Intent("procedures", "");
+            foreach (var pair in new[] { new KeyValuePair<string, Regex>("save-procedure", Save), new KeyValuePair<string, Regex>("run-procedure", Run),
+                                         new KeyValuePair<string, Regex>("forget-procedure", Forget) })
+            {
+                var match = pair.Value.Match(s);
+                if (match.Success && match.Groups["t"].Value.Trim().Length > 0) return new Intent(pair.Key, match.Groups["t"].Value.Trim());
+            }
+            return null;
         }
 
         // 0.6: "come faccio a…" / "how do I…" asks for a procedure, possibly in several steps.

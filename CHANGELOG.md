@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0
+
+**Lucy per altri assistenti (MCP) / Lucy as an MCP server**
+- `bin\LucyMcp.exe`: server MCP su stdio (protocolli 2024-11-05 → 2026-07-28, anche `server/discover`) con dieci strumenti: stato, lettura della finestra, evidenzia, premi, azioni su finestre, apri app, cambia finestra, parla, procedure. MCP server with ten tools.
+- Spento di default (menu → MCP). Ogni chiamata passa dagli stessi controlli dei comandi a voce: modalità dell'utente, conferma a voce per le azioni delicate, app private escluse, fumetto «Assistente esterno», Ctrl+Alt+X. Canale locale per utente, chiuso alla rete. Off by default; same gates as spoken commands.
+- Menu → MCP → «Copia la configurazione per l'assistente». One-click client configuration.
+
+**Procedure salvate / Saved procedures**
+- «Registra una procedura»: Lucy annota i comandi che clicchi; «salva la procedura come…» la memorizza (anche un compito appena finito con lei). Teach by showing.
+- «Esegui la procedura…» la ripete passo per passo con la modalità dell'utente; «quali procedure conosci?», «dimentica la procedura…». Solo nomi di app e comandi in `%APPDATA%\LucyAI\procedures.json`. Replay, list, forget.
+- Un solo lettore JSON (`MiniJson`) per OCR, MCP e procedure. One shared JSON reader.
+
 ## 0.6.0
 
 **Compiti in più passaggi / Multi-step tasks**

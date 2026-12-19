@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("0.6.0.0")]
-[assembly: AssemblyInformationalVersion("0.6.0")]
+[assembly: AssemblyVersion("0.7.0.0")]
+[assembly: AssemblyInformationalVersion("0.7.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -51,6 +51,21 @@ namespace LucyAI
         private readonly DispatcherTimer stepTimer = new DispatcherTimer();
         private bool ponderingMission;
         private Element guided;
+        // 0.7: saved procedures, teaching by showing, and external assistants over MCP.
+        private Mission lastMission;
+        private List<string> recording;
+        private uint recordPid;
+        private string recordApp = "";
+        private DateTime recordEnd;
+        private bool recordWasDown;
+        private Snapshot recordView;
+        private readonly DispatcherTimer recordTimer = new DispatcherTimer();
+        private McpHost mcp;
+        private Forms.MenuItem mcpItem, mcpCopyItem;
+        private Action<string> mcpAfter;      // The external call waiting for Lucy's next reply.
+        private Action<string> guideDone;     // An external call waiting for the user's click.
+        private bool mcpWait;
+        private Snapshot mcpView;             // The window as read_window last returned it.
         private bool ponderingAct;
         private ClickWatch watch;
         private IntPtr guideWindow;
@@ -130,6 +145,8 @@ namespace LucyAI
             addModel = new Forms.MenuItem("", delegate { RunInstaller("modello"); });
             addVision = new Forms.MenuItem("", delegate { RunInstaller("visione"); });
             addonsMenu = new Forms.MenuItem("", new[] { addVoice, addOcr, addModel, addVision });
+            mcpItem = new Forms.MenuItem("", delegate { SetMcp(!settings.Mcp); });
+            mcpCopyItem = new Forms.MenuItem("", delegate { CopyMcpConfig(); });
             otherVoice = new Forms.MenuItem("", delegate {
                 Configure(voice.Speaker == Lang.Secondary ? Lang.Primary : Lang.Secondary);
             });
@@ -141,11 +158,11 @@ namespace LucyAI
             italianItem = new Forms.MenuItem("Italiano", delegate { Language(false); });
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   0.6.0") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   0.7.0") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(),
-                logItem, installItem, addonsMenu, previewItem, otherVoice, muteItem, duplexItem,
+                logItem, installItem, addonsMenu, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, otherVoice, muteItem, duplexItem,
                 new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
             });
             menu.Popup += delegate { LocalizeMenu(); };
@@ -165,6 +182,10 @@ namespace LucyAI
                 DropPending();
                 overlay.Message("LUCY", app, Lang.T("Nessuna conferma: lascio stare.", "No confirmation, so I left it."), "", 4);
             };
+            recordTimer.Interval = TimeSpan.FromMilliseconds(40);
+            recordTimer.Tick += delegate { RecordTick(); };
+            mcp = new McpHost(dispatcher, OnMcp);
+            if (settings.Mcp) mcp.Start();
             stepTimer.Interval = TimeSpan.FromMilliseconds(900); // Let the app redraw after a step.
             stepTimer.Tick += delegate { stepTimer.Stop(); NextStep(); };
             Resume();
@@ -227,6 +248,10 @@ namespace LucyAI
             addModel.Checked = localModel.Configured;
             addVision.Text = Lang.T("Visione locale (0,7–0,9 GB in più)", "Local vision (0.7–0.9 GB more)");
             addVision.Checked = localModel.Vision;
+            mcpItem.Text = Lang.T("Assistenti esterni (MCP)", "External assistants (MCP)");
+            mcpItem.Checked = settings.Mcp;
+            mcpCopyItem.Text = Lang.T("Copia la configurazione per l’assistente", "Copy the assistant configuration");
+            mcpCopyItem.Enabled = settings.Mcp;
             installItem.Visible = !voice.Ready;
             installItem.Text = Lang.T("Installa i modelli vocali", "Install voice models");
             previewItem.Text = Lang.T("Prova la voce", "Try voice");
@@ -247,7 +272,7 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  0.6", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  0.7", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 canInspect ? Lang.T("Punta un pulsante e premi Ctrl + Alt + L per riconoscerlo.", "Point to a button and press Ctrl + Alt + L to identify it.")
                            : Lang.T("Scorciatoia occupata. Usa Ispeziona dal menu vicino all’orologio.", "Shortcut in use. Choose Inspect from the tray menu."),
                 canTalk ? Lang.T("Ctrl + Alt + V    ·    Parla con me", "Ctrl + Alt + V    ·    Talk to me") : Lang.T("Ascolta dal menu di Lucy", "Choose Listen from my menu"), 9);
@@ -389,6 +414,7 @@ namespace LucyAI
             executor.Abort();
             DropPending();
             EndMission(null);
+            StopRecording();
             Quiet();
         }
 
@@ -519,6 +545,23 @@ namespace LucyAI
                 case "see": ReadScreen("see", null, heard, null); return;
                 case "mode": SetMode(Actions.ParseMode(intent.Argument).Value, true); return;
                 case "previous": case "error": case "earlier": case "recap": Recall(intent); return;
+                case "record": StartRecording(); return;
+                case "record-end":
+                    if (recording == null) { Reply(Lang.T("Non sto registrando.", "I’m not recording.")); return; }
+                    recordTimer.Stop();
+                    Reply(Lang.T("Ho visto ", "I saw ") + recording.Count + Lang.T(" passi. Di’ «salva la procedura come…» e un nome.", " steps. Say “save the procedure as…” and a name."));
+                    return;
+                case "save-procedure": SaveProcedure(intent.Argument); return;
+                case "run-procedure": RunProcedure(intent.Argument); return;
+                case "forget-procedure":
+                {
+                    var list = Procedures.Load();
+                    if (!Procedures.Remove(list, intent.Argument)) { Reply(Lang.T("Non conosco quella procedura.", "I don’t know that procedure.")); return; }
+                    Procedures.Save(list);
+                    Reply(Lang.T("Fatto, l’ho dimenticata.", "Done, I’ve forgotten it."));
+                    return;
+                }
+                case "procedures": Reply(DescribeProcedures()); return;
                 case "yes": Confirm(); return;
                 case "no":
                     if (pending == null) { Reply(Lang.T("Va bene.", "Okay.")); return; }
@@ -548,7 +591,7 @@ namespace LucyAI
         private void StartMission(string heard, bool mayAct)
         {
             EndMission(null);
-            mission = new Mission(heard, Desktop.ProcessId(session.Window), DateTime.UtcNow) { MayAct = mayAct };
+            mission = new Mission(heard, Desktop.ProcessId(session.Window), DateTime.UtcNow) { MayAct = mayAct, App = app };
             Perceive(delegate(Snapshot snapshot) { PlanStep(snapshot, heard); });
         }
 
@@ -616,11 +659,251 @@ namespace LucyAI
             stepTimer.Start();
         }
 
+        // --- 0.7 procedures: teach by showing, save, replay ---------------------------------------
+
+        private void StartRecording()
+        {
+            StopRecording();
+            EndMission(null);
+            Perceive(delegate(Snapshot snapshot) {
+                if (snapshot == null) { Reply(Unreadable()); return; }
+                recording = new List<string>();
+                recordView = snapshot;
+                recordPid = Desktop.ProcessId(session.Window);
+                recordApp = app;
+                recordEnd = DateTime.UtcNow.AddMinutes(10);
+                recordWasDown = (Native.GetAsyncKeyState(PrimaryButton()) & 0x8000) != 0;
+                recordTimer.Start();
+                Reply(Lang.T("Ti guardo. Fai i clic uno alla volta in ", "I’m watching. Click the steps one at a time in ") + app +
+                      Lang.T(", poi di’ «salva la procedura come…» e un nome.", ", then say “save the procedure as…” and a name."));
+            });
+        }
+
+        private void StopRecording()
+        {
+            recordTimer.Stop();
+            recording = null;
+            recordView = null;
+        }
+
+        // Notes the named control under each click of the primary button in the recorded app.
+        private void RecordTick()
+        {
+            if (recording == null || disposed || session.Paused) { recordTimer.Stop(); return; }
+            if (DateTime.UtcNow > recordEnd || recording.Count >= Procedures.MaxSteps)
+            {
+                recordTimer.Stop();
+                Reply(Lang.T("Basta così: ho visto ", "That’s enough: I saw ") + recording.Count + Lang.T(" passi. Di’ «salva la procedura come…».", " steps. Say “save the procedure as…”."));
+                return;
+            }
+            bool down = (Native.GetAsyncKeyState(PrimaryButton()) & 0x8000) != 0;
+            bool pressed = down && !recordWasDown;
+            recordWasDown = down;
+            if (!pressed) return;
+            var hwnd = Native.GetForegroundWindow();
+            if (Desktop.ProcessId(hwnd) != recordPid) return; // Clicks elsewhere are not part of it.
+            var cursor = Forms.Cursor.Position;
+            var view = recordView;
+            Element hit = null;
+            if (view != null && view.Window == hwnd)
+                foreach (var element in view.Elements)
+                    if (element.Bounds.Contains(new Point(cursor.X, cursor.Y)) &&
+                        (hit == null || element.Bounds.Width * element.Bounds.Height < hit.Bounds.Width * hit.Bounds.Height)) hit = element;
+            if (hit != null)
+            {
+                recording.Add(Procedures.CleanName(hit.Name, Procedures.MaxStep));
+                overlay.Message(Lang.T("REGISTRO", "RECORDING"), recordApp, Lang.T("Passo ", "Step ") + recording.Count + ": " + hit.Name,
+                    Lang.T("«Salva la procedura come…» per finire", "“Save the procedure as…” to finish"), 4);
+            }
+            // The click changes the window: read it again for the next step.
+            seen = null;
+            var refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+            refresh.Tick += delegate {
+                refresh.Stop();
+                if (recording == null) return;
+                Perceive(delegate(Snapshot snapshot) { if (recording != null && snapshot != null) recordView = snapshot; });
+            };
+            refresh.Start();
+        }
+
+        private void SaveProcedure(string name)
+        {
+            List<string> steps = null;
+            string where = app;
+            if (recording != null && recording.Count > 0) { steps = recording; where = recordApp; }
+            else if (lastMission != null && lastMission.Controls.Count > 0) { steps = lastMission.Controls; where = lastMission.App.Length > 0 ? lastMission.App : app; }
+            if (steps == null)
+            {
+                Reply(Lang.T("Non ho passi da salvare. Di’ «registra una procedura» e mostrami i clic.", "I have no steps to save. Say “record a procedure” and show me the clicks."));
+                return;
+            }
+            var procedure = new Procedure { Name = Procedures.CleanName(name, Procedures.MaxName), App = Procedures.CleanName(where, Procedures.MaxName) };
+            foreach (string step in steps) if (procedure.Steps.Count < Procedures.MaxSteps) procedure.Steps.Add(step);
+            var list = Procedures.Load();
+            if (procedure.Name.Length == 0 || !Procedures.Put(list, procedure) || !Procedures.Save(list))
+            {
+                Reply(Lang.T("Non riesco a salvarla.", "I couldn’t save it."));
+                return;
+            }
+            StopRecording();
+            lastMission = null;
+            Reply(Lang.T("Salvata «", "Saved “") + procedure.Name + Lang.T("»: ", "”: ") + procedure.Steps.Count +
+                  Lang.T(" passi. Di’ «esegui la procedura ", " steps. Say “run the procedure ") + procedure.Name + Lang.T("».", "”."));
+        }
+
+        private void RunProcedure(string name)
+        {
+            var procedure = Procedures.Find(Procedures.Load(), name);
+            if (procedure == null) { Reply(Lang.T("Non conosco «", "I don’t know “") + name + Lang.T("». ", "”. ") + DescribeProcedures()); return; }
+            if (mode == Mode.Observe) { Reply(Lang.T("In modalità Osserva non eseguo procedure.", "In Observe mode I don’t run procedures.")); return; }
+            var parts = new List<Intent>();
+            foreach (string step in procedure.Steps) parts.Add(new Intent("click", step));
+            StopRecording();
+            EndMission(null);
+            mission = Mission.Compound(parts, procedure.Name, Desktop.ProcessId(session.Window), DateTime.UtcNow);
+            string lead = Lang.T("Procedura «", "Procedure “") + procedure.Name + Lang.T("», ", "”, ") + procedure.Steps.Count + Lang.T(" passi.", " steps.");
+            if (!String.IsNullOrEmpty(procedure.App) && !String.Equals(procedure.App, app, StringComparison.OrdinalIgnoreCase))
+                lead += Lang.T(" L’ho imparata in ", " I learned it in ") + procedure.App + ".";
+            overlay.Message("LUCY", app, lead, "", 4);
+            NextStep();
+        }
+
+        private string DescribeProcedures()
+        {
+            var list = Procedures.Load();
+            if (list.Count == 0) return Lang.T("Non conosco ancora procedure. Di’ «registra una procedura» e mostrami i clic.", "I don’t know any procedures yet. Say “record a procedure” and show me the clicks.");
+            var names = new List<string>();
+            foreach (var procedure in list) names.Add(procedure.Name);
+            return Lang.T("Conosco: ", "I know: ") + String.Join(", ", names.ToArray()) + ".";
+        }
+
+        // --- 0.7 external assistants (MCP) ------------------------------------------------------
+
+        private void SetMcp(bool on)
+        {
+            settings.Mcp = on;
+            Persist();
+            if (on) mcp.Start(); else mcp.Stop();
+            LocalizeMenu();
+            Notify(on ? Lang.T("Gli assistenti esterni possono usare Lucy, sempre con la tua modalità e le tue conferme.", "External assistants can use Lucy, always with your mode and your confirmations.")
+                      : Lang.T("Assistenti esterni disattivati.", "External assistants turned off."));
+        }
+
+        private void CopyMcpConfig()
+        {
+            string exe = System.IO.Path.Combine(Voice.Root, @"bin\LucyMcp.exe");
+            string json = "{\n  \"mcpServers\": {\n    \"lucy\": { \"command\": " + Json.Quote(exe) + " }\n  }\n}\n";
+            try { Forms.Clipboard.SetText(json); Notify(Lang.T("Configurazione copiata: incollala nelle impostazioni MCP del tuo assistente.", "Configuration copied: paste it into your assistant’s MCP settings.")); }
+            catch (Exception) { Notify(exe); }
+        }
+
+        // One tool call from LucyMcp.exe, on the desktop thread. reply must be called exactly once
+        // (McpHost drops later calls). Actions go through the same gates as spoken requests.
+        private void OnMcp(string tool, IDictionary<string, object> args, Action<Dictionary<string, object>> reply)
+        {
+            if (disposed || !settings.Mcp) { reply(McpHost.Error("External assistants are turned off in Lucy's tray menu.")); return; }
+            if (session.Paused && tool != "lucy_status") { reply(McpHost.Error("Lucy is paused by the user.")); return; }
+            Action<string> say = delegate(string text) { reply(McpHost.Ok(text)); };
+            string id = Target.Clean(MiniJson.Str(args, "id") ?? "");
+            switch (tool)
+            {
+                case "lucy_status":
+                    reply(McpHost.Ok(Actions.Key(mode), MiniJson.Map("mode", Actions.Key(mode), "app", app, "paused", session.Paused,
+                        "language", Lang.T("it", "en"), "speech", voice.Ready, "local_model", voice.Planner, "busy", mission != null || watch != null)));
+                    return;
+                case "read_window":
+                    External(Lang.T("Guarda i comandi", "Reading the commands"));
+                    Perceive(delegate(Snapshot snapshot) {
+                        if (snapshot == null) { reply(McpHost.Error(Unreadable())); return; }
+                        if (Memory.Private(app, "", Settings.AppList(settings.PrivateApps)))
+                        { reply(McpHost.Error("This app may hold private data, so Lucy does not read it.")); return; }
+                        mcpView = snapshot;
+                        var controls = new List<object>();
+                        foreach (var element in snapshot.Elements)
+                            controls.Add(MiniJson.Map("id", element.Id, "role", element.Kind, "name", element.Name, "enabled", element.Enabled));
+                        reply(McpHost.Ok(app + ": " + controls.Count + " controls.", MiniJson.Map("app", app, "controls", controls, "truncated", snapshot.Truncated)));
+                    });
+                    return;
+                case "highlight_control":
+                case "press_control":
+                {
+                    var view = mcpView;
+                    var element = view != null && view.Window == session.Window ? view.Find(id) : null;
+                    if (element == null) { reply(McpHost.Error("Unknown or expired control id. Call read_window again.")); return; }
+                    External(element.Name);
+                    StopGuide();
+                    mcpAfter = say;
+                    if (tool == "highlight_control")
+                    {
+                        object wait;
+                        mcpWait = !args.TryGetValue("wait_for_click", out wait) || !(wait is bool) || (bool)wait;
+                        string message = Target.Clean(MiniJson.Str(args, "message") ?? "");
+                        StartGuide(element, message.Length == 0 ? null : (message.Length > 200 ? message.Substring(0, 200) : message));
+                        return;
+                    }
+                    mcpWait = false;
+                    var invoke = NewPlan(Verb.Invoke, element.Name);
+                    invoke.Element = element;
+                    Propose(invoke, null);
+                    return;
+                }
+                case "window_action": case "open_app": case "switch_window":
+                {
+                    Intent intent = tool == "window_action" ? new Intent("do", MiniJson.Str(args, "action") ?? "") :
+                                    new Intent(tool == "open_app" ? "open" : "switch", Target.Clean(MiniJson.Str(args, "name") ?? ""));
+                    Verb verb;
+                    if (intent.Argument.Length == 0 || !Actions.FromIntent(intent, out verb)) { reply(McpHost.Error("Unknown action.")); return; }
+                    External(intent.Argument);
+                    mcpWait = false;
+                    mcpAfter = say;
+                    Request(verb, intent.Argument);
+                    return;
+                }
+                case "say":
+                {
+                    string text = Target.Clean(MiniJson.Str(args, "text") ?? "");
+                    if (text.Length == 0) { reply(McpHost.Error("Nothing to say.")); return; }
+                    if (text.Length > 300) text = text.Substring(0, 300);
+                    reply(McpHost.Ok("Said."));
+                    overlay.Message(Lang.T("ASSISTENTE ESTERNO", "EXTERNAL ASSISTANT"), app, text, "MCP", 8);
+                    voice.Speak(text, true);
+                    return;
+                }
+                case "list_procedures":
+                {
+                    var items = new List<object>();
+                    foreach (var procedure in Procedures.Load())
+                        items.Add(MiniJson.Map("name", procedure.Name, "app", procedure.App, "steps", new List<object>(procedure.Steps.ToArray())));
+                    reply(McpHost.Ok(items.Count + " procedures.", MiniJson.Map("procedures", items)));
+                    return;
+                }
+                case "run_procedure":
+                {
+                    string name = Target.Clean(MiniJson.Str(args, "name") ?? "");
+                    if (Procedures.Find(Procedures.Load(), name) == null) { reply(McpHost.Error("Unknown procedure.")); return; }
+                    External(name);
+                    RunProcedure(name);
+                    reply(McpHost.Ok("Started. Lucy runs it step by step with the user's mode; call lucy_status to see when it is no longer busy."));
+                    return;
+                }
+                default:
+                    reply(McpHost.Error("Unknown tool."));
+                    return;
+            }
+        }
+
+        // The user always sees when an external assistant is using Lucy.
+        private void External(string what)
+        {
+            overlay.Message(Lang.T("ASSISTENTE ESTERNO", "EXTERNAL ASSISTANT"), app, what, "MCP    ·    Ctrl + Alt + X", 4);
+        }
+
         private void EndMission(string say)
         {
             stepTimer.Stop();
             ponderingMission = false;
             if (mission == null) return;
+            if (mission.Queue == null && mission.Controls.Count > 0) lastMission = mission; // "salva questa procedura come…"
             mission = null;
             if (!String.IsNullOrEmpty(say)) Reply(say);
         }
@@ -639,7 +922,7 @@ namespace LucyAI
                 // Without a task, "fallo tu" presses just the control Lucy was pointing at.
                 var invoke = NewPlan(Verb.Invoke, target.Name);
                 invoke.Element = target;
-                if (mission != null) mission.Step = Mission.Describe("pressed", target);
+                if (mission != null) mission.Begin("pressed", target);
                 Propose(invoke, Lang.T("Va bene, ci penso io.", "Okay, I’ll do it."), Mode.Act);
                 return;
             }
@@ -832,7 +1115,7 @@ namespace LucyAI
             switch (gate)
             {
                 case Gate.Highlight:
-                    if (mission != null && mission.Step.Length == 0) mission.Step = Mission.Describe("highlighted", plan.Element);
+                    if (mission != null && mission.Step.Length == 0) mission.Begin("highlighted", plan.Element);
                     StartGuide(plan.Element, lead);
                     return;
                 case Gate.Describe: case Gate.AskAct:
@@ -883,6 +1166,10 @@ namespace LucyAI
 
         private void Reply(string text)
         {
+            // An external assistant waiting for the outcome gets the same words the user hears.
+            var after = mcpAfter;
+            mcpAfter = null;
+            if (after != null) after(text);
             overlay.Message("LUCY", app, text, Lang.T("Voce locale", "Offline speech"), 7);
             voice.Speak(text, true);
         }
@@ -1021,11 +1308,11 @@ namespace LucyAI
             {
                 var invoke = NewPlan(Verb.Invoke, element.Name);
                 invoke.Element = element;
-                if (step) mission.Step = Mission.Describe("pressed", element);
+                if (step) mission.Begin("pressed", element);
                 Propose(invoke, say, hands ? Mode.Act : mode);
                 return;
             }
-            if (step) mission.Step = Mission.Describe("highlighted", element);
+            if (step) mission.Begin("highlighted", element);
             StartGuide(element, say);
         }
 
@@ -1053,6 +1340,13 @@ namespace LucyAI
             guideEnd = DateTime.UtcNow.AddSeconds(30);
             guideTimer.Start();
             voice.Speak(sentence, true);
+            var after = mcpAfter;
+            mcpAfter = null;
+            if (after != null)
+            {
+                if (mcpWait) guideDone = after;
+                else after(Lang.T("Ho evidenziato ", "Highlighted ") + target.Name + Lang.T(" per l’utente.", " for the user."));
+            }
         }
 
         private void GuideTick()
@@ -1069,8 +1363,11 @@ namespace LucyAI
             short state = Native.GetAsyncKeyState(PrimaryButton());
             if (!watch.Step((state & 0x8000) != 0, (state & 1) != 0, new Point(position.X, position.Y))) return;
             string name = guideName;
+            var waiting = guideDone;
+            guideDone = null;
             StopGuide();
             seen = null; // The click probably changed the window.
+            if (waiting != null) waiting("The user clicked " + name + ".");
             if (mission != null)
             {
                 // A task goes on: say so briefly and look for the next step.
@@ -1087,6 +1384,9 @@ namespace LucyAI
         {
             guideTimer.Stop();
             guided = null;
+            var waiting = guideDone;
+            guideDone = null;
+            if (waiting != null) waiting("Guidance ended without the user's click.");
             if (watch == null) return;
             watch = null;
             overlay.Beacon(Rect.Empty);
@@ -1370,6 +1670,8 @@ namespace LucyAI
             if (disposed) return;
             disposed = true;
             StopWatching();
+            recordTimer.Stop();
+            mcp.Dispose();
             voice.Dispose();
             localModel.Dispose();
             if (canTalk) Native.UnregisterHotKey(overlay.Handle, TalkKey);

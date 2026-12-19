@@ -8,5 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
+    <!-- The MCP bridge's message handling, tested with a fake desktop. -->
+    <Compile Include="..\mcp\Bridge.cs" />
+    <Compile Include="..\mcp\Tools.cs" />
   </ItemGroup>
 </Project>

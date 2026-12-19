@@ -48,7 +48,7 @@ jobs:
             Copy-Item -LiteralPath $file -Destination $target
           }
           New-Item -ItemType Directory -Path "$stage\bin" -Force | Out-Null
-          Copy-Item bin\LucyAI.exe, bin\LucyAI.stamp -Destination "$stage\bin"
+          Copy-Item bin\LucyAI.exe, bin\LucyMcp.exe, bin\LucyAI.stamp -Destination "$stage\bin"
           $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)

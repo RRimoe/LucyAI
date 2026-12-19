@@ -46,7 +46,7 @@ Everything is inside the Lucy folder:
 
 | Path | Content |
 | --- | --- |
-| `bin\` | `LucyAI.exe`, `LucyAI.stamp` |
+| `bin\` | `LucyAI.exe`, `LucyMcp.exe` (MCP server for external assistants, used only when enabled in the tray), `LucyAI.stamp` |
 | `tools\dotnet\` | only in source copies: private .NET SDK used to compile Lucy |
 | `tools\uv.exe` | uv |
 | `.python\` | private Python managed by uv |
