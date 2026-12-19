@@ -240,6 +240,36 @@ def compose_once():
         emit(fields[0], "compose-none invalid")
 
 
+# 1.2 web: `worker.py --web` answers one "<ticket> web <base64 json>" line with "web <base64 json>" or
+# "web-none <reason>", then exits, like --compose: its own process, so it never stops listening or speaking.
+# The desktop sends it only when the user turned on web search. Queries, URLs and pages are never logged.
+WEB_REASONS = ("invalid", "blocked", "network", "no-results", "empty")
+
+
+def web_once():
+    fields = sys.stdin.readline().split()
+    if len(fields) != 3 or fields[1] != "web":
+        if fields:
+            emit(fields[0], "web-none invalid")
+        return
+    try:
+        request = json.loads(base64.b64decode(fields[2], validate=True).decode("utf-8"))
+        spec = importlib.util.spec_from_file_location("lucy_web", Path(__file__).with_name("web.py"))
+        web = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(web)
+        try:
+            module = planner()
+        except Exception:
+            module = None
+        result, reason = web.run(request, brain=module)
+    except Exception:
+        result, reason = None, "invalid"
+    if result is not None:
+        emit(fields[0], "web " + base64.b64encode(json.dumps(result).encode()).decode())
+    else:
+        emit(fields[0], "web-none " + (reason if reason in WEB_REASONS else "invalid"))
+
+
 def warm_once(lang):
     """`worker.py --warm it|en`: loads the local model and caches the mission instructions, then exits.
     The desktop runs it in its own process when the user is about to ask (chat opened, Ctrl+Alt+V)."""
@@ -378,6 +408,8 @@ if __name__ == "__main__":
         check()
     elif "--compose" in sys.argv:
         compose_once()
+    elif "--web" in sys.argv:  # 1.2 web
+        web_once()
     elif "--warm" in sys.argv:
         warm_once(sys.argv[-1])
     else:
