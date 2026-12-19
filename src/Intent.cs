@@ -163,6 +163,7 @@ namespace LucyAI
             s = Regex.Replace(s, @"^(.+?) (?:per favore|please|lucy|luci|lusi)$", "$1");
             string kind = Exact(s);
             if (kind != null) return new Intent(kind, "");
+            if (WhichApp.IsMatch(s)) return new Intent("app", "");
             Intent taught = Procedural(s);
             if (taught != null) return taught;
             Intent recall = Recall(s);
@@ -180,6 +181,12 @@ namespace LucyAI
             }
             return new Intent("unknown", "");
         }
+
+        // "che programma ho aperto in questo momento?", "what app am I using right now?"
+        private static readonly Regex WhichApp = new Regex(
+            @"^(?:(?:in )?(?:che|quale|cosa) (?:programma|app|applicazione|finestra) (?:ho aperto|ho davanti|sto usando|uso|e aperta|e aperto|c e aperto|c e aperta|e attiva|e attivo|e questo|e questa|sono)|" +
+            @"(?:what|which) (?:program|app|application|window) (?:is (?:this|open|active)|am i (?:using|in)|do i have open|have i got open))" +
+            @"(?: (?:in questo momento|adesso|ora|qui|right now|now|here))?$");
 
         // 0.7 saved procedures: record, save, run, list, forget. Checked before actions, so
         // "avvia la procedura…" runs a procedure instead of opening an app.

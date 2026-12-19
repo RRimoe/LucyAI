@@ -22,12 +22,13 @@ namespace LucyAI
         internal const string Observe = "observe", Guide = "guide", Act = "act";
         internal const int MaxBytes = 64 * 1024;
         private static readonly string[] Modes = { Observe, Guide, Act };
-        private static readonly string[] ItalianVoices = { "if_sara", "im_nicola" };
-        private static readonly string[] EnglishVoices = { "af_heart", "am_michael" };
+        // Lucy is a woman: one female voice per language. A saved male voice from 0.7 falls back to these.
+        private static readonly string[] ItalianVoices = { "if_sara" };
+        private static readonly string[] EnglishVoices = { "af_heart" };
 
         // "it" or "en".
         internal string Language;
-        // A Kokoro voice id of Language ("if_sara", "im_nicola", "af_heart", "am_michael").
+        // A Kokoro voice id of Language ("if_sara", "af_heart").
         internal string Voice;
         internal bool Mute;
         internal bool Duplex;

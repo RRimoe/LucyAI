@@ -15,9 +15,10 @@ namespace LucyAI
 
             var parsed = Settings.Parse("{\"language\":\"it\",\"voice\":\"im_nicola\",\"mute\":true,\"duplex\":true," +
                 "\"topRight\":true,\"mode\":\"act\",\"firstRunDone\":true,\"future\":42,\"other\":null}");
-            check(parsed.Language == "it" && parsed.Voice == "im_nicola" && parsed.Mute && parsed.Duplex &&
+            check(parsed.Language == "it" && parsed.Voice == "if_sara" && parsed.Mute && parsed.Duplex &&
                   parsed.TopRight && parsed.Mode == Settings.Act && parsed.FirstRunDone, "settings: all keys, unknown ignored");
             check(parsed.Speaker == "mute", "settings: mute wins over the voice");
+            check(Settings.Parse("{\"language\":\"en\",\"voice\":\"am_michael\"}").Voice == "af_heart", "settings: old male voice falls back to the female one");
 
             var bad = Settings.Parse("{\"language\":\"fr\",\"voice\":\"evil\",\"mode\":\"root\",\"mute\":\"yes\",\"duplex\":1}");
             check(bad.Mode == Settings.Guide && !bad.Mute && !bad.Duplex && Settings.IsVoice(bad.Language, bad.Voice),
@@ -31,9 +32,9 @@ namespace LucyAI
             check(Settings.Parse("\uFEFF{ \"mode\" : \"observe\" }").Mode == Settings.Observe, "settings: BOM and spaces");
 
             var round = Settings.Defaults("en");
-            round.Voice = "am_michael"; round.Duplex = true; round.Mode = Settings.Observe; round.FirstRunDone = true;
+            round.Voice = "af_heart"; round.Duplex = true; round.Mode = Settings.Observe; round.FirstRunDone = true;
             var again = Settings.Parse(round.ToJson());
-            check(again.Language == "en" && again.Voice == "am_michael" && again.Duplex && !again.Mute &&
+            check(again.Language == "en" && again.Voice == "af_heart" && again.Duplex && !again.Mute &&
                   again.Mode == Settings.Observe && again.FirstRunDone, "settings: round trip");
             round.Language = "it";
             round.Normalize();

@@ -111,9 +111,9 @@ def capture(cancel, ticket, vad, microphone):
 
 
 def language(voice):
-    if voice in ("if_sara", "im_nicola"):
+    if voice == "if_sara":
         return "it"
-    if voice in ("af_heart", "am_michael"):
+    if voice == "af_heart":
         return "en-us"
     raise ValueError("Unsupported voice")
 
@@ -240,7 +240,7 @@ def check():
     import sounddevice
     tts = load_speaker()
     asr = load_recognizer()
-    for voice in ["if_sara", "im_nicola", "af_heart", "am_michael"]:
+    for voice in ["if_sara", "af_heart"]:
         phrase = "Ciao Lucy, che cosa sto indicando?" if language(voice) == "it" else "Hello Lucy, what am I pointing at?"
         audio, rate = tts.create(phrase, voice=voice, speed=1.0, lang=language(voice))
         if len(audio) < rate * .6 or not np.isfinite(audio).all():

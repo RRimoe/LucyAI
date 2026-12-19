@@ -36,7 +36,7 @@ namespace LucyAI
         private bool typed;
         private readonly Voice voice;
         private readonly Forms.MenuItem talkItem, muteItem, duplexItem, stopItem, corner, previewItem,
-            quitItem, italianItem, englishItem, installItem, otherVoice,
+            quitItem, italianItem, englishItem, installItem,
             addonsMenu, addVoice, addOcr, addModel, addVision;
         private readonly DispatcherTimer listenDelay = new DispatcherTimer();
         private readonly DispatcherTimer guideTimer = new DispatcherTimer();
@@ -155,9 +155,6 @@ namespace LucyAI
             addonsMenu = new Forms.MenuItem("", new[] { addVoice, addOcr, addModel, addVision });
             mcpItem = new Forms.MenuItem("", delegate { SetMcp(!settings.Mcp); });
             mcpCopyItem = new Forms.MenuItem("", delegate { CopyMcpConfig(); });
-            otherVoice = new Forms.MenuItem("", delegate {
-                Configure(voice.Speaker == Lang.Secondary ? Lang.Primary : Lang.Secondary);
-            });
             quitItem = new Forms.MenuItem("", delegate { Dispose(); Application.Current.Shutdown(); });
             observeItem = new Forms.MenuItem("", delegate { SetMode(Mode.Observe, false); }) { RadioCheck = true };
             guideItem = new Forms.MenuItem("", delegate { SetMode(Mode.Guide, false); }) { RadioCheck = true };
@@ -170,7 +167,7 @@ namespace LucyAI
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(),
-                logItem, installItem, addonsMenu, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, otherVoice, muteItem, duplexItem,
+                logItem, installItem, addonsMenu, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
                 new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
             });
             menu.Popup += delegate { LocalizeMenu(); };
@@ -204,10 +201,9 @@ namespace LucyAI
         {
             if (Lang.English == english) return;
             Cancel();
-            bool second = voice.Speaker == Lang.Secondary;
             Lang.English = english;
             voice.ResetLanguage();
-            if (voice.Speaker != "mute") voice.Speaker = second ? Lang.Secondary : Lang.Primary;
+            if (voice.Speaker != "mute") voice.Speaker = Lang.Primary;
             LocalizeMenu();
             Persist();
             if (session.Paused) overlay.Update("", true);
@@ -266,9 +262,7 @@ namespace LucyAI
             installItem.Text = Lang.T("Installa i modelli vocali", "Install voice models");
             previewItem.Text = Lang.T("Prova la voce", "Try voice");
             previewItem.Enabled = !session.Paused;
-            otherVoice.Visible = duplexItem.Visible = voice.Ready;
-            otherVoice.Text = Lang.T("Usa Nicola", "Use Michael");
-            otherVoice.Checked = voice.Speaker == Lang.Secondary;
+            duplexItem.Visible = voice.Ready;
             muteItem.Text = Lang.T("Voce disattivata", "Mute");
             duplexItem.Text = Lang.T("Interrompimi parlando (cuffie)", "Interrupt by speaking (headphones)");
             corner.Text = Lang.T("Posiziona in alto a destra", "Move to top right");
@@ -380,8 +374,8 @@ namespace LucyAI
             if (disposed) return;
             switch (command)
             {
-                case "if_sara": case "im_nicola": case "af_heart": case "am_michael": case "mute":
-                    if (command != "mute" && command != Lang.Primary && command != Lang.Secondary) return;
+                case "if_sara": case "af_heart": case "mute":
+                    if (command != "mute" && command != Lang.Primary) return;
                     Cancel();
                     voice.Speaker = command;
                     muteItem.Checked = command == "mute";
@@ -528,8 +522,8 @@ namespace LucyAI
         {
             if (disposed) return;
             if (session.Paused) { chat.Add(false, Lang.T("Sono in pausa. Premi Ctrl + Alt + P per riprendere.", "I’m paused. Press Ctrl + Alt + P to resume.")); return; }
-            IntPtr target = session.Window;
-            if (target == IntPtr.Zero || !Input.IsWindow(target))
+            IntPtr target = ChatTarget();
+            if (target == IntPtr.Zero)
             {
                 chat.Add(false, Lang.T("Apri prima la finestra in cui ti serve aiuto, poi scrivimi.", "Open the window you need help with first, then write to me."));
                 return;
@@ -540,10 +534,22 @@ namespace LucyAI
                 chat.Add(false, Lang.T("Non riesco a tornare alla finestra. Cliccaci sopra e riprova.", "I can’t get back to the window. Click on it and try again."));
                 return;
             }
+            Sync(false); // The app may have changed since the last request ("apri Excel").
             chat.ShowQuietly();
             voice.Stop();
             typed = true;
             Heard(text);
+        }
+
+        // The window a typed request is for: the one Lucy was following if it still exists,
+        // otherwise the topmost app window, such as Excel after "apri Excel" replaced its splash screen.
+        private IntPtr ChatTarget()
+        {
+            IntPtr window = session.Window;
+            if (window != IntPtr.Zero && Input.IsWindow(window) && Input.IsWindowVisible(window) && Desktop.ProcessId(window) != Input.Self)
+                return window;
+            var open = TopWindows.Visible();
+            return open.Count > 0 ? open[0].Handle : IntPtr.Zero;
         }
 
         // A request in words, spoken or typed.

@@ -12,7 +12,6 @@ namespace LucyAI
             System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "it";
         internal static string T(string it, string en) { return English ? en : it; }
         internal static string Primary { get { return T("if_sara", "af_heart"); } }
-        internal static string Secondary { get { return T("im_nicola", "am_michael"); } }
     }
 
     internal static class SpeechText

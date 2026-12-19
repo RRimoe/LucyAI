@@ -61,7 +61,7 @@ Scegli **Lingua / Language** dal menu dell’icona vicino all’orologio. Lucy p
 | Fai usare Lucy ad altri assistenti | Menu → **MCP** (spento di default) |
 | Chiudi | Menu → Esci |
 
-Se una scorciatoia è occupata, usa i comandi ritardati del menu e torna nell’app entro tre secondi. Dal menu puoi anche provare o disattivare la voce, scegliere Nicola o Michael e spostare Lucy in alto.
+Se una scorciatoia è occupata, usa i comandi ritardati del menu e torna nell’app entro tre secondi. Dal menu puoi anche provare o disattivare la voce, e spostare Lucy in alto.
 
 ### Guidami
 
