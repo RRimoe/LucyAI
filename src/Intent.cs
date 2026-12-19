@@ -167,6 +167,8 @@ namespace LucyAI
             Intent asked = Explaining(s); // 1.1 why
             if (asked != null) return asked;
             if (WhichApp.IsMatch(s)) return new Intent("app", "");
+            Intent suggest = Suggestions(s); // 1.1 sensors: before reminders, so no phrase about them is scheduled.
+            if (suggest != null) return suggest;
             Intent scheduled = Scheduling(s, text);
             if (scheduled != null) return scheduled;
             Intent taught = Procedural(s);
@@ -265,6 +267,46 @@ namespace LucyAI
                 return new Intent("why", hint + ":" + String.Join(" ", words.ToArray()));
             }
             return null;
+        }
+
+        // 1.1 sensors ("Suggerimenti"): kind "suggest", Argument "on", "off", "on:<sensor>", "off:<sensor>",
+        // "today" (quiet for the rest of the day) or "never" (the sensor that just asked goes off). Every
+        // phrase names suggestions, except "non chiedermelo più", so none can clash with other requests.
+        private const string SuggestNoun = @"(?:(?:i|dei|le|gli|altri|the|any|your|more) )?(?:suggerimenti|suggerimento|consigli|suggestions|suggestion|tips)";
+        private const string SensorWord = @"(?<s>download|downloads|file scaricati|scaricati|errori ripetuti|errori|repeated errors|errors|error|appunti|clipboard)";
+        private const string SensorLink = @"(?: (?:sui|sugli|sulle|sul|per i|per gli|per le|dei|degli|delle|on|about|for)(?: the)? " + SensorWord + ")";
+        private static readonly Regex SuggestOff = new Regex(
+            @"^(?:(?:smetti|smettila|basta|finiscila)(?: di)? (?:darmi|dare|farmi|fare|propormi|mandarmi) " + SuggestNoun + SensorLink + "?|" +
+            @"(?:disattiva|spegni|togli|disabilita|ferma) " + SuggestNoun + SensorLink + "?|" +
+            @"(?:niente|basta|no) (?:piu )?(?:suggerimenti|consigli)|" +
+            @"(?:stop|disable|turn off|switch off)(?: giving me| making| sending me)? " + SuggestNoun + SensorLink + "?|" +
+            @"no more suggestions|(?:turn off|disable|switch off|stop)(?: the)? " + SensorWord + " suggestions)$");
+        private static readonly Regex SuggestOn = new Regex(
+            @"^(?:(?:attiva|riattiva|accendi|abilita|turn on|enable|switch on)(?: di nuovo| again)? " + SuggestNoun + SensorLink + "?|" +
+            @"(?:turn on|enable|switch on)(?: the)? " + SensorWord + " suggestions)$");
+        private static readonly Regex SuggestToday = new Regex(
+            @"^(?:(?:niente|nessun|basta|no) (?:suggerimenti|suggerimento|consigli)(?: per)? oggi|(?:silenzia|zittisci)(?: i)? suggerimenti(?: per)? oggi|" +
+            @"no (?:more )?suggestions(?: for)? today|(?:mute|silence|pause) suggestions(?: for)? today)$");
+        private static readonly Regex SuggestNever = new Regex(
+            @"^(?:non (?:me lo |mi )?(?:chiedermelo|chiedermi|chiedere|chiederlo)(?: mai)? piu|non me lo chiedere(?: mai)? piu|" +
+            @"don t ask(?: me)?(?: that)? again|dont ask(?: me)?(?: that)? again|never ask(?: me)?(?: that)? again|stop asking(?: me)?(?: that)?)$");
+
+        private static Intent Suggestions(string s)
+        {
+            if (SuggestNever.IsMatch(s)) return new Intent("suggest", "never");
+            if (SuggestToday.IsMatch(s)) return new Intent("suggest", "today");
+            var match = SuggestOff.Match(s);
+            if (match.Success) return new Intent("suggest", match.Groups["s"].Success ? "off:" + SensorKey(match.Groups["s"].Value) : "off");
+            match = SuggestOn.Match(s);
+            if (match.Success) return new Intent("suggest", match.Groups["s"].Success ? "on:" + SensorKey(match.Groups["s"].Value) : "on");
+            return null;
+        }
+
+        private static string SensorKey(string word)
+        {
+            if (word.Contains("scaricat") || word.StartsWith("download", StringComparison.Ordinal)) return Sensor.Downloads;
+            if (word.StartsWith("error", StringComparison.Ordinal) || word.Contains("errors")) return Sensor.Errors;
+            return Sensor.Clipboard;
         }
 
         // 0.7 saved procedures: record, save, run, list, forget. Checked before actions, so
