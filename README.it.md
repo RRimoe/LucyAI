@@ -5,7 +5,7 @@
 <p align="center"><b>L’assistente AI per Windows a cui parli, scrivi e affidi compiti, con il cervello sul tuo PC.</b><br>
 Controllo del computer a voce e in chat, lavori in background, promemoria e server MCP. Open source, MIT.</p>
 
-<p align="center"><a href="README.md">English</a> · <b>Italiano</b> · versione 1.0.1</p>
+<p align="center"><a href="README.md">English</a> · <b>Italiano</b> · versione 1.1.0</p>
 
 ---
 
@@ -35,6 +35,8 @@ Lucy non è affiliata a OpenAI né al progetto OpenClaw: i nomi servono solo a s
 - **Legge e vede.** Il testo che le app non espongono (immagini, PDF, finestre di errore) lo legge su richiesta con l’OCR del PC; con la visione facoltativa, «cosa vedi?» descrive l’immagine sotto il puntatore.
 - **Impara le procedure.** «Registra una procedura», la fai una volta, «salva la procedura come report mensile», e poi la ripete quando vuoi.
 - **Ricorda cosa è successo.** «Cosa diceva l’errore?», «che app avevo aperto cinque minuti fa?», «torna alla finestra di prima».
+- **Spiega cosa ha fatto.** «Perché hai cliccato Salva?» e Lucy risponde dal suo registro delle azioni: chi l’ha chiesto, quale passo di quale compito, se hai confermato.
+- **Suggerisce, con discrezione.** Spento di default: quando arriva un file nei Download, lo stesso errore compare tre volte o copi una data o un indirizzo email, Lucy può proporti una cosa e aspettare il tuo «sì». Mai più di un suggerimento ogni 30 minuti, mai a schermo intero o mentre scrivi.
 - **È uno strumento per altre AI.** Accendi il server MCP e Claude Desktop, o qualsiasi client MCP, può chiedere a Lucy di leggere la finestra, premere un comando, preparare una bozza di mail o scrivere celle Excel, sempre con le tue regole.
 
 ## Installazione su Windows
@@ -65,6 +67,8 @@ Se qualcosa non va: SmartScreen può avvisare che lo script non è firmato (**Ul
 | Promemoria e programmazioni | «Ricordami tra 20 minuti di scolare la pasta» · «Ogni giorno alle 9 apri Outlook» · «Quali promemoria ho?» · «Cancella il promemoria 2» |
 | Leggere testo o errori | «Leggi qui» · «Leggi l’errore» · «Cosa vedi?» (visione facoltativa) |
 | Memoria | «Cosa diceva l’errore?» · «Cosa ho fatto negli ultimi 10 minuti?» · «Torna alla finestra di prima» |
+| Perché l’ha fatto? | «Perché hai fatto così?» · «Perché hai cliccato Salva?» · «Cosa hai fatto prima?» |
+| Suggerimenti | Menu → **Suggerimenti / Suggestions** · «Attiva i suggerimenti sui download» · «Non chiedermelo più» · «Smetti di darmi suggerimenti» |
 | Procedure | «Registra una procedura» · «Salva la procedura come …» · «Esegui la procedura …» · «Quali procedure conosci?» |
 | Cambiare modalità | Menu → **Modalità / Mode** · il bottone della modalità in chat · «Modalità agisci» · «Guidami» · «Solo osserva» |
 | Confermare un passo delicato | «Sì» / «No» (entro 10 secondi), a voce o per iscritto |
@@ -94,9 +98,9 @@ Le regole che non cambiano mai:
 
 ## Il cervello: locale di base, esterno se vuoi
 
-Appena installata Lucy capisce un insieme fisso di frasi senza nessun modello. Il **modello locale** facoltativo (Qwen3.5 con llama.cpp, avviato solo quando serve, solo su questo PC) aggiunge le richieste libere, i compiti passo passo e la scrittura. Il modello riceve le tue parole e i nomi dei comandi sullo schermo, marcati come dati non fidati, e deve rispondere con un piano JSON rigido che Lucy controlla prima di fare qualsiasi cosa.
+Appena installata Lucy capisce un insieme fisso di frasi senza nessun modello. Il **modello locale** facoltativo (Qwen3.5 con llama.cpp, avviato solo quando serve, solo su questo PC) aggiunge le richieste libere, i compiti passo passo e la scrittura. Il modello riceve le tue parole e i nomi dei comandi sullo schermo, marcati come dati non fidati, e deve rispondere con un piano JSON rigido che Lucy controlla prima di fare qualsiasi cosa. Dalla 1.1 la risposta è vincolata da uno schema JSON costruito per ogni richiesta (solo i comandi sullo schermo, solo i tasti permessi), e un passo su cui il modello è incerto viene mostrato, mai premuto.
 
-I modelli piccoli che girano su un PC normale sbagliano nei compiti lunghi. Se vuoi più potenza, menu → **Cervello / Brain → Configura cervello esterno…** collega un qualsiasi server compatibile OpenAI: [Ollama](https://ollama.com) o [LM Studio](https://lmstudio.ai) sul tuo PC, oppure un’API cloud come OpenAI o OpenRouter. È **spento di default** e serve il tuo consenso esplicito. Lucy ti mostra a quale indirizzo andranno i nomi dei comandi e le tue richieste; password e contenuto dei campi non vengono mai inviati. Gli indirizzi non locali devono usare HTTPS, la chiave API è salvata cifrata con DPAPI di Windows solo per il tuo utente, e se il cervello esterno non risponde Lucy torna al modello locale. Scegliendo di nuovo **Locale** la configurazione resta salvata ma non viene usata.
+I modelli piccoli che girano su un PC normale sbagliano nei compiti lunghi. Se vuoi più potenza, menu → **Cervello / Brain → Configura cervello esterno…** collega un qualsiasi server compatibile OpenAI: [Ollama](https://ollama.com) o [LM Studio](https://lmstudio.ai) sul tuo PC, oppure un’API cloud come OpenAI o OpenRouter. È **spento di default** e serve il tuo consenso esplicito. Lucy ti mostra a quale indirizzo andranno i nomi dei comandi e le tue richieste; password e contenuto dei campi non vengono mai inviati. Gli indirizzi non locali devono usare HTTPS, la chiave API è salvata cifrata con DPAPI di Windows solo per il tuo utente, e se il cervello esterno non risponde Lucy torna al modello locale. Scegliendo di nuovo **Locale** la configurazione resta salvata ma non viene usata. Con **Usa prima il modello locale** spuntato, il cervello esterno viene interpellato solo quando il modello locale è incerto, sbaglia due volte o un compito si blocca.
 
 ## Lucy come server MCP
 

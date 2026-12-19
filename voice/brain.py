@@ -788,6 +788,9 @@ def _listening(config):
         return False
 
 
+_LOCAL_NO_SCHEMA = set()  # 1.1: local servers that answered 400 to a json_schema format.
+
+
 def _local(config, body, deadline, timeout, info=None):
     """The local llama-server: answers 503 while it loads the model, and the port is closed for a moment
     right after Lucy starts it: both are retried until the deadline. Nothing else is retried.
@@ -795,6 +798,8 @@ def _local(config, body, deadline, timeout, info=None):
     info (optional dict) gets "error": "timeout" (out of time, also while the model was still loading),
     "server" (an error, or nothing listening until the deadline) or "busy" (429)."""
     info = {} if info is None else info
+    if config.get("url") in _LOCAL_NO_SCHEMA and (body.get("response_format") or {}).get("type") == "json_schema":
+        body = dict(body, response_format=JSON_FORMAT)
     refused = False
     while True:
         left = deadline - time.monotonic()
@@ -804,6 +809,11 @@ def _local(config, body, deadline, timeout, info=None):
         try:
             return _request(config, body, min(timeout, left))
         except urllib.error.HTTPError as error:
+            if error.code == 400 and (body.get("response_format") or {}).get("type") == "json_schema":
+                # 1.1: a llama-server that cannot turn this schema into a grammar: plain JSON, and remember it.
+                _LOCAL_NO_SCHEMA.add(config.get("url"))
+                body = dict(body, response_format=JSON_FORMAT)
+                continue
             if error.code != 503:
                 info["error"] = "busy" if error.code == 429 else "server"
                 return None

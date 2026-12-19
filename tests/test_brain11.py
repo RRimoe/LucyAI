@@ -415,3 +415,25 @@ class CorpusTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LocalSchemaFallbackTests(unittest.TestCase):
+    def test_local_400_on_schema_steps_down_to_json_object(self):
+        sent = []
+
+        def fake(config, body, timeout):
+            sent.append((body.get("response_format") or {}).get("type"))
+            if sent[-1] == "json_schema":
+                raise urllib.error.HTTPError(config["url"], 400, "bad schema", {}, io.BytesIO(b""))
+            return '{"ok": true}'
+
+        config = {"url": "http://127.0.0.1:59999/v1/chat/completions", "model": "m"}
+        brain._LOCAL_NO_SCHEMA.discard(config["url"])
+        body = {"response_format": brain.schema_format("t", {"type": "object"})}
+        with patch.object(brain, "_request", fake):
+            import time
+            self.assertEqual(brain._local(config, body, time.monotonic() + 5, 5), '{"ok": true}')
+            self.assertEqual(sent, ["json_schema", "json_object"])
+            brain._local(config, body, time.monotonic() + 5, 5)  # Remembered: no second 400.
+            self.assertEqual(sent, ["json_schema", "json_object", "json_object"])
+        brain._LOCAL_NO_SCHEMA.discard(config["url"])

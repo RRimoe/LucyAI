@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0
+
+**Risposte più affidabili / More reliable answers**
+- Ogni richiesta al modello porta uno schema JSON costruito apposta (solo i comandi presenti sullo schermo, solo i 31 tasti permessi): il modello locale non può più inventare un comando o rispondere in un formato sbagliato. Se il server non accetta lo schema, Lucy passa da sola al JSON semplice. Schema-constrained replies with automatic fallback.
+- Il modello dice quanto è sicuro: un passo incerto non viene mai eseguito, Lucy mostra dove cliccare invece di cliccare. Low-confidence steps only highlight.
+- Facoltativo (finestra del cervello esterno → «Usa prima il modello locale…»): il modello locale prova per primo, quello esterno arriva solo se il locale è incerto, sbaglia due volte o il compito è bloccato. Optional escalation to the external brain.
+- `tests/corpus/plans.jsonl` (282 casi IT/EN) e `scripts/measure_brain.py` per misurare il modello. Measurement corpus.
+
+**«Perché hai fatto così?» / "Why did you do that?"**
+- Lucy spiega le sue azioni dal registro: «perché hai cliccato Salva?», «cosa hai fatto prima?». Il registro tiene solo etichette (origine, tipo di richiesta, passo, conferma), mai testo scritto, mail o celle. Answers from the action log, without a model.
+
+**Suggerimenti discreti / Discreet suggestions**
+- Spenti di default (menu → Suggerimenti, o «attiva i suggerimenti»): un file appena scaricato, lo stesso errore tre volte in dieci minuti, una data o un indirizzo email copiati. Lucy propone una cosa sola e aspetta un «sì»; al massimo un suggerimento ogni 30 minuti, mai a schermo intero o mentre scrivi; «non chiedermelo più», «niente suggerimenti per oggi». Off by default; one proposal at a time, never acts alone.
+
 ## 1.0.1
 
 **Il modello locale sui PC normali / The local model on ordinary PCs**

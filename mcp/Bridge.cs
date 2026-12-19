@@ -12,7 +12,7 @@ namespace LucyAI
     // (server/discover, per-request _meta, resultType). Logs go to stderr only.
     internal static class Bridge
     {
-        internal const string Version = "1.0.1";
+        internal const string Version = "1.1.0";
         internal static readonly string[] Versions = { "2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" };
         private const string Legacy = "2025-11-25";
 

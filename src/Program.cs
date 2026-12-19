@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyInformationalVersion("1.0.1")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyInformationalVersion("1.1.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -174,7 +174,7 @@ namespace LucyAI
             italianItem = new Forms.MenuItem("Italiano", delegate { Language(false); });
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   1.0.1") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   1.1.0") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), BrainMenu(), SuggestMenu(),
@@ -293,7 +293,7 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  1.0", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  1.1", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 canInspect ? Lang.T("Punta un pulsante e premi Ctrl + Alt + L per riconoscerlo.", "Point to a button and press Ctrl + Alt + L to identify it.")
                            : Lang.T("Scorciatoia occupata. Usa Ispeziona dal menu vicino all’orologio.", "Shortcut in use. Choose Inspect from the tray menu."),
                 canTalk ? Lang.T("Ctrl + Alt + V    ·    Parla con me", "Ctrl + Alt + V    ·    Talk to me") : Lang.T("Ascolta dal menu di Lucy", "Choose Listen from my menu"), 9);
@@ -651,12 +651,16 @@ namespace LucyAI
                                  "Posso leggere un testo con «leggi qui» e ricordare cosa è successo: «cosa diceva l’errore?». " +
                                  "Mentre lavori posso preparare in background una bozza di mail o una tabella Excel: «scrivi una mail a Mario per dirgli che arrivo alle 10». " +
                                  "E ti ricordo le cose: «ricordami alle 15 di chiamare Marco». " +
+                                 "Se ti chiedi perché ho fatto qualcosa, chiedimelo: «perché hai cliccato Salva?». " +
+                                 "Se vuoi, ti propongo io qualcosa quando scarichi un file o vedo lo stesso errore più volte: «attiva i suggerimenti». " +
                                  "Se non puoi parlare, scrivimi con Ctrl + Alt + C. Ctrl + Alt + X mi ferma sempre.",
                                  "Ask me what button this is, where you are, or where a command is, like “where is Save?”. I’ll show you where to click. " +
                                  "In Act mode I can also press a button, open an app, switch windows, scroll, type or press keys, like “click Save”, “open Notepad”, “type Hello” or “press enter”. " +
                                  "I can read text with “read this text” and remember what happened: “what did the error say?”. " +
                                  "While you work I can prepare an email draft or an Excel table in the background: “write an email to John to tell him I’ll be there at 10”. " +
                                  "And I remind you of things: “remind me at 3 pm to call Mark”. " +
+                                 "If you wonder why I did something, ask me: “why did you click Save?”. " +
+                                 "If you like, I can offer help when you download a file or I see the same error again: “turn on suggestions”. " +
                                  "If you can’t speak, write to me with Ctrl + Alt + C. Ctrl + Alt + X always stops me."));
                     return;
                 case "guide":
