@@ -1,127 +1,143 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, una gattina con una stellina"></p>
 
-# LucyAI · 0.7.1
+<h1 align="center">LucyAI</h1>
 
-[English](README.md) · **Italiano**
+<p align="center"><b>L’assistente AI per Windows a cui parli, scrivi e affidi compiti, con il cervello sul tuo PC.</b><br>
+Controllo del computer a voce e in chat, lavori in background, promemoria e server MCP. Open source, MIT.</p>
 
-Lucy riconosce i controlli sotto il puntatore e risponde in italiano e inglese a un insieme di comandi vocali. La voce funziona in locale. Nella modalità facoltativa **Agisci** può anche premere un pulsante, aprire un’app o gestire le finestre al posto tuo, sempre con le regole di sicurezza descritte sotto. La conversazione libera è prevista per versioni successive.
+<p align="center"><a href="README.md">English</a> · <b>Italiano</b> · versione 1.0.0</p>
 
-## Primo avvio
+---
 
-1. Chiudi la vecchia versione dal menu vicino all’orologio. Scarica **LucyAI-…-windows.zip** dalle [Release](https://github.com/RRimoe/LucyAI/releases/latest) (oppure lo [ZIP del progetto](https://github.com/RRimoe/LucyAI/archive/refs/heads/main.zip); in quel caso l’installazione scarica anche .NET SDK, circa 250 MB, per compilare Lucy). Fai clic destro, scegli **Estrai tutto** e indica una tua cartella, per esempio Documenti. Serve Windows 10 o 11 a 64 bit con .NET Framework 4.8 (già incluso nelle versioni attuali di Windows).
-2. Fai doppio clic su **Installa.cmd**. Controlla Windows, prepara Lucy, scarica la voce offline (circa 1 GB da GitHub e PyPI, circa 3 GB su disco), esegue il test delle quattro voci, aggiunge **LucyAI** al Desktop e al menu Start e avvia Lucy. Non servono privilegi amministrativi. **Non devi installare Python**: Lucy scarica un Python privato nella sua cartella e non usa né modifica il Python già presente sul PC, qualunque sia la versione. Se il download si interrompe, riapri Installa.cmd: riprende da dove era rimasto. Senza scaricare lo ZIP a mano puoi usare PowerShell: `powershell -c "irm https://raw.githubusercontent.com/RRimoe/LucyAI/main/scripts/bootstrap.ps1 | iex"` (installa in `%LOCALAPPDATA%\LucyAI`).
-3. Apri Calcolatrice, punta **7** senza cliccare e premi **Ctrl + Alt + L**. Cerca il contorno verde e il nome del pulsante. Se Windows ha una voce SAPI adatta, Lucy può già leggere il nome. Il fumetto funziona anche senza audio.
-4. In seguito avvia Lucy dal collegamento **LucyAI**. Per aggiungere o riparare solo la voce scegli **Componenti / Add-ons → Voce offline** dal menu dell’icona (oppure esegui `Installa.cmd voce`). Dallo stesso menu installi anche OCR, modello linguistico locale e visione, tutti facoltativi.
-5. Premi **Ctrl + Alt + V** e aspetta **Ti ascolto**. Chiedi «Che tasto è?» e tieni il mouse sul controllo fino alla risposta. Al primo uso il caricamento può durare qualche secondo.
+Lucy vive accanto all’orologio di Windows. Chiedile a voce (**Ctrl + Alt + V**) o scrivile (**Ctrl + Alt + C**): trova il pulsante che ti serve, ti mostra dove cliccare oppure lo fa lei. Clicca, scrive, preme le scorciatoie, apre le app e porta avanti un compito in più passaggi. Mentre tu continui a lavorare può scrivere una bozza di mail o riempire un foglio Excel **in background**, e ti avvisa in chat quando ha finito. Voce, memoria e modello linguistico facoltativo girano **sul tuo PC**.
 
-Se qualcosa non va:
+Se hai visto [Skydive di OpenAI](https://techradar.com/ai-platforms-assistants/openais-skydive-is-so-much-more-than-voice-control-for-your-mac-and-its-demo-nearly-brought-me-to-tears) (il Mac comandato a voce) o [OpenClaw](https://clawdocs.org/getting-started/introduction) (l’agente open source che svolge compiti al posto tuo), Lucy gioca nello stesso campo, con una scommessa diversa:
 
-- **Windows ha protetto il PC** (SmartScreen): script ed eseguibile non sono firmati. Scegli **Ulteriori informazioni → Esegui comunque** solo per file scaricati da questo repository.
-- **Antivirus**: alcuni prodotti rallentano o bloccano il download di `tools\uv.exe` o di Python. Consenti la cartella di Lucy e riapri Installa.cmd.
-- **Proxy o firewall**: l’installazione usa le impostazioni proxy di Windows. Devono essere raggiungibili `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `pypi.org` e `files.pythonhosted.org`.
-- **Spazio su disco**: lascia circa 3 GB liberi sull’unità della cartella di Lucy.
-- **Disinstallazione**: chiudi Lucy dal menu, elimina la cartella di Lucy e i due collegamenti LucyAI. Nient’altro viene modificato: niente registro, niente PATH, nessun Python di sistema.
+| | LucyAI | Agenti vocali cloud (es. Skydive) | Gateway di agenti (es. OpenClaw) |
+| --- | --- | --- | --- |
+| Piattaforma | **Windows 10/11** | macOS | Server o desktop, app di chat |
+| Dove gira il cervello | **Sul tuo PC** di base; cervello esterno facoltativo | Cloud | Cloud o locale, a scelta |
+| Come le chiedi le cose | Voce, chat scritta, scorciatoie | Voce | App di chat, pagina web, terminale |
+| Su cosa lavora | Le app sullo schermo (UI Automation), bozze Outlook, file Excel | Le app sullo schermo | Shell, file, browser, API |
+| Sicurezza | La tua modalità (Osserva / Guidami / Agisci), «sì» per i passi delicati, Ctrl + Alt + X, niente shell | Del fornitore | Configurabile; spesso shell attiva |
+| Usabile da altre AI | Sì, come **server MCP** | No | Usa server MCP |
+| Prezzo | Gratis, MIT | Abbonamento | Gratis + costo del modello |
 
-Dettagli per utenti esperti (installazione offline, aggiornamenti, Python personale): [docs/INSTALL.md](docs/INSTALL.md).
+Lucy non è affiliata a OpenAI né al progetto OpenClaw: i nomi servono solo a spiegare cos’è.
 
-Scegli **Lingua / Language** dal menu dell’icona vicino all’orologio. Lucy parte in italiano sui sistemi italiani, in inglese sugli altri. Riconosce i comandi in entrambe le lingue e risponde nella lingua scelta. Le etichette delle app rimangono nella lingua originale. Lucy ricorda le tue scelte (lingua, voce, modalità, posizione) in `%APPDATA%\LucyAI\settings.json`.
+## Cosa sa fare Lucy
 
-| Azione | Tasti o frase |
+- **Parla o scrive.** Riconoscimento vocale offline e una voce naturale in italiano e inglese (Lucy parla con voce femminile). La chat scritta si apre con Ctrl + Alt + C quando non puoi parlare: in ufficio, in chiamata, di notte. Alle richieste scritte risponde per iscritto.
+- **Ti guida.** «Dov’è Esporta?» e Lucy contorna il pulsante e aspetta il **tuo** clic. «Come faccio a creare un grafico?» e, con il modello locale, ti accompagna un passo alla volta, rileggendo la finestra dopo ogni passo.
+- **Lo fa al posto tuo.** In modalità **Agisci**, oppure con «fallo tu» durante un compito, Lucy preme pulsanti, scrive testo, preme scorciatoie, apre app, cambia finestra e scorre. I compiti possono passare da un’app all’altra: «apri Excel, crea un file nuovo e fai una tabella con tre colonne: nomi, cose, città».
+- **Lavora in background.** «Scrivi una mail a Mario per dirgli che arrivo alle 10» diventa una **bozza** in Outlook (mai inviata), oppure un file `.eml` se usi il nuovo Outlook o un’altra posta. «Nel file spese aggiungi una tabella con le spese di dicembre» scrive direttamente nella cartella di lavoro, anche mentre stai usando Excel per altro. Quando ha finito te lo dice in chat.
+- **Ricorda e ti ricorda.** «Ricordami alle 15 di chiamare Marco», «nei giorni feriali alle 9 apri Outlook», «ogni lunedì alle 10 esegui la procedura report settimanale». Le azioni programmate chiedono sempre il tuo «sì» prima di partire.
+- **Legge e vede.** Il testo che le app non espongono (immagini, PDF, finestre di errore) lo legge su richiesta con l’OCR del PC; con la visione facoltativa, «cosa vedi?» descrive l’immagine sotto il puntatore.
+- **Impara le procedure.** «Registra una procedura», la fai una volta, «salva la procedura come report mensile», e poi la ripete quando vuoi.
+- **Ricorda cosa è successo.** «Cosa diceva l’errore?», «che app avevo aperto cinque minuti fa?», «torna alla finestra di prima».
+- **È uno strumento per altre AI.** Accendi il server MCP e Claude Desktop, o qualsiasi client MCP, può chiedere a Lucy di leggere la finestra, premere un comando, preparare una bozza di mail o scrivere celle Excel, sempre con le tue regole.
+
+## Installazione su Windows
+
+1. Scarica **LucyAI-…-windows.zip** dalle [Release](https://github.com/RRimoe/LucyAI/releases/latest) (oppure lo [ZIP dei sorgenti](https://github.com/RRimoe/LucyAI/archive/refs/heads/main.zip); in quel caso l’installazione scarica anche un .NET SDK privato, circa 250 MB, per compilare Lucy). Clic destro, **Estrai tutto**, scegli una tua cartella, per esempio Documenti. Serve Windows 10 o 11 a 64 bit; .NET Framework 4.8 è già incluso in Windows.
+2. Doppio clic su **Installa.cmd**. Controlla Windows, scarica la voce offline (circa 1 GB, circa 3 GB su disco), prova le voci, aggiunge **LucyAI** al Desktop e al menu Start e avvia Lucy. Niente privilegi di amministratore. **Non devi installare Python**: Lucy ha il suo Python privato e non tocca quello del tuo PC. Se il download si interrompe, rilancialo: riprende. Senza scaricare lo ZIP: `powershell -c "irm https://raw.githubusercontent.com/RRimoe/LucyAI/main/scripts/bootstrap.ps1 | iex"` (installa in `%LOCALAPPDATA%\LucyAI`).
+3. Per i compiti in più passaggi e per scrivere mail e tabelle aggiungi il modello locale: menu dell’icona **Componenti / Add-ons → Modello linguistico locale** (oppure `Installa.cmd modello`). Sceglie un modello Qwen3.5 adatto al tuo PC (circa 1,3 GB con 8 GB di RAM, 3 GB con 16 GB, 6 GB con una scheda video da 8 GB) e ne verifica lo SHA-256.
+4. Prova: apri Calcolatrice, punta il **7** e premi **Ctrl + Alt + L**. Poi premi **Ctrl + Alt + C** e scrivi «cosa sai fare?».
+
+Se qualcosa non va: SmartScreen può avvisare che lo script non è firmato (**Ulteriori informazioni → Esegui comunque**, solo per i file di questo repository); alcuni antivirus rallentano il download di `tools\uv.exe` o di Python (consenti la cartella di Lucy e rilancia l’installazione); l’installazione usa il proxy di Windows e deve raggiungere `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `pypi.org` e `files.pythonhosted.org`. Per disinstallare chiudi Lucy dal menu ed elimina la sua cartella e i due collegamenti: niente registro, niente PATH, niente Python di sistema. Configurazioni avanzate: [docs/INSTALL.md](docs/INSTALL.md).
+
+## Uso quotidiano
+
+| Per fare questo | Di’ o premi |
 | --- | --- |
-| Riconosci il controllo | Ctrl + Alt + L · «Che cosa sto indicando?» |
-| Ascolta una richiesta | Ctrl + Alt + V · fino a otto secondi |
-| Scrivi invece di parlare | Ctrl + Alt + C · scrivi la richiesta e premi Invio; Lucy risponde per iscritto, senza parlare |
-| Identifica il processo attivo | «Dove sono?» |
-| Guidami a un comando | «Dov’è il pulsante Esporta?» · «Dove clicco per salvare?» · «Come faccio a stampare?» · «Mostrami Inserisci» |
-| Elenca i comandi principali | «Cosa posso cliccare qui?» |
-| Leggi il testo sotto il puntatore | «Leggi qui» · «Cosa c’è scritto qui?» |
-| Leggi un messaggio di errore | «Leggi l’errore» · «Cosa dice il messaggio?» |
-| Descrivi un’immagine (visione locale facoltativa) | «Cosa vedi?» · «Descrivi questa immagine» |
-| Interrompi la guida | Ctrl + Alt + X · «Lascia stare» · cambia finestra |
-| Cambia modalità | Menu → **Modalità / Mode** · «Modalità agisci» · «Guidami» · «Solo osserva» |
-| Premi un comando (Agisci) | «Clicca Salva» · «Premi OK» |
-| Apri un’app dal menu Start (Agisci) | «Apri Blocco note» · «Apri Calcolatrice» |
-| Gestisci la finestra (Agisci) | «Chiudi questa finestra» · «Riduci a icona» · «Ingrandisci» · «Ripristina» · «Passa a Chrome» |
-| Pagina, appunti e volume (Agisci) | «Scorri giù/su» · «Torna indietro» · «Copia» · «Alza/abbassa il volume» · «Muto» |
-| Conferma o rifiuta un’azione delicata | «Sì» · «Conferma» · «Procedi» · «No» (entro 10 secondi) |
-| Ferma qualsiasi azione | Ctrl + Alt + X · «Basta» |
-| Saluto e aiuto | «Mi senti?» · «Cosa sai fare?» |
-| Interrompi voce, ascolto e ispezione | Ctrl + Alt + X |
-| Pausa o ripresa | Ctrl + Alt + P · doppio clic sull’icona |
-| Pausa vocale | «Vai in pausa» |
-| Torna alla finestra di prima (memoria) | «Torna alla finestra di prima» · «Torna a quella di prima» (in Agisci cambia finestra, altrimenti Lucy ti dice qual era) |
-| Cosa diceva l’ultimo errore (memoria) | «Cosa diceva l’errore?» · «Cosa c’era scritto nell’errore di prima?» |
-| Un programma di prima (memoria) | «Che programma avevo aperto cinque minuti fa?» · «…mezz’ora fa» · «…prima?» |
-| Breve riepilogo (memoria) | «Cosa ho fatto negli ultimi 10 minuti?» |
-| Memoria accesa, spenta o cancellata | Menu → **Memoria / Memory** → Spenta · Solo in RAM · Anche su disco · Dimentica tutto |
-| Installa le parti facoltative | Menu → **Componenti / Add-ons** |
-| Più azioni in una frase | «Apri Blocco note e ingrandisci» · «Clicca Inserisci, poi clicca Grafico» |
-| Un compito passo per passo (modello locale) | «Come faccio a creare un grafico?» · «Vabbè, fallo tu» · «Aspetta» · «Continua» |
-| Insegna e ripeti una procedura | «Registra una procedura» · «Salva la procedura come …» · «Esegui la procedura …» · «Quali procedure conosci?» |
-| Fai usare Lucy ad altri assistenti | Menu → **MCP** (spento di default) |
-| Chiudi | Menu → Esci |
+| Parlare con Lucy | **Ctrl + Alt + V**, poi parla (fino a otto secondi) |
+| Scrivere a Lucy | **Ctrl + Alt + C**, scrivi, Invio (↑ richiama i messaggi precedenti, Esc chiude) |
+| Che controllo è? | **Ctrl + Alt + L** · «Che cosa sto indicando?» |
+| In che app sono? | «Dove sono?» · «Che programma ho aperto?» |
+| Trovare un comando | «Dov’è il pulsante Esporta?» · «Come faccio a stampare?» · «Mostrami Inserisci» |
+| Elencare i comandi principali | «Cosa posso cliccare qui?» |
+| Premere, scrivere, tasti (Agisci) | «Clicca Salva» · «Scrivi Ciao Mario» · «Premi invio» · «Premi ctrl s» |
+| Aprire e gestire app (Agisci) | «Apri Blocco note» · «Passa a Chrome» · «Ingrandisci» · «Chiudi questa finestra» · «Scorri giù» |
+| Un compito in più passaggi | «Apri Excel e crea una tabella con nomi, cose e città» · «Come faccio un grafico?» · «Fallo tu» · «Aspetta» · «Continua» |
+| Bozza di mail in background | «Scrivi una mail a Mario per dirgli che la riunione passa a venerdì» |
+| Excel in background | «Nel file spese aggiungi una tabella con affitto 800, luce 60» · «Crea un file excel budget con colonne data, voce, importo» |
+| Stato dei lavori | «Cosa stai facendo?» · «A che punto sei?» · «Annulla il lavoro in background» |
+| Promemoria e programmazioni | «Ricordami tra 20 minuti di scolare la pasta» · «Ogni giorno alle 9 apri Outlook» · «Quali promemoria ho?» · «Cancella il promemoria 2» |
+| Leggere testo o errori | «Leggi qui» · «Leggi l’errore» · «Cosa vedi?» (visione facoltativa) |
+| Memoria | «Cosa diceva l’errore?» · «Cosa ho fatto negli ultimi 10 minuti?» · «Torna alla finestra di prima» |
+| Procedure | «Registra una procedura» · «Salva la procedura come …» · «Esegui la procedura …» · «Quali procedure conosci?» |
+| Cambiare modalità | Menu → **Modalità / Mode** · il bottone della modalità in chat · «Modalità agisci» · «Guidami» · «Solo osserva» |
+| Confermare un passo delicato | «Sì» / «No» (entro 10 secondi), a voce o per iscritto |
+| Fermare tutto | **Ctrl + Alt + X** · «Basta» · il pulsante Ferma della chat |
+| Pausa | **Ctrl + Alt + P** · doppio clic sull’icona · «Vai in pausa» |
 
-Se una scorciatoia è occupata, usa i comandi ritardati del menu e torna nell’app entro tre secondi. Dal menu puoi anche provare o disattivare la voce, e spostare Lucy in alto.
+Nel menu dell’icona (clic destro su Lucy vicino all’orologio) trovi anche lingua, memoria, promemoria, componenti, la scelta del cervello, MCP, il registro azioni, la prova della voce, il muto e la posizione. Lucy ricorda le tue scelte in `%APPDATA%\LucyAI\settings.json`.
 
-### Guidami
+## Modalità e sicurezza
 
-Chiedi dov’è un comando: Lucy legge i pulsanti, i menu, le schede, le caselle e i collegamenti con un nome nella finestra attiva, sceglie il più adatto (tollera accenti, sinonimi come salva/save e piccoli errori) e lo circonda con un contorno ambra pulsante: «Eccolo: pulsante Esporta. Clicca quando sei pronto.» Poi aspetta fino a 30 secondi che sia **tu** a cliccarlo e dice «Fatto!». In modalità Guidami Lucy non clicca mai al posto tuo. Se più comandi corrispondono, li elenca e ti chiede di ripetere il nome completo. Cambiare finestra, Ctrl + Alt + X o «Lascia stare» chiudono la guida. Lucy non legge il contenuto dei campi, i documenti né i campi password; i menu a comparsa aperti sono finestre separate e per ora non vengono cercati.
+Lucy ha tre modalità, da scegliere nel menu, nella chat o a voce:
 
-### Modalità
+- **Osserva** risponde soltanto. Se le chiedi di agire dice cosa farebbe e non tocca nulla, e non scrive file.
+- **Guidami** (quella di partenza) evidenzia il comando e aspetta il tuo clic; per testo e scorciatoie ti dice esattamente cosa scrivere o premere.
+- **Agisci** le permette di eseguire le azioni da sola.
 
-Scegli la modalità dal menu (**Modalità / Mode**) o a voce. **Osserva** risponde soltanto: se le chiedi di agire, Lucy dice cosa farebbe e non tocca nulla. **Guidami** (predefinita) evidenzia il comando e aspetta il tuo clic, come sopra; per le azioni su finestre e sistema spiega cosa serve e propone la modalità Agisci. **Agisci** permette a Lucy un piccolo insieme fisso di azioni: premere un comando con un nome nella finestra attiva (tramite UI Automation, con un clic al centro solo se il comando non offre altro), chiudere, ridurre a icona, ingrandire o ripristinare la finestra, passare a un’altra finestra aperta, scorrere, tornare indietro, copiare la selezione, regolare il volume, oppure aprire un’app **solo** dai collegamenti del tuo menu Start (più Calcolatrice, Blocco note, Paint, Strumento di cattura e Foto di Windows). Lucy non scrive testo, non esegue comandi e non apre percorsi arbitrari.
+Le regole che non cambiano mai:
 
-**Sicurezza in modalità Agisci.** Ctrl + Alt + X ferma subito qualsiasi azione. Prima di ogni passo Lucy controlla che in primo piano ci sia ancora la stessa finestra della stessa app; se stai muovendo il mouse o scrivendo aspetta un attimo e poi rinuncia: le tue mani hanno sempre la precedenza. Chiudere una finestra, o premere qualcosa che si chiama invia, elimina, cancella, acquista, paga, ordina, pubblica, esci, disinstalla o «non salvare», richiede un «sì» a voce entro 10 secondi. Lucy rifiuta i campi password, le app avviate come amministratore, i terminali (per Ctrl + C) e le proprie finestre, e chiude le finestre in modo gentile (come la × della barra del titolo), mai terminando un processo. Dopo ogni azione verifica il risultato quando può e te lo dice. Ogni azione viene scritta in una riga (ora, modalità, azione, app, tipo e nome del comando, esito; mai testo digitato o contenuti dei campi) in `%LOCALAPPDATA%\LucyAI\actions.log`, tenuto intorno a 1 MB; aprilo dal menu con **Registro azioni / Action log**.
+- **Ctrl + Alt + X ferma subito qualsiasi azione**, anche a metà di una scrittura, e annulla i lavori in background.
+- **Le tue mani hanno la precedenza.** Prima di ogni passo Lucy controlla che in primo piano ci sia ancora la stessa finestra della stessa app; se stai muovendo il mouse o scrivendo aspetta un attimo e poi rinuncia.
+- **I passi delicati vogliono il tuo sì.** Chiudere una finestra o premere qualcosa che si chiama invia, elimina, acquista, paga, ordina, pubblica, esci, disinstalla o «non salvare» aspetta un «sì» entro 10 secondi. Anche le azioni programmate chiedono.
+- **Niente shell, niente percorsi arbitrari.** Lucy apre le app solo dal tuo menu Start, preme solo tasti di un elenco chiuso di 31 scorciatoie (invio, tab, frecce, ctrl+n, ctrl+s, ctrl+c, ctrl+v, ctrl+z, ctrl+t e simili) e non scrive nei terminali, nella finestra Esegui, nei campi password, nelle app avviate come amministratore e nelle sue finestre.
+- **Le mail restano bozze.** Lucy non invia mai posta. Il destinatario viene compilato solo se un unico contatto di Outlook corrisponde al nome che hai detto.
+- **I file hanno una copia di sicurezza.** Prima di modificare una cartella di lavoro chiusa Lucy la copia in `%LOCALAPPDATA%\LucyAI\backups` (tiene le ultime 20). In un file che hai aperto scrive le celle ma non salva: decidi tu. Nell’Excel nascosto che usa le macro non partono mai.
+- **Tutto registrato, niente di privato.** Una riga per azione in `%LOCALAPPDATA%\LucyAI\actions.log` (ora, modalità, azione, app, comando, esito; mai testo digitato, corpo delle mail o contenuto delle celle). Lo apri dal menu con **Registro azioni / Action log**.
+- Un compito si ferma da solo dopo 20 passi o 10 minuti, e quando passi a un’app che il compito non ha aperto.
 
-### Compiti in più passaggi
+## Il cervello: locale di base, esterno se vuoi
 
-Molte cose richiedono più di un clic. **Senza nessun modello** puoi chiedere da due a quattro azioni in una frase e Lucy le esegue in ordine: «Apri Blocco note e ingrandisci», «Scorri giù e poi copia», «Clicca Inserisci, poi clicca Grafico». Ogni parte segue le regole della modalità: in Guidami Lucy evidenzia un comando alla volta e aspetta il tuo clic.
+Appena installata Lucy capisce un insieme fisso di frasi senza nessun modello. Il **modello locale** facoltativo (Qwen3.5 con llama.cpp, avviato solo quando serve, solo su questo PC) aggiunge le richieste libere, i compiti passo passo e la scrittura. Il modello riceve le tue parole e i nomi dei comandi sullo schermo, marcati come dati non fidati, e deve rispondere con un piano JSON rigido che Lucy controlla prima di fare qualsiasi cosa.
 
-**Con il modello locale facoltativo** chiedi come si fa qualcosa, per esempio «Come faccio a creare un grafico?». Lucy evidenzia il primo comando e aspetta il tuo clic. Poi rilegge la finestra e chiede al modello solo il passo successivo, con l’obiettivo e i passi già fatti, fino alla fine. Puoi intervenire quando vuoi:
+I modelli piccoli che girano su un PC normale sbagliano nei compiti lunghi. Se vuoi più potenza, menu → **Cervello / Brain → Configura cervello esterno…** collega un qualsiasi server compatibile OpenAI: [Ollama](https://ollama.com) o [LM Studio](https://lmstudio.ai) sul tuo PC, oppure un’API cloud come OpenAI o OpenRouter. È **spento di default** e serve il tuo consenso esplicito. Lucy ti mostra a quale indirizzo andranno i nomi dei comandi e le tue richieste; password e contenuto dei campi non vengono mai inviati. Gli indirizzi non locali devono usare HTTPS, la chiave API è salvata cifrata con DPAPI di Windows solo per il tuo utente, e se il cervello esterno non risponde Lucy torna al modello locale. Scegliendo di nuovo **Locale** la configurazione resta salvata ma non viene usata.
 
-- «Vabbè, fallo tu»: Lucy preme il comando che ti stava indicando e completa da sola i passi rimanenti, con tutte le regole di sicurezza di Agisci (i passi delicati chiedono sempre un «sì»). Funziona anche dalla modalità Guidami, solo per questo compito; mai in Osserva.
-- «Aspetta» ferma e tiene il compito; «Continua» riprende.
-- Una correzione, come «Aspetta, lo preferisco a torta», aggiorna l’obiettivo e ripianifica.
-- Ctrl + Alt + X, «Basta» o il passaggio a un’altra app chiudono il compito. Un compito si ferma da solo dopo 8 passi o 5 minuti.
+## Lucy come server MCP
 
-### Procedure salvate
-
-Insegna a Lucy una cosa che fai spesso. Di’ «Registra una procedura», poi fai tu i clic, uno alla volta, nella stessa app: Lucy annota il nome di ogni comando che premi. Di’ «Salva la procedura come report mensile». Puoi salvare così anche un compito appena finito con lei. Poi «Esegui la procedura report mensile» la ripete passo per passo con la tua modalità: in Guidami evidenzia ogni passo e aspetta il tuo clic, in Agisci preme lei con le solite regole di sicurezza. «Quali procedure conosci?» le elenca, «Dimentica la procedura …» ne cancella una. Le procedure contengono solo nomi di app e di comandi, in `%APPDATA%\LucyAI\procedures.json`.
-
-### Assistenti esterni (MCP)
-
-Lucy può fare da strumento per altri assistenti, locali o cloud, tramite il [Model Context Protocol](https://modelcontextprotocol.io). È **spento di default**. Dal menu scegli **MCP → Assistenti esterni (MCP)**, poi **Copia la configurazione per l’assistente** e incollala nelle impostazioni MCP del tuo assistente (per esempio `claude_desktop_config.json` di Claude Desktop):
+Lucy può essere uno strumento per altri assistenti AI tramite il [Model Context Protocol](https://modelcontextprotocol.io). È **spento di default**. Nel menu scegli **MCP → Assistenti esterni (MCP)**, poi **Copia la configurazione per l’assistente** e incollala nel tuo client, per esempio nel `claude_desktop_config.json` di Claude Desktop:
 
 ```json
 { "mcpServers": { "lucy": { "command": "C:\\percorso\\di\\LucyAI\\bin\\LucyMcp.exe" } } }
 ```
 
-L’assistente ottiene dieci strumenti: `lucy_status`, `read_window`, `highlight_control`, `press_control`, `window_action`, `open_app`, `switch_window`, `say`, `list_procedures` e `run_procedure`. Comanda sempre Lucy: ogni chiamata segue **la tua** modalità (Osserva rifiuta, Guidami evidenzia soltanto e aspetta il tuo clic, Agisci preme), le azioni delicate aspettano il **tuo** «sì» a voce, le app private non vengono lette, il fumetto mostra «Assistente esterno» quando ne lavora uno e Ctrl + Alt + X lo ferma. L’assistente riceve i nomi dell’app e dei comandi della finestra attiva, mai contenuti dei campi, documenti o password; se quei nomi escono dal PC dipende dall’assistente che colleghi. `LucyMcp.exe` parla con Lucy attraverso un canale locale che solo il tuo utente Windows può aprire.
+Strumenti: `lucy_status`, `read_window`, `highlight_control`, `press_control`, `window_action`, `open_app`, `switch_window`, `say`, `list_procedures`, `run_procedure`, `draft_email`, `excel_read`, `excel_write`, `background_status`. Ogni chiamata segue la **tua** modalità, le azioni delicate aspettano il **tuo** sì, le app private non vengono lette, il fumetto mostra «Assistente esterno» mentre lavora e Ctrl + Alt + X lo ferma. L’assistente riceve nomi di app e comandi, mai contenuti dei campi o password; `excel_read` restituisce solo l’intervallo richiesto, al massimo 2.000 celle. `LucyMcp.exe` parla con Lucy su un canale locale che solo il tuo utente Windows può aprire.
 
-### Leggi e guarda
+## Privacy
 
-Alcuni testi non sono esposti a UI Automation: immagini con scritte, PDF, aree disegnate, finestre particolari. Punta il testo e chiedi «Leggi qui», oppure «Leggi l’errore» per la finestra di dialogo in primo piano: Lucy fa **una** foto solo di quell’area, la legge con il riconoscimento del testo (OCR) su questo PC e ti dice al massimo circa due frasi. Quando «Dov’è …?» non trova un comando con quel nome, Lucy legge anche la finestra ed evidenzia il testo corrispondente allo stesso modo (solo Guidami: non clicca mai su un testo trovato così, in nessuna modalità). Lucy usa l’OCR integrato in Windows 10/11 (niente da scaricare; legge italiano e inglese se la lingua è installata in Windows). Se Windows non ha l’OCR per queste lingue, scegli **Componenti → Lettura del testo di riserva (OCR)** dal menu (`Installa.cmd ocr`, circa 85 MB) per un OCR locale di riserva. Con il modello locale facoltativo e la sua parte visiva (**Componenti → Visione locale**, `Installa.cmd visione`, circa 0,7–0,9 GB in più), «Cosa vedi?» descrive in una o due frasi l’immagine sotto il puntatore. Le immagini non vengono mai salvate: restano in memoria, o per un attimo in un file temporaneo privato cancellato subito dopo la lettura. I campi password e le finestre di Lucy vengono oscurati prima; gestori di password e finestre di banche non vengono letti affatto. Il testo letto viene detto e mostrato, mai registrato.
+- Riconoscimento vocale, voce, memoria, OCR, visione e modello locale girano sul tuo PC. Niente esce, a meno che tu non colleghi un cervello esterno o un client MCP.
+- Nessuno screenshot, tranne la singola immagine su richiesta per «leggi…» e «cosa vedi?», tenuta in memoria o per un attimo in un file temporaneo privato. Campi password e finestre di Lucy vengono oscurati prima; gestori di password e finestre della banca non vengono mai letti.
+- La memoria registra solo nomi delle app, titoli delle finestre e messaggi delle finestre di dialogo: mai tasti premuti, valori dei campi o documenti, e niente da gestori di password, pagine bancarie o navigazione privata. Nel menu scegli **Solo RAM** (predefinito), **Anche su disco** (cifrato con DPAPI) o **Spenta**, e aggiungi le tue app private con `"privateApps": "Signal, MiaBanca"` in `settings.json`.
+- La conversazione in chat resta in memoria e sparisce quando chiudi Lucy. I promemoria sono in `%APPDATA%\LucyAI\tasks.json`, le procedure in `procedures.json`.
+- Le etichette sullo schermo possono contenere informazioni private e venire lette ad alta voce: metti il muto o la pausa prima di condividere lo schermo.
 
-**Modello locale facoltativo (spento di default).** Se una richiesta non è capita, Lucy può chiedere a un modello linguistico in esecuzione su questo PC. Il modo semplice: scegli **Componenti → Modello linguistico locale** dal menu (oppure esegui `Installa.cmd modello`). Controlla memoria e scheda video del PC, sceglie un modello Qwen3.5 adatto (circa 1,3 GB su un PC con 8 GB, circa 3 GB con 16 GB, circa 6 GB con una scheda video da 8 GB), lo scarica con llama.cpp nella cartella di Lucy (SHA-256 verificato) e chiede conferma prima di scaricare. Lucy poi avvia il modello solo quando serve, solo su questo PC. Puoi anche usare un tuo server compatibile OpenAI e scrivere tu `models\llm.json`: vedi [docs/INSTALL.md](docs/INSTALL.md#modello-locale-facoltativo). Sono accettati solo indirizzi locali (loopback), proxy e reindirizzamenti vengono ignorati e il modello riceve la tua frase e l’elenco dei nomi dei comandi, marcati come dati. La risposta deve essere un piano JSON rigoroso che può solo indicare un comando dell’elenco, chiedere di premerlo (eseguito solo in modalità Agisci, con gli stessi controlli; altrimenti viene solo evidenziato) o rispondere con una breve frase. Richiede la voce installata. Cancella `models\llm.json` per disattivarlo.
+## Limiti
 
-**Interrompimi parlando** è disattivato all’avvio. Se lo abiliti, Lucy ascolta durante le risposte alle richieste vocali. Usa le cuffie per evitare l’eco. Puoi dire «Basta» o fare un’altra domanda supportata. Il punto giallo indica che il microfono è attivo.
-
-### Memoria
-
-Lucy tiene una breve cronologia di ciò che succede sul desktop: a quale app o finestra sei passato, le finestre principali aperte e chiuse, gli avvisi e gli errori comparsi con il loro messaggio. Chiedi «torna alla finestra di prima», «cosa diceva l’errore?», «che programma avevo aperto cinque minuti fa?» o «cosa ho fatto negli ultimi 10 minuti?». In modalità Agisci Lucy ti riporta alla finestra, con i soliti controlli di sicurezza; in Guidami e Osserva ti dice qual era e di premere Alt + Tab. Scegli dal menu **Memoria / Memory**: **Solo in RAM** (predefinita: l’ultima ora, al massimo 200 eventi, sparisce quando chiudi Lucy), **Anche su disco** (a scelta: le ultime 24 ore in `%LOCALAPPDATA%\LucyAI\memory.jsonl`, ogni riga cifrata con DPAPI di Windows per il tuo utente) oppure **Spenta**. **Dimentica tutto** cancella la memoria e il file; uscire dalla modalità su disco elimina il file. La pausa interrompe la registrazione.
-
-## Riservatezza e limiti
-
-- Il badge mostra il processo in primo piano. Su richiesta Lucy visualizza il titolo della finestra, il tipo di controllo e alcune etichette dei comandi. Le etichette possono contenere dati personali e vengono lette ad alta voce. Metti in pausa prima di condividere lo schermo. Lucy esclude i campi password dall’evidenziazione e non richiede i valori dei campi.
-- La memoria registra solo nomi delle app, titoli delle finestre e messaggi degli avvisi: mai tasti premuti, contenuti dei campi, documenti o campi password, e niente da gestori di password (1Password, Bitwarden, KeePass e altri), pagine di banca o password, navigazione privata (InPrivate, In incognito). Aggiungi le tue app con `"privateApps": "Signal, MiaBanca"` (nomi dei processi, separati da virgole) in `%APPDATA%\LucyAI\settings.json`. I titoli possono comunque contenere dati personali: scegli **Spenta** se condividi lo schermo o il PC.
-- Lucy non cattura schermate, tranne la singola immagine su richiesta per «Leggi…» e «Cosa vedi?» (vedi Leggi e guarda), non invia audio a servizi remoti e non salva registrazioni o trascrizioni. Simula clic e tasti solo in modalità Agisci, per le azioni elencate sopra. Cambiare finestra interrompe la richiesta in corso.
-- Il riconoscimento dipende dai dati che ogni app espone a Windows. Lucy controlla l’appartenenza dei controlli ospitati da processi diversi, risale dai contenuti interni al pulsante e riconosce gli identificatori delle cifre della Calcolatrice. Browser, app con privilegi elevati e superfici disegnate possono dare risultati parziali. L’OCR legge solo su richiesta; testi piccoli o molto decorati possono essere letti male. Se un’app non risponde entro due secondi, compare un avviso. Se resta bloccata, riapri Lucy.
-- Verifica permessi e dispositivi predefiniti se l’audio non funziona. L’ingresso richiede 16 kHz mono. Per reinstallare tutto, chiudi Lucy, rinomina le cartelle models e .voice ed esegui di nuovo lo script di installazione.
+UI Automation può non vedere alcuni pulsanti in certe app, nei browser e nelle aree disegnate a mano. La griglia di Excel e il nuovo Outlook espongono meno delle app classiche, ed è per questo che mail e fogli di calcolo hanno anche una via diretta in background. Il modello locale va meglio sui compiti brevi; per quelli lunghi usa il cervello esterno o guidala passo passo. Excel in background richiede Microsoft Excel installato (i CSV no). Lucy finora è stata provata da poche persone: segnala pure cosa non funziona.
 
 ## Sviluppo
 
-Il desktop è scritto in C# moderno e WPF e si compila con [.NET SDK](https://dot.net) 8 o successivo (`build.cmd`, oppure `dotnet build LucyAI.csproj -c Release`). Gira su .NET Framework 4.8, già incluso in Windows 10 e 11, quindi chi usa Lucy non installa nessun runtime. Lo ZIP della Release contiene `bin\LucyAI.exe` già compilato; per una copia dei sorgenti senza l’eseguibile, l’installazione scarica un .NET SDK privato in `tools\dotnet` per compilarlo. Il motore Python usa Silero per rilevare la voce, Parakeet per trascriverla e Kokoro per parlare.
+| Parte | Cosa fa |
+| --- | --- |
+| [Desktop](src/Program.cs) · C# / WPF | Mascotte, menu, scorciatoie, chat ([ChatBox](src/ChatBox.cs)), finestra in primo piano |
+| [Comprensione](src/Intent.cs) | Frasi in italiano e inglese, comandi composti |
+| [Mani](src/Hands.cs) e [azioni](src/Actions.cs) | Modalità, controlli di sicurezza, scrittura, scorciatoie, esecuzione |
+| [Compiti](src/Mission.cs) | Compiti passo passo che seguono le app che aprono |
+| [Background](src/Background.cs) | Coda dei lavori, [bozze Outlook](src/Office.cs), [Excel e CSV](src/Sheets.cs) |
+| [Promemoria](src/Tasks.cs) | Promemoria, procedure e richieste programmate |
+| [Cervello](src/Brain.cs) | Modello locale o esterno facoltativo, consenso e chiave |
+| [Lettura e memoria](src/Ocr.cs) | OCR, visione locale e [memoria degli eventi](src/Memory.cs) |
+| [Worker](voice/worker.py) · Python | [Silero VAD](https://github.com/snakers4/silero-vad), [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) con [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M) con [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx), il [pianificatore e scrittore](voice/brain.py) |
+| [Server MCP](mcp/Bridge.cs) · C# | `LucyMcp.exe`: MCP su stdio (dal 2024-11-05 al 2026-07-28) su un canale per utente ([host](src/McpHost.cs)) |
+| [Installazione](scripts/install.ps1) · PowerShell 5.1 | Python privato con uv, modelli, componenti, collegamenti |
 
-Usa `build.cmd test` in una sessione Windows interattiva e `python -m unittest discover -s tests` per i test di voce e installazione senza dispositivi. Il test di installazione usa audio sintetico in memoria. Microfono, altoparlanti, monitor a scale diverse e app reali richiedono una prova sul dispositivo. La [CI Windows](.github/workflows/windows.yml) esegue entrambi a ogni push e l’installazione completa con i modelli su richiesta o con `[models]` nel messaggio del commit. Un tag `v*` pubblica lo ZIP della Release.
+Si compila con il [.NET SDK](https://dot.net) 8 o successivo: `build.cmd`, oppure `dotnet build LucyAI.csproj -c Release`. L’app usa .NET Framework 4.8, già incluso in Windows, quindi chi la usa non installa runtime. Esegui `build.cmd test` in una sessione Windows interattiva e `python -m unittest discover -s tests` per i test senza dispositivi. La [CI Windows](.github/workflows/windows.yml) li esegue a ogni push; un tag `v*` pubblica lo ZIP con [release.yml](.github/workflows/release.yml). Contributi, segnalazioni e nuove frasi in qualsiasi lingua sono benvenuti.
 
-LucyAI è distribuita con [licenza MIT](LICENSE). I [modelli](README.md#development) sono distribuiti separatamente e hanno licenze proprie (Silero VAD MIT, Parakeet CC-BY-4.0, Kokoro Apache-2.0, Qwen Apache-2.0). La prossima tappa è la 1.0: installatore firmato, configurazione automatica dell’hardware e gestione dei modelli.
+LucyAI è rilasciata con [licenza MIT](LICENSE). I pesi dei modelli si scaricano a parte e mantengono le loro licenze (Silero VAD MIT, Parakeet CC-BY-4.0, Kokoro Apache-2.0, Qwen Apache-2.0).
+
+<sub>Parole chiave: assistente AI per Windows, controllo vocale del PC, agente che usa il computer, LLM locale, riconoscimento vocale offline, alternativa open source a Skydive per Windows, alternativa locale a OpenClaw, server MCP, UI Automation, automazione Outlook ed Excel, accessibilità.</sub>

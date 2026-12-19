@@ -504,7 +504,7 @@ function Install-Voice {
     Write-Info 'Downloading the speech models (resumes if interrupted)...' 'Scarico i modelli vocali (riprende se interrotto)...'
     Assert-Tool $VenvPython @('-I', (Join-Path $Root 'voice\install.py')) `
         'Model download failed. Run the installer again to resume.' 'Download dei modelli non riuscito. Riavvia l''installazione per riprendere.'
-    Write-Info 'Self-test of the four voices...' 'Test delle quattro voci...'
+    Write-Info 'Self-test of the two voices...' 'Test delle due voci...'
     Assert-Tool $VenvPython @('-I', (Join-Path $Root 'voice\worker.py'), '--check') `
         'Speech self-test failed.' 'Test della voce non riuscito.'
     Write-Info 'Offline speech ready.' 'Voce offline pronta.'
