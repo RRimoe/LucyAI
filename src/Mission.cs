@@ -146,7 +146,11 @@ namespace LucyAI
             if (snapshot != null && !String.IsNullOrEmpty(snapshot.Focused))
                 extra.Append(",\"focused\":").Append(Json.Quote(snapshot.Focused));
             extra.Append(",\"step\":").Append(Math.Min(Number, MaxSteps)).Append('}');
-            string body = Perception.Payload(words, app, snapshot, Math.Max(1000, budget - extra.Length));
+            // 1.0.1 speed: the controls that matter for the goal first, at most MissionElements of them.
+            var context = new StringBuilder(Goal).Append(' ').Append(words ?? "");
+            foreach (string step in History) context.Append(' ').Append(step);
+            string body = Perception.Payload(words, app, snapshot, Math.Max(1000, budget - extra.Length),
+                                             context.ToString(), Perception.MissionElements);
             return body.Substring(0, body.Length - 1) + extra;
         }
 

@@ -62,6 +62,9 @@ namespace LucyAI
         private readonly TranslateTransform mascotFloat;
         private readonly ScaleTransform mascotBlink;
         private readonly DispatcherTimer thinkingTimer = new DispatcherTimer();
+        // 1.0.1: "Sta pensando… 12 s" while a slow local model works; ticks once a second while thinking.
+        private readonly DispatcherTimer elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        private DateTime thinkingSince;
         private readonly ChatHistory history = new ChatHistory();
         private bool thinking, placed;
         private string goal;
@@ -213,6 +216,7 @@ namespace LucyAI
             };
             thinkingTimer.Interval = ThinkingLimit;
             thinkingTimer.Tick += delegate { Thinking(false); }; // Never "thinking" forever when no answer comes.
+            elapsedTimer.Tick += delegate { Refresh(); };
 
             // --- input: rounded field with placeholder and a send button ----------------------
             input = new TextBox {
@@ -316,7 +320,7 @@ namespace LucyAI
                                "Enter sends · ↑ previous messages · Ctrl+L clears · Esc closes");
             welcome.Text = Lang.T("Ciao! Scrivimi cosa ti serve nella finestra in cui stai lavorando. Rispondo per iscritto, senza parlare.",
                                   "Hi! Write what you need in the window you’re working in. I answer in writing, without speaking.");
-            thinkingText.Text = Lang.T("Lucy sta pensando…", "Lucy is thinking…");
+            thinkingText.Text = ThinkingText(true, Elapsed);
             stopText.Text = Lang.T("Ferma", "Stop");
             modeButton.ToolTip = Lang.T("Cambia modalità (Guidami → Agisci → Osserva)", "Change mode (Guide me → Act → Observe)");
             stopButton.ToolTip = Lang.T("Ferma il compito (come Ctrl + Alt + X)", "Stop the task (like Ctrl + Alt + X)");
@@ -428,9 +432,11 @@ namespace LucyAI
         internal void Thinking(bool on)
         {
             thinkingTimer.Stop();
+            if (on && !thinking) { thinkingTimer.Interval = ThinkingLimit; thinkingSince = DateTime.UtcNow; }
             if (on) thinkingTimer.Start();
             if (on == thinking) return;
             thinking = on;
+            if (on) elapsedTimer.Start(); else elapsedTimer.Stop();
             thinkingRow.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
             for (int i = 0; i < dots.Length; i++)
             {
@@ -443,6 +449,26 @@ namespace LucyAI
             }
             Refresh();
             if (on) scroll.ScrollToEnd();
+        }
+
+        // 1.0.1: the model said it may take this many seconds ("brain eta"): keep "thinking" on that long.
+        internal void ThinkingFor(int seconds)
+        {
+            if (!thinking) return;
+            var wanted = TimeSpan.FromSeconds(Math.Max(0, seconds) + 10);
+            var left = ThinkingLimit - (DateTime.UtcNow - thinkingSince);
+            thinkingTimer.Stop();
+            thinkingTimer.Interval = wanted > left ? wanted : left > TimeSpan.Zero ? left : TimeSpan.FromSeconds(1);
+            thinkingTimer.Start();
+        }
+
+        private int Elapsed { get { return thinking ? (int)Math.Max(0, (DateTime.UtcNow - thinkingSince).TotalSeconds) : 0; } }
+
+        // "Sta pensando…" (status line) or "Lucy sta pensando…" (bubble), with the seconds after the first few.
+        internal static string ThinkingText(bool bubble, int seconds)
+        {
+            string text = bubble ? Lang.T("Lucy sta pensando…", "Lucy is thinking…") : Lang.T("Sta pensando…", "Thinking…");
+            return seconds >= 3 ? text + " " + seconds + " s" : text;
         }
 
         // The task in progress: its goal, "step N of M" and the last step done. goal null hides it.
@@ -542,7 +568,9 @@ namespace LucyAI
                 doneColumn.Width = new GridLength(part, GridUnitType.Star);
                 leftColumn.Width = new GridLength(1 - part, GridUnitType.Star);
             }
-            status.Text = thinking ? Lang.T("Sta pensando…", "Thinking…") :
+            int elapsed = Elapsed;
+            thinkingText.Text = ThinkingText(true, elapsed);
+            status.Text = thinking ? ThinkingText(false, elapsed) :
                           working ? Lang.T("Al lavoro · ", "Working · ") + StepText(step, maxSteps) :
                           Lang.T("Pronta · rispondo per iscritto", "Ready · I answer in writing");
             statusDot.Fill = thinking || working ? Warm : Accent;

@@ -164,6 +164,7 @@ namespace LucyAI
             guideItem = new Forms.MenuItem("", delegate { SetMode(Mode.Guide, false); }) { RadioCheck = true };
             actItem = new Forms.MenuItem("", delegate { SetMode(Mode.Act, false); }) { RadioCheck = true };
             logItem = new Forms.MenuItem("", delegate { OpenLog(); });
+            modelLogItem = new Forms.MenuItem("", delegate { OpenModelLog(); }); // speed (1.0.1)
             italianItem = new Forms.MenuItem("Italiano", delegate { Language(false); });
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             var menu = new Forms.ContextMenu(new[] {
@@ -171,7 +172,7 @@ namespace LucyAI
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), BrainMenu(),
-                logItem, installItem, addonsMenu, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
+                logItem, modelLogItem, installItem, addonsMenu, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
                 new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
             });
             menu.Popup += delegate { LocalizeMenu(); };
@@ -242,6 +243,8 @@ namespace LucyAI
             guideItem.Text = Lang.T("Guidami (ti mostro dove cliccare)", "Guide me (I show where to click)");
             actItem.Text = Lang.T("Agisci (posso cliccare per te)", "Act (I may click for you)");
             logItem.Text = Lang.T("Registro azioni", "Action log");
+            modelLogItem.Text = Lang.T("Registro del modello", "Model log"); // speed (1.0.1)
+            modelLogItem.Visible = voice.Planner;
             LocalizeMemory();
             LocalizeBrain();
             italianItem.Checked = !Lang.English;
@@ -470,6 +473,7 @@ namespace LucyAI
             typed = false;
             overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Un attimo…", "Just a moment…"), Lang.T("Preparo il microfono.", "Preparing the microphone."), Lang.T("Attendi il segnale di ascolto", "Wait for the listening indicator"), 45);
             voice.Listen();
+            WarmBrain(); // speed (1.0.1)
         }
 
         private void OnVoice(string message)
@@ -505,7 +509,7 @@ namespace LucyAI
                     message.Substring(5).Trim(), 7);
                 return;
             }
-            if (message == "plan-none" || message.StartsWith("plan ")) { OnPlan(message); return; }
+            if (message.StartsWith("plan-none") || message.StartsWith("plan ")) { OnPlan(message); return; } // speed (1.0.1): with a reason
             if (message == "ocr-none" || message.StartsWith("ocr ") || message == "seen-none" || message.StartsWith("seen "))
             {
                 OnRead(message);
@@ -533,6 +537,7 @@ namespace LucyAI
             if (disposed) return;
             Sync(false); // The window the user was in stays the one Lucy helps with.
             chat.Open(session.Window);
+            WarmBrain(); // speed (1.0.1)
         }
 
         private void OnTyped(string text)
@@ -785,7 +790,7 @@ namespace LucyAI
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"),
                 Lang.T("Passo ", "Step ") + current.Number + "    ·    " + BrainLabel(false), 30);
             if (!brain.Active) localModel.Start(); // External brain: started only if it fails (BrainMessage).
-            voice.Think(current.Payload(words, app, snapshot, PlanBudget()));
+            voice.Think(current.Payload(words, app, snapshot, PlanBudget(true))); // speed (1.0.1): smaller on CPU
         }
 
         // A step finished: remember it and, after a moment, look at the window again.
@@ -975,16 +980,23 @@ namespace LucyAI
         }
 
         // Characters of screen data per plan: smaller for the 2B profile (4096-token context).
-        private int PlanBudget()
+        // speed (1.0.1): and much smaller for a task step on a local model without a GPU.
+        private int PlanBudget(bool mission)
         {
             int ctx = 0;
+            bool gpu = false;
             try
             {
                 var info = new System.IO.FileInfo(localModel.ConfigPath);
-                if (info.Exists && info.Length <= Settings.MaxBytes) ctx = BrainConfig.ContextOf(System.IO.File.ReadAllText(localModel.ConfigPath));
+                if (info.Exists && info.Length <= Settings.MaxBytes)
+                {
+                    string json = System.IO.File.ReadAllText(localModel.ConfigPath);
+                    ctx = BrainConfig.ContextOf(json);
+                    gpu = BrainConfig.GpuOf(json);
+                }
             }
             catch (Exception) { }
-            return BrainConfig.PayloadBudget(brain.Active, ctx);
+            return BrainConfig.PayloadBudget(brain.Active, ctx, gpu, mission);
         }
 
         // Choosing local never deletes the saved url, model or key.
@@ -1044,6 +1056,15 @@ namespace LucyAI
                 return true;
             }
             if (message == "brain external") { brainWarned = false; return true; }
+            int eta = Voice.Eta(message); // speed (1.0.1): Voice already moved its watchdog; the chat waits as long.
+            if (eta > 0)
+            {
+                chat.ThinkingFor(eta);
+                if (eta > 40 && !session.Paused) // The usual "Ci penso…" would vanish after 30 s.
+                    overlay.Message("LUCY", app, Lang.T("Ci penso… su questo PC può volerci un po’.", "Let me think… this may take a while on this PC."),
+                                    BrainLabel(false), eta + 5);
+                return true;
+            }
             if (message != "brain external-failed") return message.StartsWith("brain ", StringComparison.Ordinal);
             bool local = localModel.Start() || System.IO.File.Exists(localModel.ConfigPath); // brain.py is already waiting for it.
             if (!brainWarned)
@@ -1310,6 +1331,36 @@ namespace LucyAI
                        "Act mode: I may click and handle windows for you. Ctrl + Alt + X stops me.");
             if (announce && !session.Paused) Reply(text);
             else overlay.Message(Lang.T("MODALITÀ", "MODE"), "LucyAI", text, "", 5);
+        }
+
+        // speed (1.0.1): voice\brain.py's brain.log: sizes, timings and outcomes of model calls, no content.
+        private Forms.MenuItem modelLogItem;
+        private int warmedStart = -1;
+
+        private void OpenModelLog()
+        {
+            string file = Voice.ModelLog;
+            if (!System.IO.File.Exists(file)) { Notify(Lang.T("Il registro del modello è vuoto.", "The model log is empty.")); return; }
+            try { System.Diagnostics.Process.Start("notepad.exe", "\"" + file + "\"").Dispose(); }
+            catch (Exception) { Notify(file); }
+        }
+
+        // speed (1.0.1): the user is about to ask (chat opened, Ctrl+Alt+V): start the local model now and fill
+        // its prompt cache, once per server start. Nothing with an external brain or without a local model.
+        private void WarmBrain()
+        {
+            if (disposed || brain.Active || !voice.Planner || !localModel.Configured) return;
+            if (!localModel.Start() || warmedStart == localModel.Starts) return;
+            warmedStart = localModel.Starts;
+            Voice.Warm(Lang.T("it", "en"));
+        }
+
+        // speed (1.0.1): "plan-none <reason>" from the worker, in words. A reply without a reason (an older
+        // worker) is still "I didn't understand".
+        private string PlanFailed(string message)
+        {
+            string reason = message != null && message.StartsWith("plan-none ", StringComparison.Ordinal) ? message.Substring(10).Trim() : "";
+            return BrainConfig.PlanFailure(reason, brain.Active) ?? NotUnderstood();
         }
 
         private void OpenLog()
@@ -1627,7 +1678,7 @@ namespace LucyAI
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"), BrainLabel(false), 30);
             // Starts llama-server on demand when "Installa.cmd modello" configured one; brain.py waits for it.
             if (!brain.Active) localModel.Start(); // External brain: started only if it fails (BrainMessage).
-            voice.Think(Perception.Payload(heard, app, snapshot, PlanBudget()));
+            voice.Think(Perception.Payload(heard, app, snapshot, PlanBudget(false), heard, Perception.PlanElements)); // speed (1.0.1)
         }
 
         private void OnPlan(string message)
@@ -1646,12 +1697,12 @@ namespace LucyAI
             if (plan == null || !plan.TryGetValue("action", out action) || !plan.TryGetValue("say", out say))
             {
                 if (step) EndMission(null);
-                Reply(NotUnderstood());
+                Reply(PlanFailed(message.StartsWith("plan-none") ? message : "plan-none invalid")); // speed (1.0.1): say why
                 return;
             }
             // brain.py already validated; check again because this is model output.
             say = Target.Clean(say);
-            if (say.Length == 0 || say.Length > 200) { if (step) EndMission(null); Reply(NotUnderstood()); return; }
+            if (say.Length == 0 || say.Length > 200) { if (step) EndMission(null); Reply(PlanFailed("plan-none invalid")); return; }
             // In a task, an answer is a question or a hint: the task waits for the user's next words.
             if (action == "answer") { Reply(say); return; }
             if (action == "done") { EndMission(null); Reply(say); return; }

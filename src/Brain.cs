@@ -22,6 +22,8 @@ namespace LucyAI
         // Characters of screen data sent with one plan: the 2B profile has a 4096-token context and the
         // mission prompt alone takes about 1.2k tokens of it.
         internal const int FullBudget = 12000, SmallBudget = 6000, SmallContext = 4096;
+        // 1.0.1 speed: a CPU-only local model reads about 40-80 tokens a second, so a task step gets less.
+        internal const int CpuMissionBudget = 3500, CpuPlanBudget = 5000;
 
         internal string Mode = Local;
         internal string Url = "";
@@ -150,6 +152,61 @@ namespace LucyAI
         internal static int PayloadBudget(bool external, int ctx)
         {
             return !external && ctx > 0 && ctx <= SmallContext ? SmallBudget : FullBudget;
+        }
+
+        // 1.0.1: by request kind and hardware. External brain: the full budget. Local model without a GPU
+        // (llm.json "build": "cpu", or unknown): CpuMissionBudget for a task step, CpuPlanBudget otherwise.
+        // With a GPU: a task step gets SmallBudget, a single request the budget of its context as before.
+        internal static int PayloadBudget(bool external, int ctx, bool gpu, bool mission)
+        {
+            if (external) return FullBudget;
+            if (!gpu) return mission ? CpuMissionBudget : CpuPlanBudget;
+            return mission ? SmallBudget : PayloadBudget(false, ctx);
+        }
+
+        // Whether models\llm.json runs llama.cpp on a graphics card: llm_setup.py writes "build": "vulkan"
+        // (or "cuda"); a hand-made file may say "gpu": true. Anything else, or no file: false (CPU budget).
+        internal static bool GpuOf(string json)
+        {
+            var values = LooseJson.Flat(json);
+            string build, gpu;
+            if (values == null) return false;
+            if (values.TryGetValue("gpu", out gpu) && gpu == "true") return true;
+            return values.TryGetValue("build", out build) && (build == "vulkan" || build == "cuda");
+        }
+
+        // 1.0.1: what Lucy says when the worker replies "plan-none <reason>" (voice\brain.py PLAN_REASONS).
+        // null for an unknown or missing reason (an older worker): the caller says it did not understand.
+        internal static string PlanFailure(string reason, bool external)
+        {
+            switch (reason)
+            {
+                case "timeout":
+                    return external ?
+                        Lang.T("Il cervello esterno ci sta mettendo troppo. Riprova tra poco, magari con una richiesta più corta.",
+                               "The external brain is taking too long. Try again in a moment, maybe with a shorter request.") :
+                        Lang.T("Ci sto mettendo troppo: il modello su questo PC è lento. Prova con una richiesta più corta, oppure collega un cervello esterno dal menu Cervello.",
+                               "This is taking too long: the model on this PC is slow. Try a shorter request, or connect an external brain from the Brain menu.");
+                case "server":
+                    return external ?
+                        Lang.T("Il cervello esterno non risponde. Controlla la connessione o la chiave nel menu Cervello.",
+                               "The external brain is not answering. Check the connection or the key in the Brain menu.") :
+                        Lang.T("Il modello locale non risponde. Riavvia Lucy o reinstalla il modello dal menu Componenti.",
+                               "The local model is not answering. Restart Lucy or reinstall the model from the Add-ons menu.");
+                case "invalid":
+                    return Lang.T("Il modello mi ha dato una risposta che non capisco. Riprova con parole diverse.",
+                                  "The model gave me an answer I can’t understand. Try again with different words.");
+                case "busy":
+                    return Lang.T("Il cervello è occupato in questo momento. Riprova tra poco.",
+                                  "The brain is busy right now. Try again in a moment.");
+                case "no-model":
+                    return Lang.T("Non trovo un modello linguistico. Installalo dal menu Componenti, oppure collega un cervello esterno dal menu Cervello.",
+                                  "I can’t find a language model. Install one from the Add-ons menu, or connect an external brain from the Brain menu.");
+                case "cancelled":
+                    return Lang.T("Va bene, ho lasciato stare.", "Okay, I dropped it.");
+                default:
+                    return null;
+            }
         }
 
         // ctx of models\llm.json, or 0 when it is missing or unreadable.

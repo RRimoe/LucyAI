@@ -1,10 +1,12 @@
 """Offline checks of the optional external brain (1.0): endpoint rules, key handling, fallback, fields."""
+import atexit
 import base64
 import io
 import json
 import logging
 import os
 import queue
+import shutil
 import socket
 import tempfile
 import threading
@@ -16,6 +18,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 from voice import brain, worker
+
+# brain.log and brain-speed.json go to a scratch folder, never to the real %LOCALAPPDATA%\LucyAI.
+os.environ["LOCALAPPDATA"] = tempfile.mkdtemp(prefix="lucy-test-")
+atexit.register(shutil.rmtree, os.environ["LOCALAPPDATA"], True)
 
 KEY = "sk-test-SECRET-1234567890"
 REQUEST = {
@@ -378,7 +384,7 @@ class WorkerProtocolTests(unittest.TestCase):
             last_brain = "external"
             plan = staticmethod(lambda request: None)
         encoded = base64.b64encode(json.dumps(REQUEST).encode()).decode()
-        self.assertEqual(self.serve(f"7 think {encoded}\n", 2, Module), ["brain external", "plan-none"])
+        self.assertEqual(self.serve(f"7 think {encoded}\n", 2, Module), ["brain external", "plan-none invalid"])
 
     def test_probe_protocol_hides_everything_but_the_code(self):
         class Module:
