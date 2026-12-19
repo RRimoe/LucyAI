@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0
+
+**Lucy diventa un’assistente a compiti / Lucy becomes a task assistant**
+- **Mani**: Lucy scrive testo («scrivi Ciao Mario») e preme scorciatoie da un elenco chiuso di 31 tasti («premi invio», «premi ctrl s»), mai in terminali, finestra Esegui, campi password o app da amministratore; Ctrl + Alt + X ferma anche a metà. In Guidami dice cosa scrivere o premere. Typing and a fixed list of shortcuts, with the usual safety rules.
+- **Compiti più lunghi**: i compiti seguono l’app che aprono («apri Excel e crea una tabella…»), fino a 20 passi o 10 minuti; il modello pianifica anche `type`, `keys`, `open`, `wait`. Tasks follow the apps they open; 20 steps / 10 minutes.
+- **Lavori in background**: bozze di mail in Outlook classico (mai inviate) o file `.eml`, tabelle scritte direttamente in Excel o CSV con copia di sicurezza, mentre l’utente continua a lavorare; avviso in chat alla fine. Background email drafts and Excel/CSV writing.
+- **Promemoria e compiti programmati**: «ricordami alle 15 di…», «ogni giorno alle 9 apri Outlook»; le azioni programmate chiedono sempre un «sì». Reminders and scheduled tasks that always ask first.
+- **Cervello esterno facoltativo**: Ollama, LM Studio o un’API compatibile OpenAI, spento di default, con consenso esplicito, HTTPS per indirizzi remoti, chiave cifrata con DPAPI e ritorno automatico al modello locale. Optional external brain, off by default.
+- **Scrittura**: il modello scrive mail, tabelle e brevi testi. The model composes emails, tables and short texts.
+- **MCP**: nuovi strumenti `draft_email`, `excel_read`, `excel_write`, `background_status` (14 in tutto). Four new MCP tools.
+- **Chat nuova**: mascotte, fumetti, «sta pensando…», barra di avanzamento con Ferma, suggerimenti, frecce per richiamare i messaggi, modalità a un clic. New chat design.
+- **Dalla prima prova**: la chat ritrova la finestra dopo «apri Excel»; «che programma ho aperto?»; solo voci femminili (Sara e Heart). Fixes from the first test; female voices only.
+- README riscritto per la pubblicazione. README rewritten for the public release.
+
 ## 0.7.1
 
 **Chat scritta / Written chat**

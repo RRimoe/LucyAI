@@ -67,9 +67,9 @@ namespace LucyAI
             // 0.4: "apri …" is an explicit action intent; whether it runs is decided by the mode gate.
             Check(SpeechText.Command("apri il browser") == "open", "open is an explicit action request");
             Check(SpeechText.Command("non aprire il browser") == "unknown", "no substring actions");
-            Check(Lang.Primary == "if_sara" && Lang.Secondary == "im_nicola", "Italian voices");
+            Check(Lang.Primary == "if_sara", "Italian voice");
             Lang.English = true;
-            Check(Lang.Primary == "af_heart" && Lang.Secondary == "am_michael", "English voices");
+            Check(Lang.Primary == "af_heart", "English voice");
             Check(SpeechText.Command("Hello Lucy, what am I pointing at?") == "inspect", "English ASR");
             Check(SpeechText.Command("What’s this?") == "inspect", "English apostrophe");
             Check(SpeechText.Command("What button is this?") == "inspect", "English inspection");
@@ -91,6 +91,11 @@ namespace LucyAI
             VisionTests.Run(Check);
             MissionTests.Run(Check);
             McpTests.Run(Check);
+            HandsTests.Run(Check);
+            TasksTests.Run(Check);
+            ChatTests.Run(Check);
+            BrainTests.Run(Check);
+            BackgroundTests.Run(Check);
 
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var hud = new Overlay();
@@ -107,6 +112,7 @@ namespace LucyAI
             hud.Clear();
             hud.Update("", true);
             hud.Close();
+            ChatTests.Smoke(Check);
             using (var desktop = new Program())
             {
                 // A real, local UIA provider. Pump messages on the UI thread while

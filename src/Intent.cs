@@ -77,6 +77,7 @@ namespace LucyAI
 
         // Actions with a spoken target. Group "t" is the control, app or window name.
         private static readonly Regex Click = new Regex(@"^(?:clicca|clicchi|clic|cliccami|fai clic|fai click|premi|premimi|schiaccia|tocca|click|press|tap|hit)(?: (?:su|sul|sulla|sullo|sui|sugli|on))? (?<t>.+)$");
+        private static readonly Regex Press = new Regex(@"^(?:premi|premimi|schiaccia|pigia|usa|press|hit|push|tap|use)(?: (?:su|sul|on))? (?<t>.+)$");
         private static readonly Regex Open = new Regex(@"^(?:apri|aprimi|avvia|lancia|open|launch|start)(?: (?:l app|l applicazione|il programma|the app|the program|app))? (?<t>.+)$");
         private static readonly Regex Switch = new Regex(@"^(?:passa a|passa ad|passa al|passa alla|vai a|vai ad|vai al|vai alla|vai su|torna a|torna su|switch to|switch over to|go to|change to|bring up) (?<t>.+)$");
         // Words that mean "a control inside this window", so "apri il menu File" clicks rather than launches.
@@ -163,12 +164,19 @@ namespace LucyAI
             s = Regex.Replace(s, @"^(.+?) (?:per favore|please|lucy|luci|lusi)$", "$1");
             string kind = Exact(s);
             if (kind != null) return new Intent(kind, "");
+            if (WhichApp.IsMatch(s)) return new Intent("app", "");
+            Intent scheduled = Scheduling(s, text);
+            if (scheduled != null) return scheduled;
             Intent taught = Procedural(s);
             if (taught != null) return taught;
+            Intent job = Background(s, text);
+            if (job != null) return job;
             Intent recall = Recall(s);
             if (recall != null) return recall;
             foreach (var list in Lists)
                 if (list.IsMatch(s)) return new Intent("list", "");
+            Intent typed = Dictation(text, s);
+            if (typed != null) return typed;
             Intent action = Act(s);
             if (action != null) return action;
             foreach (var guide in Guides)
@@ -180,6 +188,12 @@ namespace LucyAI
             }
             return new Intent("unknown", "");
         }
+
+        // "che programma ho aperto in questo momento?", "what app am I using right now?"
+        private static readonly Regex WhichApp = new Regex(
+            @"^(?:(?:in )?(?:che|quale|cosa) (?:programma|app|applicazione|finestra) (?:ho aperto|ho davanti|sto usando|uso|e aperta|e aperto|c e aperto|c e aperta|e attiva|e attivo|e questo|e questa|sono)|" +
+            @"(?:what|which) (?:program|app|application|window) (?:is (?:this|open|active)|am i (?:using|in)|do i have open|have i got open))" +
+            @"(?: (?:in questo momento|adesso|ora|qui|right now|now|here))?$");
 
         // 0.7 saved procedures: record, save, run, list, forget. Checked before actions, so
         // "avvia la procedura…" runs a procedure instead of opening an app.
@@ -205,6 +219,67 @@ namespace LucyAI
             return null;
         }
 
+        // 1.0 scheduled tasks and reminders (Tasks.cs). Checked before procedures, so "ogni giorno alle 9
+        // esegui la procedura posta" schedules it; "ricorda la procedura come…" has no time and still saves.
+        // Kinds: "schedule" (Argument = the original words, parsed again with the current time),
+        // "tasks" (list), "forget-task" (Argument = number or words), "forget-tasks" (all, asks first).
+        private const string TaskNoun = @"(?:promemoria|compito|compiti|impegno|impegni|avviso|avvisi|attivita|reminder|reminders|task|tasks|scheduled task|scheduled tasks|alarm|alarms)";
+        private static readonly Regex[] TaskList = {
+            new Regex(@"^(?:quali|che|elenca|elencami|mostrami|dimmi|leggimi|fammi vedere)(?: sono)?(?: (?:i|le|gli|tutti i|tutte le))?(?: (?:miei|mie|tuoi))? " + TaskNoun +
+                      @"(?: (?:programmati|pianificati|attivi|salvati))?(?: (?:ho|hai|ci sono|abbiamo))?(?: (?:in programma|programmati|impostati|salvati|per oggi|oggi))?$"),
+            new Regex(@"^(?:i miei|my) " + TaskNoun + "$"),
+            new Regex(@"^(?:what|which|list|show|show me|tell me|read|read me)(?: (?:are|is))?(?: (?:my|the|all|all my|all the))? " + TaskNoun +
+                      @"(?: (?:do i have|have i got|are there|are set|are scheduled|you have|do you have|have you got))?(?: (?:set|scheduled|today|for today))?$"),
+            new Regex(@"^(?:what s|what is) (?:scheduled|planned|on my schedule|on the schedule)(?: (?:today|for today))?$"),
+            new Regex(@"^(?:cosa|che cosa) (?:c e|hai|ho) in programma(?: oggi)?$")
+        };
+        private const string Delete = @"(?:cancella|elimina|rimuovi|togli|annulla|delete|remove|cancel|clear)";
+        private static readonly Regex TaskClear = new Regex("^" + Delete + @"(?: (?:tutti|tutte|all))?(?: (?:i|gli|le|all|the|my|all my|all the|i miei|le mie))? " +
+            @"(?:promemoria|compiti|impegni|avvisi|reminders|tasks|scheduled tasks|alarms)$");
+        private static readonly Regex TaskForget = new Regex("^" + Delete + @"(?: (?:il|lo|la|l|the|my))? " + TaskNoun + @" (?<t>.+)$");
+        private static readonly Regex TaskForgetNth = new Regex("^" + Delete + @"(?: (?:il|lo|la|l|the|my))? (?<t>primo|secondo|terzo|quarto|quinto|sesto|settimo|ottavo|nono|decimo|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|ultimo) " + TaskNoun + "$");
+
+        private static Intent Scheduling(string s, string text)
+        {
+            foreach (var regex in TaskList)
+                if (regex.IsMatch(s)) return new Intent("tasks", "");
+            // "cancella i promemoria" is every one; "cancella il promemoria Marco" is one.
+            if (TaskClear.IsMatch(s) && !Regex.IsMatch(s, @"^\S+(?: (?:il|lo|la|l|the|my))? (?:promemoria|reminder|task|compito|impegno|avviso)$")) return new Intent("forget-tasks", "");
+            var match = TaskForgetNth.Match(s);
+            if (match.Success) return new Intent("forget-task", match.Groups["t"].Value);
+            match = TaskForget.Match(s);
+            if (match.Success) return new Intent("forget-task", match.Groups["t"].Value);
+            if (Tasks.Incomplete(s) || Tasks.Parse(text, DateTime.Now) != null) return new Intent("schedule", text);
+            return null;
+        }
+
+        // 1.0 background jobs (Background.cs): a mail draft or a table in a file, made while the user keeps
+        // working. They need a document noun, so "scrivi Ciao" still types and "scrivi: una mail" (colon or
+        // quotes) is dictation. Kinds: "draft" and "sheet" (Argument = the original words), "jobs" (what
+        // is running), "cancel-jobs".
+        private static readonly Regex JobStatus = new Regex(
+            @"^(?:(?:cosa|che cosa|che) stai facendo|a che punto sei|a che punto (?:e|sei con) (?:il|la|lo) (?:lavoro|bozza|mail|email|tabella|file)|" +
+            @"(?:quali|che) lavori (?:hai|stai facendo|ci sono)(?: in corso| in background)?|(?:hai|ci sono) lavori in (?:corso|background)|" +
+            @"lavori in (?:corso|background)|stato (?:dei|del) lavor[io](?: in background)?|" +
+            @"what are you (?:doing|working on)|how far (?:along )?are you|are you done(?: yet)?|(?:background )?(?:job|jobs) status|" +
+            @"status of (?:the |my )?(?:background )?(?:job|jobs|work)|what (?:jobs|background jobs) are running)$");
+        private static readonly Regex JobCancel = new Regex(
+            @"^(?:annulla|ferma|interrompi|cancella|smetti|stop|cancel|abort)(?: (?:il|i|la|le|tutti i|the|all|all the|my))? " +
+            @"(?:lavoro|lavori|compito in background|lavoro in background|lavori in background|bozza|tabella|job|jobs|background job|background jobs|background work|background task|background tasks)" +
+            @"(?: (?:in background|in corso|in the background))?$");
+
+        private static Intent Background(string s, string text)
+        {
+            if (JobStatus.IsMatch(s)) return new Intent("jobs", "");
+            if (JobCancel.IsMatch(s)) return new Intent("cancel-jobs", "");
+            string kind = Requests.Kind(s);
+            if (kind == null) return null;
+            // The dictation rule: "scrivi mail…", "scrivi ciao nel file…" (no article) or "scrivi: una mail…" type the words.
+            if (Regex.IsMatch(text ?? "", @"^\W*(?:(?:ehi |ciao |hey |ok )?(?:lucy|luci)\W+)?(?:scrivi|digita|type|write)\s*[:«""“‘']", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ||
+                Regex.IsMatch(s, @"^(?:scrivi|digita|type|write) (?!(?:una|un|uno|la|le|a|an|the|me|mi) )")) return null;
+            return new Intent(kind, text);
+        }
+
         // 0.6: "come faccio a…" / "how do I…" asks for a procedure, possibly in several steps.
         private static readonly Regex HowTo = new Regex(@"^(?:come (?:faccio|posso|devo|si fa|si puo|potrei|si)|how (?:do|can|should|would) (?:i|you|we|one)) ");
 
@@ -219,7 +294,10 @@ namespace LucyAI
         // Split only when every part is on its own an action Lucy knows (open, switch, click, window
         // and system commands), so names such as "Bianco e nero" stay whole. At most four parts.
         private static readonly Regex Joint = new Regex(@" (?:e poi|e dopo|poi|dopo|e quindi|quindi|and then|then|e|ed|and) ");
-        private static readonly HashSet<string> Chainable = new HashSet<string>(StringComparer.Ordinal) { "open", "switch", "click", "do" };
+        private static readonly HashSet<string> Chainable = new HashSet<string>(StringComparer.Ordinal) { "open", "switch", "click", "do", "type", "keys" };
+        // The same joints on the words as written, so typed text keeps its case: "scrivi Ciao e premi invio".
+        private static readonly Regex RawJoint = new Regex(@"[\s,;]+(?:e poi|e dopo|poi|dopo|e quindi|quindi|and then|then|e|ed|and)[\s,]+",
+                                                           RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         internal static List<Intent> Split(string text)
         {
@@ -228,13 +306,84 @@ namespace LucyAI
             var parts = Joint.Split(s);
             if (parts.Length < 2 || parts.Length > 4) return null;
             var intents = new List<Intent>();
-            foreach (string part in parts)
+            string[] raw = null;
+            for (int i = 0; i < parts.Length; i++)
             {
-                var intent = Parse(part);
+                var intent = Parse(parts[i]);
                 if (!Chainable.Contains(intent.Kind)) return null;
+                if (intent.Kind == "type")
+                {
+                    if (raw == null) raw = RawJoint.Split(text.Trim());
+                    if (raw.Length != parts.Length) return null;
+                    intent = Parse(raw[i]);
+                    if (intent.Kind != "type") return null;
+                }
                 intents.Add(intent);
             }
             return intents;
+        }
+
+        // 1.0: "apri Excel e crea una tabella…": the request starts by opening (or switching to) an app
+        // and goes on with something only the model can plan. Returns that first step, or null.
+        // names: apps the user may mean, so "apri Bianco e nero" stays one name.
+        internal static Intent Lead(string text, IList<string> names)
+        {
+            if (String.IsNullOrEmpty(text)) return null;
+            // "Lucy, apri…" or "apri Bianco e nero, poi…": try each joint until the words before it open an app.
+            foreach (Match joint in LeadJoint.Matches(text))
+            {
+                string tail = Normalize(text.Substring(joint.Index + joint.Length));
+                if (tail.Length == 0) return null;
+                var intent = Parse(text.Substring(0, joint.Index));
+                if (intent.Kind != "open" && intent.Kind != "switch") continue;
+                string word = Normalize(joint.Value);
+                string phrase = " " + intent.Argument + (word.Length > 0 ? " " + word : "") + " " + tail.Split(' ')[0] + " ";
+                bool named = false;
+                if (names != null)
+                    foreach (string name in names)
+                        if ((" " + Normalize(name) + " ").Contains(phrase)) named = true;
+                if (!named) return intent;
+            }
+            return null;
+        }
+
+        // The first comma or joint word: "apri Excel, crea…", "apri Excel e crea…".
+        private static readonly Regex LeadJoint = new Regex(@"\s*[,;:]\s*(?:(?:e poi|e dopo|poi|dopo|e quindi|quindi|and then|then|e|ed|and)\s+)?|\s+(?:e poi|e dopo|poi|dopo|e quindi|quindi|and then|then|e|ed|and)\s+",
+                                                            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        // 1.0 typing: "scrivi Ciao Mondo", "digita: 12,50", "type «Hello»". The text keeps its case, so it
+        // comes from the words as written. "scrivi una mail a Mario" is a task, not dictation: an article
+        // right after the verb (unless the text is quoted or follows a colon) leaves it to the model.
+        private static readonly Regex Dictate = new Regex(@"^(?:scrivi|digita|type|write) (?<t>.+)$");
+        private static readonly Regex RawDictate = new Regex(@"\b(?:scrivi|digita|type|write)\b(?<colon>\s*:)?\s*(?<t>.*)$",
+                                                             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline);
+        private static readonly HashSet<string> Articles = new HashSet<string>(StringComparer.Ordinal) {
+            "un", "una", "uno", "il", "lo", "la", "i", "gli", "le", "l", "del", "della", "dello", "dei", "degli", "delle",
+            "a", "an", "the", "some", "me", "mi", "ci", "al", "alla", "ai", "allo", "agli", "alle", "to", "qualcosa", "something"
+        };
+
+        private static Intent Dictation(string raw, string s)
+        {
+            var match = Dictate.Match(s);
+            if (!match.Success || raw == null) return null;
+            var written = RawDictate.Match(raw);
+            if (!written.Success) return null;
+            string text = written.Groups["t"].Value.Trim();
+            text = Regex.Replace(text, @"[\s,]+(?:per favore|please|lucy)[\s.!]*$", "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            bool quoted = false;
+            foreach (string pair in new[] { "«»", "\"\"", "“”", "''", "‘’" })
+                if (text.Length >= 2 && text[0] == pair[0] && text[text.Length - 1] == pair[1])
+                {
+                    text = text.Substring(1, text.Length - 2);
+                    quoted = true;
+                    break;
+                }
+            // Speech recognizers end every sentence with a full stop.
+            if (!quoted && text.EndsWith(".", StringComparison.Ordinal) && !text.EndsWith("..", StringComparison.Ordinal))
+                text = text.Substring(0, text.Length - 1).TrimEnd();
+            if (text.Length == 0 || text.Length > Typing.MaxText) return null;
+            if (!quoted && !written.Groups["colon"].Success && Articles.Contains(match.Groups["t"].Value.Split(' ')[0])) return null;
+            return new Intent("type", text);
         }
 
         private static Intent Act(string s)
@@ -245,6 +394,13 @@ namespace LucyAI
                     string[] spec = CommandSpec[2 * i].Split(':');
                     return new Intent(spec[0], spec[1]);
                 }
+            // 1.0: "premi invio", "press ctrl+s". Only a combination of the allowlist; "premi OK" still clicks.
+            var press = Press.Match(s);
+            if (press.Success)
+            {
+                string combo = Keys.Spoken(press.Groups["t"].Value);
+                if (combo != null) return new Intent("keys", combo);
+            }
             var match = Click.Match(s);
             string kind = "click";
             if (!match.Success) { match = Open.Match(s); kind = "open"; }

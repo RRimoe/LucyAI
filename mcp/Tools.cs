@@ -6,6 +6,8 @@ namespace LucyAI
     // The tools LucyMcp.exe offers, in a fixed order. Every call is decided by LucyAI.exe.
     internal static class Tools
     {
+        private const string CellPattern = "^\\$?[A-Za-z]{1,3}\\$?[0-9]{1,7}$";
+        private const string RangePattern = "^\\$?[A-Za-z]{1,3}\\$?[0-9]{1,7}(:\\$?[A-Za-z]{1,3}\\$?[0-9]{1,7})?$";
         private static readonly string[] Actions = {
             "minimize", "maximize", "restore", "close", "scroll-down", "scroll-up", "back", "copy", "volume-up", "volume-down", "mute"
         };
@@ -45,7 +47,8 @@ namespace LucyAI
         {
             return new List<object> {
                 Tool("lucy_status", "Lucy status",
-                    "Lucy's mode (observe, guide or act), the app in front, whether she is paused and which local parts are installed.",
+                    "Lucy's mode (observe, guide or act), the app in front, whether she is paused, which local parts are installed " +
+                    "and which brain plans her steps (brain: local or external, brain_host: the external server's host).",
                     Schema(), true, false),
                 Tool("read_window", "Read the window",
                     "Named controls (buttons, menus, tabs, links...) of the window in front, with ids for highlight_control and press_control. " +
@@ -79,7 +82,36 @@ namespace LucyAI
                     Schema(), true, false),
                 Tool("run_procedure", "Run a procedure",
                     "Runs a saved procedure step by step in the window in front, with the user's mode rules (Guide me highlights each step).",
-                    Schema("name", "string", "Procedure name from list_procedures.", null), false, true)
+                    Schema("name", "string", "Procedure name from list_procedures.", null), false, true),
+                // 1.0 background jobs: done in the background while the user keeps working; nothing is sent.
+                Tool("draft_email", "Save a mail draft",
+                    "You write the mail; Lucy only saves it as a draft, in the background: in classic Outlook's Drafts folder, otherwise as a .eml file " +
+                    "in Documents\\LucyAI\\Bozze. It is never sent. A name in to is looked up in Outlook contacts; if unknown or ambiguous To stays empty.",
+                    Schema("to", "string", "Optional address(es), separated by ;, or a contact name.", MiniJson.Map("default", "", "maxLength", JobArgs.MaxTo),
+                           "subject", "string", "The subject.", MiniJson.Map("maxLength", JobArgs.MaxSubject),
+                           "body", "string", "The plain-text body.", MiniJson.Map("maxLength", JobArgs.MaxBody)),
+                    false, false),
+                Tool("excel_read", "Read a spreadsheet",
+                    "Reads cells from an .xlsx, .xlsm or .csv file in the user's folders (by name, searched in Documents, Desktop, Downloads and OneDrive, " +
+                    "or by a path under the user's profile), at most " + Sheets.MaxReadCells + " cells. Works on a workbook the user has open, without touching their view.",
+                    Schema("file", "string", "File name (like spese or spese.xlsx) or full path.", MiniJson.Map("maxLength", JobArgs.MaxPath),
+                           "sheet", "string", "Optional sheet name (default: the active sheet).", MiniJson.Map("default", "", "maxLength", 31),
+                           "range", "string", "Optional range like A1:D20 (default: the used area).", MiniJson.Map("default", "", "pattern", RangePattern)),
+                    true, false),
+                Tool("excel_write", "Write a table to a spreadsheet",
+                    "Writes rows into an .xlsx, .xlsm (macros never run) or .csv file in the background. By default in a sheet named Lucy, under the existing data. " +
+                    "A closed file is backed up first and saved; a workbook the user has open is written in place and left for them to save. Refused in Observe mode.",
+                    Schema("file", "string", "File name or full path; a new path under the user's profile creates the file.", MiniJson.Map("maxLength", JobArgs.MaxPath),
+                           "sheet", "string", "Optional sheet name (created when missing; default Lucy).", MiniJson.Map("default", "", "maxLength", 31),
+                           "cell", "string", "Optional top-left cell like B3 (default: column A, first empty row).", MiniJson.Map("default", "", "pattern", CellPattern),
+                           "rows", "array", "Rows of cells (strings, numbers, booleans or null); the first row may be the header. At most " + Sheets.MaxRows + " rows of " + Sheets.MaxCols + " cells.",
+                           MiniJson.Map("minItems", 1, "maxItems", Sheets.MaxRows, "items", MiniJson.Map("type", "array", "maxItems", Sheets.MaxCols,
+                               "items", MiniJson.Map("type", new List<object> { "string", "number", "boolean", "null" }))),
+                           "as_table", "boolean", "Format the block as an Excel table with a header row (default false).", MiniJson.Map("default", false)),
+                    false, false),
+                Tool("background_status", "Background jobs",
+                    "Lucy's background jobs: the running one, the waiting ones and the last results (also of calls that answered \"started\").",
+                    Schema(), true, false)
             };
         }
     }

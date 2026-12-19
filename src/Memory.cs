@@ -377,6 +377,9 @@ namespace LucyAI
             return words;
         }
 
+        // 1.0 scheduled tasks build their clock patterns from the same words.
+        internal static ICollection<string> NumberWords { get { return Words.Keys; } }
+
         // "5", "cinque", "venticinque", "twenty five", "un paio di", "a couple of".
         internal static int Number(string text)
         {
@@ -449,16 +452,21 @@ namespace LucyAI
             IntPtr reserved, IntPtr prompt, int flags, out Blob output);
         [DllImport("kernel32.dll")] private static extern IntPtr LocalFree(IntPtr memory);
 
-        private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("LucyAI.memory.v1");
+        private readonly byte[] purpose;
         private const int UiForbidden = 0x1;
+
+        internal Dpapi() : this("LucyAI.memory.v1") { }
+
+        // 1.0: the external brain's API key uses its own purpose ("LucyAI.brain.v1"), shared with voice\brain.py.
+        internal Dpapi(string purpose) { this.purpose = Encoding.UTF8.GetBytes(purpose); }
 
         public byte[] Protect(byte[] data) { return Run(data, true); }
         public byte[] Unprotect(byte[] data) { return Run(data, false); }
 
-        private static byte[] Run(byte[] data, bool protect)
+        private byte[] Run(byte[] data, bool protect)
         {
             var input = Pin(data);
-            var entropy = Pin(Entropy);
+            var entropy = Pin(purpose);
             var output = new Blob();
             try
             {

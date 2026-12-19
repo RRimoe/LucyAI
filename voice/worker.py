@@ -111,9 +111,9 @@ def capture(cancel, ticket, vad, microphone):
 
 
 def language(voice):
-    if voice in ("if_sara", "im_nicola"):
+    if voice == "if_sara":
         return "it"
-    if voice in ("af_heart", "am_michael"):
+    if voice == "af_heart":
         return "en-us"
     raise ValueError("Unsupported voice")
 
@@ -168,17 +168,66 @@ def planner():
     return brain
 
 
+def brain_status(module, cancel, ticket):
+    """1.0 external brain: "brain external-failed" as soon as it fails (the desktop may start the local model
+    for the fallback and tells the user once), "brain external" when it answered. Nothing for the local model."""
+    if hasattr(module, "on_status"):
+        module.on_status = lambda state: None if cancel.is_set() or state == "external" else emit(ticket, "brain " + state)
+
+
+def brain_used(module, cancel, ticket):
+    if not cancel.is_set() and getattr(module, "last_brain", None) == "external":
+        emit(ticket, "brain external")
+
+
 def think(cancel, ticket, encoded):
+    module = None
     try:
-        result = planner().plan(json.loads(base64.b64decode(encoded).decode("utf-8")))
+        module = planner()
+        brain_status(module, cancel, ticket)
+        result = module.plan(json.loads(base64.b64decode(encoded).decode("utf-8")))
     except Exception:
         result = None
     if cancel.is_set():
         return
+    brain_used(module, cancel, ticket)
     if result:
         emit(ticket, "plan " + base64.b64encode(json.dumps(result).encode()).decode())
     else:
         emit(ticket, "plan-none")
+
+
+COMPOSE_REASONS = ("no-model", "invalid", "timeout", "refused")
+
+
+def compose(cancel, ticket, encoded):
+    """Background writing: replies "composed <base64 json>" or "compose-none <reason>". Content is never logged."""
+    try:
+        request = json.loads(base64.b64decode(encoded, validate=True).decode("utf-8"))
+    except Exception:
+        request = None
+    try:
+        result, reason = planner().compose(request) if isinstance(request, dict) else (None, "invalid")
+    except Exception:
+        result, reason = None, "invalid"
+    if cancel.is_set():
+        return
+    if result:
+        emit(ticket, "composed " + base64.b64encode(json.dumps(result).encode()).decode())
+    else:
+        emit(ticket, "compose-none " + (reason if reason in COMPOSE_REASONS else "invalid"))
+
+
+def compose_once():
+    """`worker.py --compose`: one "<ticket> compose <base64>" line on stdin, one reply line, then exit.
+
+    The desktop runs background writing in its own process so it never cancels listening or speaking.
+    """
+    fields = sys.stdin.readline().split()
+    if len(fields) == 3 and fields[1] == "compose":
+        compose(threading.Event(), fields[0], fields[2])
+    elif fields:
+        emit(fields[0], "compose-none invalid")
 
 
 def ocr_module():
@@ -222,17 +271,32 @@ def read_text(cancel, ticket, encoded):
 
 def see(cancel, ticket, encoded):
     """Optional vision: replies "seen <base64 json {"say": ...}>" or "seen-none"."""
+    module = None
     try:
         request, data = capture_request(encoded)
-        say = planner().describe(data, request.get("lang"), request.get("question"))
+        module = planner()
+        brain_status(module, cancel, ticket)
+        say = module.describe(data, request.get("lang"), request.get("question"))
     except Exception:
         say = None
     if cancel.is_set():
         return
+    brain_used(module, cancel, ticket)
     if say:
         emit(ticket, "seen " + base64.b64encode(json.dumps({"say": say}).encode()).decode())
     else:
         emit(ticket, "seen-none")
+
+
+def probe(cancel, ticket, encoded):
+    """The external brain dialog's Test button: replies "probe ok" or "probe-none <reason code>".
+    The request carries the key the user typed: it is never echoed, logged or stored here."""
+    try:
+        result = planner().probe(json.loads(base64.b64decode(encoded).decode("utf-8")))
+    except Exception:
+        result = "server"
+    if not cancel.is_set():
+        emit(ticket, "probe ok" if result == "ok" else "probe-none " + (result if re.fullmatch(r"[a-z]{1,12}", str(result)) else "server"))
 
 
 def check():
@@ -240,7 +304,7 @@ def check():
     import sounddevice
     tts = load_speaker()
     asr = load_recognizer()
-    for voice in ["if_sara", "im_nicola", "af_heart", "am_michael"]:
+    for voice in ["if_sara", "af_heart"]:
         phrase = "Ciao Lucy, che cosa sto indicando?" if language(voice) == "it" else "Hello Lucy, what am I pointing at?"
         audio, rate = tts.create(phrase, voice=voice, speed=1.0, lang=language(voice))
         if len(audio) < rate * .6 or not np.isfinite(audio).all():
@@ -279,6 +343,10 @@ def serve():
                 read_text(cancel, ticket, args[0])
             elif command == "see":
                 see(cancel, ticket, args[0])
+            elif command == "compose":
+                compose(cancel, ticket, args[0])
+            elif command == "probe":
+                probe(cancel, ticket, args[0])
             else:
                 speak(cancel, ticket, args[0], args[1], command == "duplex")
         except Exception as error:
@@ -289,5 +357,7 @@ def serve():
 if __name__ == "__main__":
     if "--check" in sys.argv:
         check()
+    elif "--compose" in sys.argv:
+        compose_once()
     else:
         serve()

@@ -44,8 +44,8 @@ namespace LucyAI
             var tools = (List<object>)((Dictionary<string, object>)list["result"])["tools"];
             var names = new List<string>();
             foreach (Dictionary<string, object> tool in tools) names.Add((string)tool["name"]);
-            check(String.Join(",", names.ToArray()) == "lucy_status,read_window,highlight_control,press_control,window_action,open_app,switch_window,say,list_procedures,run_procedure",
-                "mcp: tools in a fixed order");
+            check(String.Join(",", names.ToArray()).StartsWith("lucy_status,read_window,highlight_control,press_control,window_action,open_app,switch_window,say,list_procedures,run_procedure", StringComparison.Ordinal),
+                "mcp: tools in a fixed order"); // 1.0 background tools follow (BackgroundTests).
             var call = Answer("{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\"read_window\",\"arguments\":{}}}", fake);
             var called = (Dictionary<string, object>)call["result"];
             check(seen == "read_window {}" && !(bool)called["isError"] && called.ContainsKey("structuredContent"), "mcp: tool call forwarded");

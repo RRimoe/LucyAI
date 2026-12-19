@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("0.7.1.0")]
-[assembly: AssemblyInformationalVersion("0.7.1")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyInformationalVersion("1.0.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -36,7 +36,7 @@ namespace LucyAI
         private bool typed;
         private readonly Voice voice;
         private readonly Forms.MenuItem talkItem, muteItem, duplexItem, stopItem, corner, previewItem,
-            quitItem, italianItem, englishItem, installItem, otherVoice,
+            quitItem, italianItem, englishItem, installItem,
             addonsMenu, addVoice, addOcr, addModel, addVision;
         private readonly DispatcherTimer listenDelay = new DispatcherTimer();
         private readonly DispatcherTimer guideTimer = new DispatcherTimer();
@@ -56,6 +56,7 @@ namespace LucyAI
         private readonly DispatcherTimer stepTimer = new DispatcherTimer();
         private bool ponderingMission;
         private Element guided;
+        private Plan told; // 1.0: what Guide me last told the user to type, press or open ("fallo tu" does it).
         // 0.7: saved procedures, teaching by showing, and external assistants over MCP.
         private Mission lastMission;
         private List<string> recording;
@@ -122,6 +123,9 @@ namespace LucyAI
             canStop = Native.RegisterHotKey(overlay.Handle, StopKey, CtrlAltNoRepeat, 'X');
             canChat = Native.RegisterHotKey(overlay.Handle, ChatKey, CtrlAltNoRepeat, 'C');
             chat.Sent += OnTyped;
+            // chat UI (1.0): the Stop button of the task strip and the mode chip.
+            chat.Stop += delegate { KillSwitch(); chat.Add(false, Lang.T("Mi sono fermata.", "I stopped.")); };
+            chat.ModeClicked += delegate { SetMode(mode == Mode.Guide ? Mode.Act : mode == Mode.Act ? Mode.Observe : Mode.Guide, false); };
             chatItem = new Forms.MenuItem("", delegate { OpenChat(); });
             talkItem = new Forms.MenuItem("",
                 delegate { listenDelay.Stop(); listenDelay.Start(); });
@@ -144,7 +148,7 @@ namespace LucyAI
                 overlay.Dock(session.Window, top);
                 Persist();
             });
-            stopItem = new Forms.MenuItem("", delegate { Cancel(); });
+            stopItem = new Forms.MenuItem("", delegate { KillSwitch(); });
             previewItem = new Forms.MenuItem("", delegate { Configure("preview"); });
             installItem = new Forms.MenuItem("", delegate { RunInstaller("voce"); });
             // Optional parts, each installed by Installa.cmd in its own console window.
@@ -155,9 +159,6 @@ namespace LucyAI
             addonsMenu = new Forms.MenuItem("", new[] { addVoice, addOcr, addModel, addVision });
             mcpItem = new Forms.MenuItem("", delegate { SetMcp(!settings.Mcp); });
             mcpCopyItem = new Forms.MenuItem("", delegate { CopyMcpConfig(); });
-            otherVoice = new Forms.MenuItem("", delegate {
-                Configure(voice.Speaker == Lang.Secondary ? Lang.Primary : Lang.Secondary);
-            });
             quitItem = new Forms.MenuItem("", delegate { Dispose(); Application.Current.Shutdown(); });
             observeItem = new Forms.MenuItem("", delegate { SetMode(Mode.Observe, false); }) { RadioCheck = true };
             guideItem = new Forms.MenuItem("", delegate { SetMode(Mode.Guide, false); }) { RadioCheck = true };
@@ -166,11 +167,11 @@ namespace LucyAI
             italianItem = new Forms.MenuItem("Italiano", delegate { Language(false); });
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   0.7.1") { Enabled = false },
-                new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, stopItem,
+                new Forms.MenuItem("LucyAI   ·   1.0.0") { Enabled = false },
+                new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
-                new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(),
-                logItem, installItem, addonsMenu, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, otherVoice, muteItem, duplexItem,
+                new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), BrainMenu(),
+                logItem, installItem, addonsMenu, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
                 new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
             });
             menu.Popup += delegate { LocalizeMenu(); };
@@ -196,6 +197,7 @@ namespace LucyAI
             if (settings.Mcp) mcp.Start();
             stepTimer.Interval = TimeSpan.FromMilliseconds(900); // Let the app redraw after a step.
             stepTimer.Tick += delegate { stepTimer.Stop(); NextStep(); };
+            StartTasks();
             Resume();
             Welcome();
         }
@@ -204,10 +206,9 @@ namespace LucyAI
         {
             if (Lang.English == english) return;
             Cancel();
-            bool second = voice.Speaker == Lang.Secondary;
             Lang.English = english;
             voice.ResetLanguage();
-            if (voice.Speaker != "mute") voice.Speaker = second ? Lang.Secondary : Lang.Primary;
+            if (voice.Speaker != "mute") voice.Speaker = Lang.Primary;
             LocalizeMenu();
             Persist();
             if (session.Paused) overlay.Update("", true);
@@ -242,6 +243,7 @@ namespace LucyAI
             actItem.Text = Lang.T("Agisci (posso cliccare per te)", "Act (I may click for you)");
             logItem.Text = Lang.T("Registro azioni", "Action log");
             LocalizeMemory();
+            LocalizeBrain();
             italianItem.Checked = !Lang.English;
             englishItem.Checked = Lang.English;
             inspectItem.Text = Lang.T("Ispeziona tra 3 secondi", "Inspect in 3 seconds");
@@ -249,6 +251,7 @@ namespace LucyAI
             stopItem.Text = Lang.T("Ferma", "Stop") + (canStop ? "    Ctrl+Alt+X" : "");
             chatItem.Text = Lang.T("Scrivi a Lucy", "Write to Lucy") + (canChat ? "    Ctrl+Alt+C" : "");
             chat.Labels();
+            chat.SetMode(mode == Mode.Observe ? Lang.T("Osserva", "Observe") : mode == Mode.Guide ? Lang.T("Guidami", "Guide me") : Lang.T("Agisci", "Act")); // chat UI
             addonsMenu.Text = Lang.T("Componenti / Add-ons", "Add-ons / Componenti");
             addVoice.Text = Lang.T("Voce offline (circa 1 GB)", "Offline speech (about 1 GB)");
             addVoice.Checked = voice.Ready;
@@ -266,9 +269,7 @@ namespace LucyAI
             installItem.Text = Lang.T("Installa i modelli vocali", "Install voice models");
             previewItem.Text = Lang.T("Prova la voce", "Try voice");
             previewItem.Enabled = !session.Paused;
-            otherVoice.Visible = duplexItem.Visible = voice.Ready;
-            otherVoice.Text = Lang.T("Usa Nicola", "Use Michael");
-            otherVoice.Checked = voice.Speaker == Lang.Secondary;
+            duplexItem.Visible = voice.Ready;
             muteItem.Text = Lang.T("Voce disattivata", "Mute");
             duplexItem.Text = Lang.T("Interrompimi parlando (cuffie)", "Interrupt by speaking (headphones)");
             corner.Text = Lang.T("Posiziona in alto a destra", "Move to top right");
@@ -282,7 +283,7 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  0.7", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  1.0", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 canInspect ? Lang.T("Punta un pulsante e premi Ctrl + Alt + L per riconoscerlo.", "Point to a button and press Ctrl + Alt + L to identify it.")
                            : Lang.T("Scorciatoia occupata. Usa Ispeziona dal menu vicino all’orologio.", "Shortcut in use. Choose Inspect from the tray menu."),
                 canTalk ? Lang.T("Ctrl + Alt + V    ·    Parla con me", "Ctrl + Alt + V    ·    Talk to me") : Lang.T("Ascolta dal menu di Lucy", "Choose Listen from my menu"), 9);
@@ -308,7 +309,7 @@ namespace LucyAI
                 if (key.ToInt32() == PauseKey) TogglePause();
                 else if (key.ToInt32() == InspectKey) Inspect();
                 else if (key.ToInt32() == TalkKey) Listen();
-                else if (key.ToInt32() == StopKey) Cancel();
+                else if (key.ToInt32() == StopKey) KillSwitch();
                 else if (key.ToInt32() == ChatKey) ToggleChat();
             }
             return IntPtr.Zero;
@@ -330,7 +331,14 @@ namespace LucyAI
             DropPending(); // A confirmation belongs to the window it was asked in.
             // A task survives its own dialogs and windows, not a switch to another app.
             // Compound commands may open or switch apps on purpose, so only model-led tasks are bound.
-            if (mission != null && mission.Queue == null && Desktop.ProcessId(hwnd) != mission.Pid) EndMission(null);
+            // 1.0: the app the task itself opened or switched to takes it over; while it is still starting,
+            // other windows coming and going do not end the task.
+            if (mission != null && mission.Queue == null && Desktop.ProcessId(hwnd) != mission.Pid)
+            {
+                uint pid = Desktop.ProcessId(hwnd);
+                if (mission.Accepts(pid, Desktop.AppName(hwnd), Desktop.Title(hwnd), DateTime.UtcNow)) mission.Rebind(pid, Desktop.AppName(hwnd));
+                else if (!mission.Waiting(DateTime.UtcNow)) EndMission(null);
+            }
             seen = null;
             voice.Stop();
             session.Focus(hwnd);
@@ -355,7 +363,7 @@ namespace LucyAI
 
         private void StopWatching()
         {
-            Cancel();
+            KillSwitch();
             refresh.Stop();
             delay.Stop();
             if (hook != IntPtr.Zero) Native.UnhookWinEvent(hook);
@@ -380,8 +388,8 @@ namespace LucyAI
             if (disposed) return;
             switch (command)
             {
-                case "if_sara": case "im_nicola": case "af_heart": case "am_michael": case "mute":
-                    if (command != "mute" && command != Lang.Primary && command != Lang.Secondary) return;
+                case "if_sara": case "af_heart": case "mute":
+                    if (command != "mute" && command != Lang.Primary) return;
                     Cancel();
                     voice.Speaker = command;
                     muteItem.Checked = command == "mute";
@@ -427,6 +435,8 @@ namespace LucyAI
         {
             executor.Abort();
             DropPending();
+            told = null;
+            DropTaskQuestion();
             EndMission(null);
             StopRecording();
             Quiet();
@@ -465,6 +475,7 @@ namespace LucyAI
         private void OnVoice(string message)
         {
             if (disposed) return;
+            if (BrainMessage(message)) return; // 1.0 external brain: status and Test replies, also while paused.
             if (session.Paused) return;
             if (session.Window != Native.GetForegroundWindow()) { Sync(false); return; }
             if (message == "no-voice") {
@@ -528,8 +539,9 @@ namespace LucyAI
         {
             if (disposed) return;
             if (session.Paused) { chat.Add(false, Lang.T("Sono in pausa. Premi Ctrl + Alt + P per riprendere.", "I’m paused. Press Ctrl + Alt + P to resume.")); return; }
-            IntPtr target = session.Window;
-            if (target == IntPtr.Zero || !Input.IsWindow(target))
+            if (BackgroundTyped(text)) return; // 1.0 background jobs need no window in front.
+            IntPtr target = ChatTarget();
+            if (target == IntPtr.Zero)
             {
                 chat.Add(false, Lang.T("Apri prima la finestra in cui ti serve aiuto, poi scrivimi.", "Open the window you need help with first, then write to me."));
                 return;
@@ -540,17 +552,32 @@ namespace LucyAI
                 chat.Add(false, Lang.T("Non riesco a tornare alla finestra. Cliccaci sopra e riprova.", "I can’t get back to the window. Click on it and try again."));
                 return;
             }
+            Sync(false); // The app may have changed since the last request ("apri Excel").
             chat.ShowQuietly();
             voice.Stop();
             typed = true;
             Heard(text);
         }
 
+        // The window a typed request is for: the one Lucy was following if it still exists,
+        // otherwise the topmost app window, such as Excel after "apri Excel" replaced its splash screen.
+        private IntPtr ChatTarget()
+        {
+            IntPtr window = session.Window;
+            if (window != IntPtr.Zero && Input.IsWindow(window) && Input.IsWindowVisible(window) && Desktop.ProcessId(window) != Input.Self)
+                return window;
+            var open = TopWindows.Visible();
+            return open.Count > 0 ? open[0].Handle : IntPtr.Zero;
+        }
+
         // A request in words, spoken or typed.
         private void Heard(string heard)
         {
             if (disposed || session.Paused) return;
+            chat.Thinking(true); // chat UI: off again in Reply, or by itself after a while.
             var intent = Intent.Parse(heard);
+            if (TaskHeard(intent)) return; // 1.0 scheduled tasks, and the yes or no they wait for.
+            if (BackgroundHeard(intent, heard)) return; // 1.0 background jobs.
             // 0.6: words the task in progress needs, before ending the current guide.
             switch (intent.Kind)
             {
@@ -564,12 +591,21 @@ namespace LucyAI
                 case "continue":
                     if (mission == null) { Reply(Lang.T("Non c’è un compito in corso. Chiedimi pure.", "There’s no task in progress. Just ask.")); return; }
                     StopGuide();
+                    told = null;
+                    if (mission.Step.Length > 0) mission.Record("user said continue");
                     NextStep();
                     return;
             }
             StopGuide();
+            told = null; // A new request: the last instruction is no longer what "fallo tu" means.
             var chain = Intent.Split(heard);
             if (chain != null) { StartCompound(chain, heard); return; }
+            // 1.0: "apri Excel e crea una tabella…": open first, then the model plans the rest in the new app.
+            if (voice.Planner && (intent.Kind == "open" || intent.Kind == "switch"))
+            {
+                var lead = Intent.Lead(heard, AppNames());
+                if (lead != null) { StartLed(lead, heard); return; }
+            }
             // A correction while a model-led task runs: "aspetta, lo preferisco a torta".
             if (mission != null && mission.Queue == null && voice.Planner && (intent.Kind == "unknown" || intent.Kind == "guide"))
             {
@@ -581,18 +617,22 @@ namespace LucyAI
             {
                 case "inspect": Inspect(true); return;
                 case "pause": TogglePause(); return;
-                case "stop": Cancel(); return;
+                case "stop": KillSwitch(); return;
                 case "cancel": Cancel(); Reply(Lang.T("Va bene, lascio stare.", "Okay, never mind.")); return;
                 case "app": Reply(Lang.T("Sei in ", "You’re in ") + app + "."); return;
                 case "hello": Reply(Lang.T("Ciao, ti sento! Sono Lucy.", "Hi, I can hear you! I’m Lucy.")); return;
                 case "help":
                     Reply(Lang.T("Chiedimi che tasto è, dove sei, oppure dov’è un comando: per esempio «dov’è Salva?». Ti mostro dove cliccare. " +
-                                 "In modalità Agisci posso anche premere un pulsante, aprire un’app, cambiare finestra o scorrere: per esempio «clicca Salva» o «apri Calcolatrice». " +
+                                 "In modalità Agisci posso anche premere un pulsante, aprire un’app, cambiare finestra, scorrere, scrivere o premere tasti: per esempio «clicca Salva», «apri Calcolatrice», «scrivi Ciao» o «premi invio». " +
                                  "Posso leggere un testo con «leggi qui» e ricordare cosa è successo: «cosa diceva l’errore?». " +
+                                 "Mentre lavori posso preparare in background una bozza di mail o una tabella Excel: «scrivi una mail a Mario per dirgli che arrivo alle 10». " +
+                                 "E ti ricordo le cose: «ricordami alle 15 di chiamare Marco». " +
                                  "Se non puoi parlare, scrivimi con Ctrl + Alt + C. Ctrl + Alt + X mi ferma sempre.",
                                  "Ask me what button this is, where you are, or where a command is, like “where is Save?”. I’ll show you where to click. " +
-                                 "In Act mode I can also press a button, open an app, switch windows or scroll, like “click Save” or “open Notepad”. " +
+                                 "In Act mode I can also press a button, open an app, switch windows, scroll, type or press keys, like “click Save”, “open Notepad”, “type Hello” or “press enter”. " +
                                  "I can read text with “read this text” and remember what happened: “what did the error say?”. " +
+                                 "While you work I can prepare an email draft or an Excel table in the background: “write an email to John to tell him I’ll be there at 10”. " +
+                                 "And I remind you of things: “remind me at 3 pm to call Mark”. " +
                                  "If you can’t speak, write to me with Ctrl + Alt + C. Ctrl + Alt + X always stops me."));
                     return;
                 case "guide":
@@ -653,6 +693,7 @@ namespace LucyAI
         {
             EndMission(null);
             mission = new Mission(heard, Desktop.ProcessId(session.Window), DateTime.UtcNow) { MayAct = mayAct, App = app };
+            ShowProgress(); // chat UI
             Perceive(delegate(Snapshot snapshot) { PlanStep(snapshot, heard); });
         }
 
@@ -663,6 +704,26 @@ namespace LucyAI
             if (mode == Mode.Observe) { Reply(Lang.T("In modalità Osserva non faccio azioni: ", "In Observe mode I don’t act: ") + parts.Count + Lang.T(" passi richiesti.", " steps asked.")); return; }
             mission = Mission.Compound(parts, heard, Desktop.ProcessId(session.Window), DateTime.UtcNow);
             NextStep();
+        }
+
+        // 1.0: a model-led task whose first step opens or switches to an app (Intent.Lead).
+        private void StartLed(Intent lead, string heard)
+        {
+            EndMission(null);
+            Verb verb;
+            if (!Actions.FromIntent(lead, out verb)) return;
+            if (mode == Mode.Observe) { Reply(Actions.Describe(Gate.Describe, verb, lead.Argument)); return; }
+            mission = new Mission(heard, Desktop.ProcessId(session.Window), DateTime.UtcNow) { MayAct = true, App = app };
+            Request(verb, lead.Argument);
+        }
+
+        // Start Menu apps and open windows: names "apri … e …" may belong to ("Bianco e nero").
+        private static List<string> AppNames()
+        {
+            var names = new List<string>();
+            foreach (var shortcut in Shortcuts.List()) names.Add(shortcut.Name);
+            foreach (var window in TopWindows.Visible()) { names.Add(window.Process); names.Add(TopWindows.TitleApp(window.Title)); }
+            return names;
         }
 
         // Called when a step ended (the user's click, an action's report) or on "continua".
@@ -676,11 +737,26 @@ namespace LucyAI
                 EndMission(Lang.T("Mi fermo qui: il compito era troppo lungo. Chiedimi il passo successivo.", "I’ll stop here: that task was too long. Ask me for the next step."));
                 return;
             }
+            // 1.0: after "apri Excel" the next step waits for Excel to come to the front.
+            if (current.ExpectApp != null)
+            {
+                IntPtr front = session.Window;
+                uint pid = Desktop.ProcessId(front);
+                if (current.Accepts(pid, Desktop.AppName(front), Desktop.Title(front), DateTime.UtcNow)) current.Rebind(pid, Desktop.AppName(front));
+                else if (current.Missed(DateTime.UtcNow))
+                {
+                    EndMission(Lang.T("Non vedo ancora «", "I still don’t see “") + current.ExpectApp +
+                               Lang.T("», quindi mi fermo. Quando è aperta, chiedimelo di nuovo.", "”, so I’ll stop. Ask me again once it’s open."));
+                    return;
+                }
+                else { stepTimer.Start(); return; } // Still starting: look again in a moment.
+            }
             if (current.Queue != null)
             {
-                if (current.Queue.Count == 0) { mission = null; return; }
+                if (current.Queue.Count == 0) { mission = null; ShowProgress(); return; } // chat UI
                 var intent = current.Queue.Dequeue();
                 current.Step = intent.Kind + " " + intent.Argument;
+                ShowProgress(); // chat UI
                 Verb verb;
                 if (intent.Kind == "click")
                     Perceive(delegate(Snapshot snapshot) {
@@ -692,7 +768,8 @@ namespace LucyAI
                 else EndMission(null);
                 return;
             }
-            if (!voice.Planner) { mission = null; return; } // Level 0 has no next step to find.
+            if (!voice.Planner) { mission = null; ShowProgress(); return; } // Level 0 has no next step to find. chat UI
+            ShowProgress(); // chat UI
             Perceive(delegate(Snapshot snapshot) { if (mission == current) PlanStep(snapshot, ""); });
         }
 
@@ -706,9 +783,9 @@ namespace LucyAI
             ponderingAct = current.MayAct || current.Hands;
             ponderingMission = true;
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"),
-                Lang.T("Passo ", "Step ") + current.Number + "    ·    " + Lang.T("Modello locale", "Local model"), 30);
-            localModel.Start();
-            voice.Think(current.Payload(words, app, snapshot, 12000));
+                Lang.T("Passo ", "Step ") + current.Number + "    ·    " + BrainLabel(false), 30);
+            if (!brain.Active) localModel.Start(); // External brain: started only if it fails (BrainMessage).
+            voice.Think(current.Payload(words, app, snapshot, PlanBudget()));
         }
 
         // A step finished: remember it and, after a moment, look at the window again.
@@ -716,7 +793,9 @@ namespace LucyAI
         {
             if (mission == null) return;
             mission.Record(outcome);
+            ShowProgress(); // chat UI
             stepTimer.Stop();
+            stepTimer.Interval = TimeSpan.FromMilliseconds(900);
             stepTimer.Start();
         }
 
@@ -858,6 +937,124 @@ namespace LucyAI
             catch (Exception) { Notify(exe); }
         }
 
+        // --- 1.0 optional external brain (Brain.cs, BrainDialog.cs, voice\brain.py) ------------------
+        // Off by default. "Cervello / Brain" in the tray: Locale / Esterno… / Configura cervello esterno….
+        // Only url, model and host appear here or in MCP; the key stays DPAPI-encrypted in brain.key.
+
+        private BrainConfig brain = BrainConfig.Load();
+        private Forms.MenuItem brainMenu, brainLocal, brainExternal, brainSetup;
+        private BrainDialog brainDialog;
+        private bool brainWarned;
+
+        private Forms.MenuItem BrainMenu()
+        {
+            voice.ExternalBrain = brain.Active;
+            brainLocal = new Forms.MenuItem("", delegate { SetBrain(false); }) { RadioCheck = true };
+            brainExternal = new Forms.MenuItem("", delegate { SetBrain(true); }) { RadioCheck = true };
+            brainSetup = new Forms.MenuItem("", delegate { OpenBrainDialog(); });
+            brainMenu = new Forms.MenuItem("Cervello / Brain", new[] { brainLocal, brainExternal, new Forms.MenuItem("-"), brainSetup });
+            return brainMenu;
+        }
+
+        private void LocalizeBrain()
+        {
+            brainLocal.Checked = !brain.Active;
+            brainExternal.Checked = brain.Active;
+            brainLocal.Text = Lang.T("Locale (sul PC)", "Local (on this PC)");
+            brainExternal.Text = brain.Configured ? Lang.T("Esterno · ", "External · ") + brain.Host : Lang.T("Esterno…", "External…");
+            brainSetup.Text = Lang.T("Configura cervello esterno…", "Set up external brain…");
+        }
+
+        private bool ExternalVision { get { return brain.Active && brain.Vision; } }
+
+        // Footer of the "thinking" bubble: which brain answers.
+        private string BrainLabel(bool see)
+        {
+            if (brain.Active && (!see || brain.Vision)) return Lang.T("Cervello esterno · ", "External brain · ") + brain.Host;
+            return Lang.T("Modello locale", "Local model");
+        }
+
+        // Characters of screen data per plan: smaller for the 2B profile (4096-token context).
+        private int PlanBudget()
+        {
+            int ctx = 0;
+            try
+            {
+                var info = new System.IO.FileInfo(localModel.ConfigPath);
+                if (info.Exists && info.Length <= Settings.MaxBytes) ctx = BrainConfig.ContextOf(System.IO.File.ReadAllText(localModel.ConfigPath));
+            }
+            catch (Exception) { }
+            return BrainConfig.PayloadBudget(brain.Active, ctx);
+        }
+
+        // Choosing local never deletes the saved url, model or key.
+        private void SetBrain(bool external)
+        {
+            if (external && !brain.Configured) { OpenBrainDialog(); return; }
+            brain.Mode = external ? BrainConfig.External : BrainConfig.Local;
+            brain.Save();
+            ApplyBrain();
+            Notify(external ? Lang.T("Cervello esterno attivo: ", "External brain on: ") + brain.Host
+                            : Lang.T("Lucy usa solo il cervello locale, sul PC.", "Lucy uses only the local brain, on this PC."));
+        }
+
+        private void ApplyBrain()
+        {
+            voice.ExternalBrain = brain.Active;
+            brainWarned = false;
+            LocalizeMenu();
+        }
+
+        private void OpenBrainDialog()
+        {
+            if (disposed) return;
+            if (brainDialog != null) { brainDialog.Activate(); return; }
+            brainDialog = new BrainDialog(brain, BrainConfig.HasKey());
+            brainDialog.TestRequested += delegate(string url, string model, string key) {
+                if (!voice.Ready) { brainDialog.ShowTest(BrainConfig.ProbeText("voice"), false); return; }
+                // null: the saved key; "": none (the user asked to delete it).
+                if (key == null) key = BrainConfig.LoadKey(BrainConfig.KeyPath, new Dpapi(BrainConfig.KeyPurpose));
+                voice.Probe(url, model, key);
+            };
+            brainDialog.Saved += delegate(BrainConfig config, string key, bool dropKey) {
+                bool keyOk = true;
+                if (key != null) keyOk = BrainConfig.SaveKey(key, BrainConfig.KeyPath, new Dpapi(BrainConfig.KeyPurpose));
+                else if (dropKey) BrainConfig.DeleteKey(BrainConfig.KeyPath);
+                brain = config;
+                bool saved = brain.Save();
+                ApplyBrain();
+                Notify(!saved || !keyOk ? Lang.T("Non riesco a salvare la configurazione del cervello.", "I can’t save the brain configuration.")
+                                        : Lang.T("Cervello esterno attivo: ", "External brain on: ") + brain.Host);
+            };
+            brainDialog.Closed += delegate { brainDialog = null; };
+            brainDialog.Show();
+            brainDialog.Activate();
+        }
+
+        // Worker lines about the brain: "brain external", "brain external-failed", "probe ok", "probe-none <code>".
+        private bool BrainMessage(string message)
+        {
+            if (message == "probe ok" || message.StartsWith("probe-none", StringComparison.Ordinal))
+            {
+                if (brainDialog != null)
+                {
+                    bool ok = message == "probe ok";
+                    brainDialog.ShowTest(BrainConfig.ProbeText(ok ? "ok" : message.Substring("probe-none".Length).Trim()), ok);
+                }
+                return true;
+            }
+            if (message == "brain external") { brainWarned = false; return true; }
+            if (message != "brain external-failed") return message.StartsWith("brain ", StringComparison.Ordinal);
+            bool local = localModel.Start() || System.IO.File.Exists(localModel.ConfigPath); // brain.py is already waiting for it.
+            if (!brainWarned)
+            {
+                brainWarned = true;
+                Notify(local ? Lang.T("Il cervello esterno non risponde: per ora uso il modello locale.", "The external brain is not answering: I’m using the local model for now.")
+                             : Lang.T("Il cervello esterno non risponde. Controlla la connessione o la chiave nel menu Cervello.", "The external brain is not answering. Check the connection or the key in the Brain menu."));
+            }
+            return true;
+        }
+
         // One tool call from LucyMcp.exe, on the desktop thread. reply must be called exactly once
         // (McpHost drops later calls). Actions go through the same gates as spoken requests.
         private void OnMcp(string tool, IDictionary<string, object> args, Action<Dictionary<string, object>> reply)
@@ -870,7 +1067,8 @@ namespace LucyAI
             {
                 case "lucy_status":
                     reply(McpHost.Ok(Actions.Key(mode), MiniJson.Map("mode", Actions.Key(mode), "app", app, "paused", session.Paused,
-                        "language", Lang.T("it", "en"), "speech", voice.Ready, "local_model", voice.Planner, "busy", mission != null || watch != null)));
+                        "language", Lang.T("it", "en"), "speech", voice.Ready, "local_model", voice.Planner, "busy", mission != null || watch != null,
+                        "brain", brain.Active ? BrainConfig.External : BrainConfig.Local, "brain_host", brain.Active ? brain.Host : "")));
                     return;
                 case "read_window":
                     External(Lang.T("Guarda i comandi", "Reading the commands"));
@@ -947,6 +1145,9 @@ namespace LucyAI
                     reply(McpHost.Ok("Started. Lucy runs it step by step with the user's mode; call lucy_status to see when it is no longer busy."));
                     return;
                 }
+                case "draft_email": case "excel_read": case "excel_write": case "background_status":
+                    McpJob(tool, args, reply); // 1.0 background jobs.
+                    return;
                 default:
                     reply(McpHost.Error("Unknown tool."));
                     return;
@@ -966,7 +1167,18 @@ namespace LucyAI
             if (mission == null) return;
             if (mission.Queue == null && mission.Controls.Count > 0) lastMission = mission; // "salva questa procedura come…"
             mission = null;
+            ShowProgress(); // chat UI
             if (!String.IsNullOrEmpty(say)) Reply(say);
+        }
+
+        // chat UI (1.0): the task strip of the written chat follows the mission in progress.
+        private void ShowProgress()
+        {
+            var current = mission;
+            if (current == null) { chat.Progress(null, 0, 0, null); return; }
+            int total = current.Queue == null ? Mission.MaxSteps :
+                Math.Max(current.Number, current.History.Count + current.Queue.Count + (current.Step.Length > 0 ? 1 : 0));
+            chat.Progress(current.Goal, current.Number, total, current.History.Count > 0 ? current.History[current.History.Count - 1] : null);
         }
 
         // "Vabbè, fallo tu": Lucy presses what she was pointing at and finishes the task herself,
@@ -975,9 +1187,19 @@ namespace LucyAI
         {
             if (mode == Mode.Observe) { Reply(Lang.T("In modalità Osserva non tocco nulla.", "In Observe mode I don’t touch anything.")); return; }
             var target = guided;
-            if (mission == null && target == null) { Reply(Lang.T("Non c’è niente da finire. Dimmi cosa vuoi fare.", "There’s nothing to finish. Tell me what you’d like to do.")); return; }
+            var instruction = told;
+            told = null; // Done at most once.
+            if (mission == null && target == null && instruction == null) { Reply(Lang.T("Non c’è niente da finire. Dimmi cosa vuoi fare.", "There’s nothing to finish. Tell me what you’d like to do.")); return; }
             if (mission != null) { mission.Hands = true; mission.MayAct = true; }
             StopGuide();
+            if (instruction != null && instruction.Window == session.Window)
+            {
+                // What Guide me told the user to type, press or open: Lucy does it herself.
+                if (mission != null) mission.Step = "";
+                if ((instruction.Verb == Verb.Open || instruction.Verb == Verb.Switch) && !Prepare(instruction)) return;
+                Propose(instruction, Lang.T("Va bene, ci penso io.", "Okay, I’ll do it."), Mode.Act);
+                return;
+            }
             if (target != null && seen != null && seen.Window == session.Window)
             {
                 // Without a task, "fallo tu" presses just the control Lucy was pointing at.
@@ -1112,28 +1334,41 @@ namespace LucyAI
         }
 
         // Window and system actions: resolve the target only when Lucy may really act.
+        // spoken: the app or window name; for Type the text (case kept), for Keys an entry of Keys.Allowed.
         private void Request(Verb verb, string spoken)
         {
             var plan = NewPlan(verb, spoken);
-            if (mode != Mode.Act) { Propose(plan, null); return; }
+            if (verb == Verb.Type) { plan.Text = spoken; plan.Label = Typing.Label(spoken); }
+            else if (verb == Verb.Keys) { plan.Keys = spoken; plan.Label = Keys.Say(spoken); }
+            // A task the user handed over ("fallo tu") goes on as in Act mode, never in Observe mode.
+            Mode effective = mission != null && mission.Hands && mode != Mode.Observe ? Mode.Act : mode;
+            if (effective != Mode.Act) { Propose(plan, null, effective); return; }
+            if (!Prepare(plan)) return;
+            Propose(plan, null, effective);
+        }
+
+        // Act mode: resolve the Start Menu shortcut or the window to switch to. false: not found (said).
+        private bool Prepare(Plan plan)
+        {
             List<string> ambiguous;
-            if (verb == Verb.Open)
+            string spoken = plan.Label;
+            if (plan.Verb == Verb.Open)
             {
                 var shortcut = Shortcuts.Find(Shortcuts.List(), spoken, out ambiguous);
-                if (shortcut == null) { NotFound(ambiguous, Lang.T("Non trovo «", "I can’t find “") + spoken + Lang.T("» nel menu Start.", "” in the Start menu.")); return; }
+                if (shortcut == null) { NotFound(ambiguous, Lang.T("Non trovo «", "I can’t find “") + spoken + Lang.T("» nel menu Start.", "” in the Start menu.")); return false; }
                 plan.Label = shortcut.Name;
                 plan.Launch = shortcut.Launch;
             }
-            else if (verb == Verb.Switch)
+            else if (plan.Verb == Verb.Switch)
             {
                 var window = TopWindows.Find(TopWindows.Visible(), spoken, out ambiguous);
-                if (window == null) { NotFound(ambiguous, Lang.T("Non vedo una finestra di «", "I don’t see a “") + spoken + Lang.T("».", "” window.")); return; }
+                if (window == null) { NotFound(ambiguous, Lang.T("Non vedo una finestra di «", "I don’t see a “") + spoken + Lang.T("».", "” window.")); return false; }
                 plan.Label = TopWindows.TitleApp(window.Title);
                 plan.Destination = window.Handle;
                 plan.DestinationPid = window.Pid;
             }
-            else plan.Label = "";
-            Propose(plan, null);
+            else if (plan.Verb != Verb.Type && plan.Verb != Verb.Keys) plan.Label = "";
+            return true;
         }
 
         private void NotFound(List<string> ambiguous, string missing)
@@ -1179,7 +1414,12 @@ namespace LucyAI
                     if (mission != null && mission.Step.Length == 0) mission.Begin("highlighted", plan.Element);
                     StartGuide(plan.Element, lead);
                     return;
+                case Gate.Tell:
+                    Tell(plan);
+                    return;
                 case Gate.Describe: case Gate.AskAct:
+                    // In a task, Guide me tells the user which app to open and waits for it.
+                    if (gate == Gate.AskAct && mission != null && (plan.Verb == Verb.Open || plan.Verb == Verb.Switch)) { Tell(plan); return; }
                     EndMission(null); // Nothing will happen, so a chain of steps stops here.
                     Reply(Actions.Describe(gate, plan.Verb, plan.Label));
                     return;
@@ -1193,6 +1433,47 @@ namespace LucyAI
                     return;
                 default: Execute(plan, lead); return;
             }
+        }
+
+        // 1.0 Guide me: Lucy says what to type, press or open, and the user does it. In a task the user
+        // then says "continua"; "fallo tu" lets Lucy do it (TakeOver).
+        private void Tell(Plan plan)
+        {
+            told = plan;
+            if (plan.Verb == Verb.Open && plan.Launch.Length == 0)
+            {
+                // Say the app as the Start menu writes it ("Excel", not "excel").
+                List<string> ambiguous;
+                var shortcut = Shortcuts.Find(Shortcuts.List(), plan.Label, out ambiguous);
+                if (shortcut != null) plan.Label = shortcut.Name;
+            }
+            if (mission != null)
+            {
+                if (mission.Step.Length == 0) mission.Step = Handed(plan, true);
+                if (plan.Verb == Verb.Open || plan.Verb == Verb.Switch) mission.Expect(plan.Label, 0, DateTime.UtcNow.AddSeconds(90));
+            }
+            string words = plan.Verb == Verb.Type && plan.Element != null ?
+                Lang.T("Clicca nel campo «", "Click in the “") + plan.Element.Name + Lang.T("» e ", "” field and ") + Typing.Instruction(plan.Text) + "." :
+                Typing.Tell(HandKind(plan), plan.Text, plan.Keys, plan.Label);
+            Reply(words + (mission != null ? Lang.T(" Poi dimmi «continua», oppure «fallo tu».", " Then say “continue”, or “you do it”.")
+                                            : Lang.T(" Se preferisci lo faccio io: dimmi «fallo tu».", " If you like, I’ll do it: say “you do it”.")));
+        }
+
+        private static string HandKind(Plan plan)
+        {
+            return plan.Verb == Verb.Type ? "type" : plan.Verb == Verb.Keys ? "keys" : plan.Verb == Verb.Open ? "open" : "switch";
+        }
+
+        // The mission history line for typing, keys, open and switch (Typing.History).
+        private static string Handed(Plan plan, bool told)
+        {
+            return Typing.History(HandKind(plan), plan.Text, plan.Keys, plan.Label,
+                plan.Element == null ? null : plan.Element.Kind, plan.Element == null ? null : plan.Element.Name, told);
+        }
+
+        private static bool Hand(Verb verb)
+        {
+            return verb == Verb.Type || verb == Verb.Keys || verb == Verb.Open || verb == Verb.Switch;
         }
 
         private void Confirm()
@@ -1211,15 +1492,26 @@ namespace LucyAI
                 String.IsNullOrEmpty(lead) ? Lang.T("Ci penso io…", "On it…") : lead,
                 canStop ? Lang.T("Ctrl + Alt + X    ·    Ferma", "Ctrl + Alt + X    ·    Stop") : Lang.T("Ferma dal menu", "Stop from the tray"), 5);
             var task = mission;
+            // 1.0: a task follows the app it opens or switches to (set before the window changes), and
+            // its next step waits for that app, so "apri Blocco note e scrivi ciao" never types elsewhere.
+            if (task != null && (plan.Verb == Verb.Open || plan.Verb == Verb.Switch))
+                task.Expect(plan.Label, plan.Verb == Verb.Switch ? plan.DestinationPid : 0,
+                            DateTime.UtcNow.AddSeconds(plan.Verb == Verb.Open ? 30 : 10));
             // The chat box must not sit over what Lucy is about to press.
             bool chatShown = chat.IsVisible;
             if (chatShown) chat.Hide();
             executor.Run(plan, delegate(string report) {
                 if (disposed) return;
+                string outcome = executor.Outcome ?? "";
                 if (chatShown) chat.ShowQuietly();
                 seen = null; // The action probably changed the window.
                 Reply(report);
-                if (task != null && task == mission) StepDone(report);
+                if (task == null || task != mission) return;
+                // The user's hands win: a step that was stopped or refused ends the task.
+                if (outcome.StartsWith("aborted", StringComparison.Ordinal) || outcome.StartsWith("refused", StringComparison.Ordinal)) { EndMission(null); return; }
+                if (!Hand(plan.Verb)) { StepDone(report); return; }
+                if (task.Step.Length == 0) task.Step = Handed(plan, false);
+                StepDone(outcome == "done" ? "" : outcome);
             });
         }
 
@@ -1235,6 +1527,7 @@ namespace LucyAI
             var after = mcpAfter;
             mcpAfter = null;
             if (after != null) after(text);
+            chat.Thinking(false); // chat UI
             chat.Add(false, text);
             overlay.Message("LUCY", app, text, typed && chat.IsVisible ? Lang.T("Chat scritta", "Written chat") : Lang.T("Voce locale", "Offline speech"), 7);
             if (!typed || !chat.IsVisible) voice.Speak(text, true);
@@ -1331,10 +1624,10 @@ namespace LucyAI
             pondering = snapshot;
             ponderingAct = mayAct;
             ponderingMission = false;
-            overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"), Lang.T("Modello locale", "Local model"), 30);
+            overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"), BrainLabel(false), 30);
             // Starts llama-server on demand when "Installa.cmd modello" configured one; brain.py waits for it.
-            localModel.Start();
-            voice.Think(Perception.Payload(heard, app, snapshot, 12000));
+            if (!brain.Active) localModel.Start(); // External brain: started only if it fails (BrainMessage).
+            voice.Think(Perception.Payload(heard, app, snapshot, PlanBudget()));
         }
 
         private void OnPlan(string message)
@@ -1362,6 +1655,7 @@ namespace LucyAI
             // In a task, an answer is a question or a hint: the task waits for the user's next words.
             if (action == "answer") { Reply(say); return; }
             if (action == "done") { EndMission(null); Reply(say); return; }
+            if (action == "type" || action == "keys" || action == "open" || action == "wait") { HandPlan(action, plan, say, snapshot, step); return; }
             Element element = null;
             if ((action == "highlight" || action == "invoke") && snapshot != null && snapshot.Window == session.Window &&
                 plan.TryGetValue("target", out target)) element = snapshot.Find(target);
@@ -1382,6 +1676,50 @@ namespace LucyAI
             StartGuide(element, say);
         }
 
+        // 1.0 hands from the model: type, keys, open, wait. The same gates as spoken commands: Observe
+        // only describes, Guide me tells the user what to do, Act (or a task handed over) does it.
+        private void HandPlan(string action, Dictionary<string, string> plan, string say, Snapshot snapshot, bool step)
+        {
+            if (action == "wait")
+            {
+                if (!step) { Reply(say); return; }
+                // The app is still loading: look again in about a second and a half.
+                mission.Step = "waited";
+                mission.Record("");
+                overlay.Message("LUCY", app, say, Lang.T("Aspetto un attimo…", "Waiting a moment…"), 2);
+                stepTimer.Stop();
+                stepTimer.Interval = TimeSpan.FromMilliseconds(1500);
+                stepTimer.Start();
+                return;
+            }
+            Plan hand = null;
+            string value, target;
+            if (action == "type" && plan.TryGetValue("text", out value) && value.Length > 0 && value.Length <= Typing.MaxText)
+            {
+                hand = NewPlan(Verb.Type, Typing.Label(value));
+                hand.Text = value;
+                if (plan.TryGetValue("target", out target))
+                {
+                    var field = snapshot != null && snapshot.Window == session.Window ? snapshot.Find(target) : null;
+                    hand.Element = field;
+                    if (field == null || field.Kind != "edit") hand = null; // Only a listed text field.
+                }
+            }
+            else if (action == "keys" && plan.TryGetValue("keys", out value) && Keys.Exact(value) != null)
+            {
+                hand = NewPlan(Verb.Keys, Keys.Say(Keys.Exact(value)));
+                hand.Keys = Keys.Exact(value);
+            }
+            else if (action == "open" && plan.TryGetValue("app", out value) && Target.Clean(value).Length > 0 && value.Length <= Typing.MaxApp)
+                hand = NewPlan(Verb.Open, Target.Clean(value));
+            if (hand == null) { if (step) EndMission(null); Reply(NotUnderstood()); return; }
+            // Like "invoke": only an action request in Act mode, or a task handed over, lets the model act.
+            bool hands = step && mission.Hands && mode != Mode.Observe;
+            Mode effective = hands ? Mode.Act : mode == Mode.Act && !ponderingAct ? Mode.Guide : mode;
+            if (effective == Mode.Act && !Prepare(hand)) return;
+            Propose(hand, say, effective);
+        }
+
         // Guide me: highlight, explain, then wait for the user's own click. Lucy never clicks.
         private static int PrimaryButton()
         {
@@ -1392,6 +1730,7 @@ namespace LucyAI
         private void StartGuide(Element target, string lead)
         {
             StopGuide();
+            chat.Thinking(false); // chat UI: the answer is the beacon.
             string sentence = (String.IsNullOrEmpty(lead) ? Perception.Here(target) : lead) + " " +
                 Lang.T("Clicca quando sei pronto.", "Click when you’re ready.");
             overlay.Message(Lang.T("GUIDAMI", "GUIDE ME"), target.Name, sentence,
@@ -1536,7 +1875,7 @@ namespace LucyAI
             job.Window = hwnd;
             string refusal = Capture.Refusal(pid == Input.Self, Desktop.Title(hwnd), app);
             if (refusal != null) { ReadFailed(job, refusal); return; }
-            if (kind == "see" && !(voice.Planner && localModel.Vision)) { ReadFailed(job, "vision-off"); return; }
+            if (kind == "see" && !(voice.Planner && (localModel.Vision || ExternalVision))) { ReadFailed(job, "vision-off"); return; }
             if (kind != "see" && !CanReadText) { ReadFailed(job, "ocr-off"); return; }
             var position = Forms.Cursor.Position;
             job.Pointer = new System.Drawing.Point(position.X, position.Y);
@@ -1619,11 +1958,12 @@ namespace LucyAI
                         readingTimer.Tick += delegate { EndReading(); };
                     }
                     readingTimer.Stop();
+                    readingTimer.Interval = TimeSpan.FromSeconds(voice.ExternalBrain ? Voice.ExternalThinkSeconds + 5 : 50);
                     readingTimer.Start();
                     if (kind == "see")
                     {
-                        overlay.Message("LUCY", app, Lang.T("Guardo l’immagine…", "Looking at the picture…"), Lang.T("Modello locale", "Local model"), 40);
-                        localModel.Start();
+                        overlay.Message("LUCY", app, Lang.T("Guardo l’immagine…", "Looking at the picture…"), BrainLabel(true), 40);
+                        if (!ExternalVision) localModel.Start();
                         voice.See(file, lang, job.Heard);
                     }
                     else voice.Read(file, lang);
@@ -1731,13 +2071,557 @@ namespace LucyAI
             }
         }
 
+        // --- 1.0 scheduled tasks ---------------------------------------------------------------
+        // Reminders speak up when due (bubble, chat, voice unless the chat is in use, tray balloon).
+        // Procedures and requests are never run unattended: Lucy asks "vuoi che…?" and acts only on a
+        // yes within a minute, then through the usual mode gates. While paused, due tasks wait.
+        private readonly DispatcherTimer taskTimer = new DispatcherTimer();
+        private List<ScheduledTask> tasks = new List<ScheduledTask>();
+        private readonly Queue<ScheduledTask> taskQueue = new Queue<ScheduledTask>();
+        private ScheduledTask taskAsk;    // A due procedure or request waiting for the user's yes.
+        private bool taskClearAsk;        // "cancella tutti i promemoria" waiting for a yes.
+        private DateTime taskAskEnd;
+        private const int TaskAnswerSeconds = 60;
+
+        private void StartTasks()
+        {
+            tasks = Tasks.Load();
+            taskTimer.Interval = TimeSpan.FromSeconds(15);
+            taskTimer.Tick += delegate { TaskTick(); };
+            taskTimer.Start();
+        }
+
+        private Forms.MenuItem TasksItem()
+        {
+            return new Forms.MenuItem("Promemoria / Reminders", delegate {
+                if (disposed) return;
+                overlay.Message(Lang.T("PROMEMORIA", "REMINDERS"), "LucyAI", Tasks.Describe(tasks, DateTime.Now),
+                    Lang.T("«Cancella il promemoria 2» ne toglie uno", "“Delete reminder 2” removes one"), 12);
+            });
+        }
+
+        private void DropTaskQuestion()
+        {
+            taskAsk = null;
+            taskClearAsk = false;
+        }
+
+        private void TaskTick()
+        {
+            if (disposed) return;
+            var now = DateTime.Now;
+            if ((taskAsk != null || taskClearAsk) && now > taskAskEnd)
+            {
+                if (taskAsk != null) overlay.Message("LUCY", app, Lang.T("Nessuna risposta: lascio stare.", "No answer, so I left it."), "", 4);
+                DropTaskQuestion();
+            }
+            if (session.Paused) return;
+            var expired = new List<ScheduledTask>();
+            var due = Tasks.Check(tasks, now, TimeZoneInfo.Local, expired);
+            if (due.Count > 0 || expired.Count > 0) Tasks.Save(tasks);
+            foreach (var task in due)
+                if (task.Kind == Tasks.Remind) TaskSay(Tasks.Reminder(task), false);
+                else if (taskQueue.Count < 10) taskQueue.Enqueue(task);
+            if (expired.Count > 0)
+            {
+                var missed = new List<string>();
+                foreach (var task in expired) missed.Add(Tasks.What(task));
+                chat.Add(false, Lang.T("Mentre ero spenta sono scaduti: ", "Missed while I was off: ") + String.Join(", ", missed.ToArray()) + ".");
+            }
+            // One question at a time, and not over an action that is already waiting for a yes.
+            if (taskAsk == null && !taskClearAsk && pending == null && mission == null && taskQueue.Count > 0)
+            {
+                taskAsk = taskQueue.Dequeue();
+                taskAskEnd = now.AddSeconds(TaskAnswerSeconds);
+                TaskSay(Tasks.Question(taskAsk, now, TimeZoneInfo.Local), true);
+            }
+        }
+
+        // Like Reply, but unasked: it never answers a waiting external assistant.
+        private void TaskSay(string text, bool question)
+        {
+            bool writing = typed && chat.IsVisible;
+            chat.Add(false, text);
+            overlay.Message(Lang.T("PROMEMORIA", "REMINDER"), app, text,
+                writing ? Lang.T("Chat scritta", "Written chat") : question ? Lang.T("Di’ «sì» o «no»", "Say “yes” or “no”") : "", 10);
+            if (!writing) voice.Speak(text, question);
+            Notify(text);
+        }
+
+        private bool TaskHeard(Intent intent)
+        {
+            var now = DateTime.Now;
+            switch (intent.Kind)
+            {
+                case "schedule":
+                {
+                    var task = Tasks.Parse(intent.Argument, now);
+                    if (task == null)
+                    {
+                        Reply(Lang.T("Dimmi anche quando: per esempio «ricordami alle 15 di chiamare Marco» o «tra 10 minuti».",
+                                     "Tell me when, too: for example “remind me at 3 pm to call Marco” or “in 10 minutes”."));
+                        return true;
+                    }
+                    if (task.Kind == Tasks.Procedure && Procedures.Find(Procedures.Load(), task.Text) == null)
+                    {
+                        Reply(Lang.T("Non conosco la procedura «", "I don’t know the procedure “") + task.Text + Lang.T("». ", "”. ") + DescribeProcedures());
+                        return true;
+                    }
+                    if (!Tasks.Add(tasks, task)) { Reply(Lang.T("Ho già 50 compiti in programma: cancellane qualcuno.", "I already have 50 scheduled tasks: delete some first.")); return true; }
+                    Reply(Tasks.Confirmation(task, now) + (Tasks.Save(tasks) ? "" : Lang.T(" Non riesco a salvarlo: vale finché resto aperta.", " I can’t save it: it lasts while I’m running.")));
+                    return true;
+                }
+                case "tasks": Reply(Tasks.Describe(tasks, now)); return true;
+                case "forget-task":
+                {
+                    int index = Tasks.Find(tasks, intent.Argument);
+                    if (index == -2) { Reply(Lang.T("Ce n’è più di uno: dimmi il numero. ", "More than one matches: tell me the number. ") + Tasks.Describe(tasks, now)); return true; }
+                    if (index < 0) { Reply(Lang.T("Non trovo quel promemoria. ", "I can’t find that reminder. ") + Tasks.Describe(tasks, now)); return true; }
+                    var removed = tasks[index];
+                    tasks.RemoveAt(index);
+                    Tasks.Save(tasks);
+                    Reply(Lang.T("Fatto, ho cancellato ", "Done, I deleted ") + Tasks.When(removed, now) + ", " + Tasks.What(removed) + ".");
+                    return true;
+                }
+                case "forget-tasks":
+                    if (tasks.Count == 0) { Reply(Tasks.Describe(tasks, now)); return true; }
+                    taskAsk = null;
+                    taskClearAsk = true;
+                    taskAskEnd = now.AddSeconds(TaskAnswerSeconds);
+                    Reply(Lang.T("Cancello tutti i " + tasks.Count + " compiti in programma? Rispondi sì o no.", "Delete all " + tasks.Count + " scheduled tasks? Say yes or no."));
+                    return true;
+                case "yes": case "no":
+                    // An action already waiting for a yes comes first; a late answer is not an answer.
+                    if (pending != null || (taskAsk == null && !taskClearAsk) || now > taskAskEnd) return false;
+                    bool yes = intent.Kind == "yes";
+                    if (taskClearAsk)
+                    {
+                        DropTaskQuestion();
+                        if (!yes) { Reply(Lang.T("Va bene, li tengo.", "Okay, I’ll keep them.")); return true; }
+                        tasks.Clear();
+                        Tasks.Save(tasks);
+                        Reply(Lang.T("Fatto: nessun compito in programma.", "Done: nothing is scheduled now."));
+                        return true;
+                    }
+                    var asked = taskAsk;
+                    DropTaskQuestion();
+                    if (!yes) { Reply(Lang.T("Va bene, non lo faccio.", "Okay, I won’t.")); return true; }
+                    // Same paths as asking now: mode gates, confirmations and the kill switch all apply.
+                    if (asked.Kind == Tasks.Procedure) RunProcedure(asked.Text);
+                    else Heard(asked.Text);
+                    return true;
+            }
+            return false;
+        }
+
+        // --- 1.0 background jobs ---------------------------------------------------------------
+        // Lucy drafts a mail (classic Outlook's Drafts, or a .eml file) or fills a spreadsheet FILE on her
+        // own STA thread (Background.cs, Office.cs) while the user keeps working in front: no window is
+        // activated, no mouse or keyboard is used, nothing is ever sent. When a job ends she says so in the
+        // chat, with a tray balloon if the chat is closed, and aloud unless the user is writing to her.
+        // Drafts need no mode (nothing leaves the PC and a draft is easy to delete); changing files is
+        // refused in Observe mode. Ctrl + Alt + X (Cancel) stops the running job and clears the queue.
+        private JobRunner jobs;
+        private const int McpJobSeconds = 70;   // Under McpHost's 75 s; after that the call answers "started".
+        private const int ComposeSeconds = 120; // The longest Lucy waits for the content of a job.
+
+        // Ctrl + Alt + X, "basta", the Stop buttons and pause: everything stops, background jobs too.
+        // (Cancel alone, as when the user inspects a button or changes the voice, leaves them running.)
+        private void KillSwitch()
+        {
+            if (jobs != null) jobs.Cancel();
+            Cancel();
+        }
+
+        private JobRunner Jobs
+        {
+            get { return jobs ?? (jobs = new JobRunner(delegate(Action action) { if (!disposed) dispatcher.BeginInvoke(action); })); }
+        }
+
+        // From the written chat: a background job needs no window in front, so the user's window stays as it is.
+        private bool BackgroundTyped(string text)
+        {
+            var intent = Intent.Parse(text);
+            if (intent.Kind != "draft" && intent.Kind != "sheet" && intent.Kind != "jobs" && intent.Kind != "cancel-jobs") return false;
+            voice.Stop();
+            typed = true;
+            return BackgroundHeard(intent, text);
+        }
+
+        private bool BackgroundHeard(Intent intent, string heard)
+        {
+            switch (intent.Kind)
+            {
+                case "draft": StartDraft(heard); return true;
+                case "sheet": StartSheet(heard); return true;
+                case "jobs": Reply(DescribeJobs()); return true;
+                case "cancel-jobs":
+                {
+                    int count = jobs == null ? 0 : jobs.Cancel();
+                    Reply(count == 0 ? Lang.T("Non ho lavori in background in corso.", "I have no background jobs running.")
+                                     : Lang.T("Va bene, ho annullato il lavoro in background.", "Okay, I cancelled the background work."));
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private void StartDraft(string heard)
+        {
+            var request = Requests.Mail(heard);
+            if (request.What.Length == 0)
+            {
+                Reply(Lang.T("Cosa devo scrivere? Per esempio: «scrivi una mail a Mario per dirgli che domani arrivo tardi».",
+                             "What should it say? For example: “write an email to Mario to tell him I’ll be late tomorrow”."));
+                return;
+            }
+            var job = new Job("email", request.To.Length > 0 ? Lang.T("Bozza mail a ", "Mail draft to ") + request.To : Lang.T("Bozza mail", "Mail draft"));
+            string lang = Lang.T("it", "en");
+            job.Work = delegate(Job self) {
+                string subject, body;
+                bool composed = Requests.ParseEmail(ComposeWait(self, Requests.EmailJson(request, lang)), out subject, out body);
+                if (!composed) Requests.Fallback(request, out subject, out body);
+                return SaveDraft(self, request.To, subject, body, !composed);
+            };
+            StartJob(job);
+        }
+
+        private void StartSheet(string heard)
+        {
+            if (mode == Mode.Observe)
+            {
+                Reply(Lang.T("In modalità Osserva non modifico i file. Passa a Guidami o Agisci e richiedimelo.",
+                             "In Observe mode I don’t change files. Switch to Guide me or Act and ask again."));
+                return;
+            }
+            var request = Requests.Sheet(heard);
+            string error;
+            string path = ResolveSheet(request.File, request.New, false, out error);
+            if (path == null) { Reply(error); return; }
+            bool csv = path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase);
+            var job = new Job("sheet", Lang.T("Tabella in ", "Table in ") + System.IO.Path.GetFileName(path));
+            string lang = Lang.T("it", "en");
+            job.Work = delegate(Job self) {
+                var rows = Requests.ParseTable(ComposeWait(self, Requests.TableJson(request, lang)));
+                bool plain = rows == null;
+                if (plain)
+                {
+                    if (request.Columns.Count == 0)
+                        throw new JobFailure(Lang.T("Non sono riuscita a preparare il contenuto della tabella. Dimmi almeno le colonne, per esempio «con colonne data, voce, importo».",
+                                                    "I couldn’t prepare the table’s content. Tell me the columns at least, like “with columns date, item, amount”."));
+                    rows = new List<List<object>> { new List<object>(request.Columns.ToArray()) };
+                }
+                var outcome = ExcelFiles.Write(self, new SheetTask { Path = path, Rows = rows, AsTable = !csv, IsNew = !System.IO.File.Exists(path) });
+                return SheetDone(self, path, rows, outcome, plain);
+            };
+            StartJob(job);
+        }
+
+        // A file by spoken name (searched in Documents, Desktop, Downloads and OneDrive), by path, or new in
+        // Documents. Null with a sentence for the user when it is missing, ambiguous or not allowed.
+        private static string ResolveSheet(string name, bool create, bool mayCreatePath, out string error)
+        {
+            error = null;
+            string profile = Places.Profile;
+            name = (name ?? "").Trim();
+            if (create)
+            {
+                string fresh = Places.NewFile(name, Places.Documents);
+                if (fresh == null) { error = Lang.T("Dimmi come chiamare il file.", "Tell me what to call the file."); return null; }
+                fresh = Places.Allowed(fresh, profile, out error);
+                if (fresh != null && System.IO.File.Exists(fresh))
+                {
+                    error = Lang.T("Esiste già «", "There is already “") + System.IO.Path.GetFileName(fresh) +
+                            Lang.T("» in Documenti: di’ «nel file ", "” in Documents: say “in the spreadsheet ") + name + Lang.T(" aggiungi…».", " add…”.");
+                    return null;
+                }
+                return fresh;
+            }
+            if (name.IndexOfAny(new[] { '\\', '/', ':' }) >= 0)
+            {
+                string full = Places.Allowed(name, profile, out error);
+                if (full == null) return null;
+                if (!System.IO.File.Exists(full) && !(mayCreatePath && System.IO.Directory.Exists(System.IO.Path.GetDirectoryName(full))))
+                { error = Lang.T("Non trovo il file ", "I can’t find the file ") + System.IO.Path.GetFileName(full) + "."; return null; }
+                return full;
+            }
+            var found = Places.Search(name, Places.Roots());
+            if (found.Count == 0)
+            {
+                error = Lang.T("Non trovo un file «", "I can’t find a file “") + name +
+                        Lang.T("» in Documenti, Desktop, Download o OneDrive. Per crearne uno di’ «crea un file excel ", "” in Documents, Desktop, Downloads or OneDrive. To make one, say “create an Excel file ") +
+                        name + Lang.T("».", "”.");
+                return null;
+            }
+            if (found.Count > 1)
+            {
+                error = Lang.T("Ho trovato più file: ", "I found several files: ") + Places.Choices(found) + Lang.T(". Dimmi quale, con il nome completo.", ". Tell me which one, with its full name.");
+                return null;
+            }
+            return Places.Allowed(found[0], profile, out error);
+        }
+
+        // Runs on the job thread. Classic Outlook's Drafts, otherwise a .eml file in Documents\LucyAI\Bozze.
+        private static string SaveDraft(Job job, string to, string subject, string body, bool plain)
+        {
+            to = (to ?? "").Trim();
+            string forWhom = to.Length > 0 ? Lang.T(" per ", " for ") + to : "";
+            var draft = OutlookDrafts.Save(job, to, subject, body);
+            string text;
+            if (draft != null)
+            {
+                job.Data = MiniJson.Map("job", job.Id, "where", "outlook", "to", draft.To, "subject", subject);
+                text = Lang.T("Ho finito: la bozza", "Done: the draft") + forWhom +
+                       Lang.T(" è in Outlook, cartella Bozze. Non l’ho inviata.", " is in Outlook, in the Drafts folder. I didn’t send it.");
+                if (draft.Note == "ambiguous")
+                    text += Lang.T(" Ci sono più contatti con quel nome, quindi ho lasciato vuoto il destinatario.", " Several contacts have that name, so I left the recipient empty.");
+                else if (draft.Note == "unknown")
+                    text += Lang.T(" Non trovo l’indirizzo di ", " I can’t find the address of ") + to + Lang.T(": aggiungilo tu.", ": please add it.");
+            }
+            else
+            {
+                job.Check();
+                var addresses = Eml.Addresses(to);
+                string path = Eml.Save(addresses, subject, body, DateTime.Now, Eml.Folder);
+                job.Data = MiniJson.Map("job", job.Id, "where", "eml", "path", path, "to", addresses == null ? "" : String.Join(", ", addresses.ToArray()), "subject", subject);
+                text = Lang.T("Ho finito: la bozza", "Done: the draft") + forWhom + Lang.T(" è in Documenti\\LucyAI\\Bozze (", " is in Documents\\LucyAI\\Bozze (") +
+                       System.IO.Path.GetFileName(path) + Lang.T("): doppio clic per aprirla nella tua posta. Non l’ho inviata.", "): double-click it to open it in your mail app. I didn’t send it.");
+                if (to.Length > 0 && addresses == null) text += Lang.T(" Il destinatario l’ho lasciato vuoto: aggiungilo tu.", " I left the recipient empty: please add it.");
+            }
+            if (plain) text += Lang.T(" È una bozza semplice fatta con le tue parole: rileggila.", " It’s a simple draft made from your words: read it over.");
+            return text;
+        }
+
+        private static string SheetDone(Job job, string path, List<List<object>> rows, SheetOutcome outcome, bool plain)
+        {
+            int width;
+            Sheets.Grid(rows, out width);
+            string file = System.IO.Path.GetFileName(path);
+            job.Data = MiniJson.Map("job", job.Id, "file", path, "sheet", outcome.Sheet, "range", outcome.Address, "rows", rows.Count, "columns", width,
+                                    "saved", outcome.Where != "open", "table", outcome.Formatted);
+            string text;
+            if (outcome.Where == "csv")
+                text = Lang.T("Ho finito: ho scritto ", "Done: I wrote ") + rows.Count + Lang.T(" righe nel file ", " rows to the file ") + file + ".";
+            else
+                text = Lang.T("Ho finito: la tabella è nel file ", "Done: the table is in the file ") + file + Lang.T(", foglio ", ", sheet ") + outcome.Sheet +
+                       Lang.T(", celle ", ", cells ") + outcome.Address + ".";
+            if (outcome.Where == "open")
+                text += Lang.T(" Il file è aperto: non l’ho salvato, salvalo tu quando vuoi.", " The file is open, so I didn’t save it: save it when you like.");
+            else if (outcome.Backup.Length > 0)
+                text += Lang.T(" Ho tenuto una copia di prima.", " I kept a copy of the previous version.");
+            if (plain) text += Lang.T(" Ho messo solo le intestazioni: il contenuto aggiungilo tu.", " I only put in the headers: add the content yourself.");
+            return text;
+        }
+
+        // Asks for the content on the desktop thread and waits on the job thread. Null when there is none.
+        private string ComposeWait(Job job, string requestJson)
+        {
+            string answer = null;
+            using (var done = new ManualResetEvent(false))
+            {
+                dispatcher.BeginInvoke(new Action(delegate {
+                    try { Compose(requestJson, delegate(string reply) { answer = reply; try { done.Set(); } catch (ObjectDisposedException) { } }); }
+                    catch (Exception) { try { done.Set(); } catch (ObjectDisposedException) { } }
+                }));
+                WaitHandle.WaitAny(new[] { done, job.Stopped }, TimeSpan.FromSeconds(ComposeSeconds));
+            }
+            job.Check();
+            return answer;
+        }
+
+        // The content of a draft or table, written by the local model (or the optional external brain) in its
+        // own short-lived worker. Null when there is no model or it failed: the job then uses the user's own words.
+        private void Compose(string requestJson, Action<string> done)
+        {
+            Voice.Compose(requestJson, delegate(string reply) {
+                string json = null;
+                if (reply != null && reply.StartsWith("composed "))
+                {
+                    try { json = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(reply.Substring(9).Trim())); }
+                    catch (FormatException) { json = null; }
+                }
+                done(json);
+            });
+        }
+
+        private void StartJob(Job job)
+        {
+            bool waiting = Jobs.Busy;
+            if (!Enqueue(job, null))
+            {
+                Reply(Lang.T("Ho già " + JobRunner.MaxQueued + " lavori in coda: aspetta che ne finisca qualcuno.",
+                             "I already have " + JobRunner.MaxQueued + " jobs waiting: wait until some are done."));
+                return;
+            }
+            Reply(Lang.T("Ci penso io in background, continua pure. Ti avviso qui quando ho finito.",
+                         "I’ll do it in the background, carry on. I’ll tell you here when I’m done.") +
+                  (waiting ? Lang.T(" Prima finisco il lavoro in corso.", " I’ll finish the current job first.") : ""));
+        }
+
+        private bool Enqueue(Job job, Action<Job> after)
+        {
+            job.Finished = delegate(Job done) {
+                JobFinished(done);
+                if (after != null) after(done);
+            };
+            return Jobs.Enqueue(job);
+        }
+
+        // On the desktop thread. Never answers a waiting external assistant through Reply.
+        private void JobFinished(Job job)
+        {
+            if (disposed) return;
+            string file = job.Data == null ? "" : System.IO.Path.GetFileName(MiniJson.Str(job.Data, "file") ?? MiniJson.Str(job.Data, "where") ?? "");
+            object rows, columns;
+            int cells = job.Data != null && job.Data.TryGetValue("rows", out rows) && rows is int && job.Data.TryGetValue("columns", out columns) && columns is int ? (int)rows * (int)columns : 0;
+            // Kind, file name and cell count only: never the mail or the cells.
+            ActionLog.Append(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) + "\t" + Actions.Key(mode) +
+                "\tbackground\t" + job.Kind + "\t" + Target.Clean(file) + (cells > 0 ? " " + cells + " cells" : "") + "\t" + job.State.ToString().ToLowerInvariant());
+            string text = job.State == JobState.Done ? job.Result :
+                          job.State == JobState.Failed ? Lang.T("Non ho finito «", "I couldn’t finish “") + job.Title + Lang.T("»: ", "”: ") + job.Result :
+                          Lang.T("Ho annullato «", "I cancelled “") + job.Title + Lang.T("».", "”.");
+            chat.Add(false, text);
+            if (!chat.IsVisible) Notify(text);
+            bool writing = typed && chat.IsVisible;
+            // Never over the microphone or a request the voice worker is handling.
+            if (job.State != JobState.Cancelled && !writing && !voice.Active) voice.Speak(text, false);
+        }
+
+        private string DescribeJobs()
+        {
+            var active = jobs == null ? new List<Job>() : jobs.Active();
+            string text;
+            if (active.Count == 0)
+            {
+                var recent = jobs == null ? new List<Job>() : jobs.Recent();
+                text = Lang.T("Non sto facendo lavori in background.", "I’m not doing any background work.");
+                if (recent.Count > 0)
+                    text += Lang.T(" L’ultimo, «", " The last one, “") + recent[0].Title + Lang.T("», è ", "”, ") + StateWord(recent[0].State) + ".";
+            }
+            else
+            {
+                text = Lang.T("Sto facendo «", "I’m working on “") + active[0].Title + Lang.T("»", "”");
+                if (active.Count > 1)
+                {
+                    var waiting = new List<string>();
+                    for (int i = 1; i < active.Count; i++) waiting.Add(active[i].Title);
+                    text += Lang.T(". In coda: ", ". Waiting: ") + String.Join(", ", waiting.ToArray());
+                }
+                text += Lang.T(". Ctrl + Alt + X lo ferma.", ". Ctrl + Alt + X stops it.");
+            }
+            if (mission != null) text += Lang.T(" Intanto ti aiuto con: ", " Meanwhile I’m helping you with: ") + mission.Goal + ".";
+            return text;
+        }
+
+        private static string StateWord(JobState state)
+        {
+            switch (state)
+            {
+                case JobState.Done: return Lang.T("finito", "done");
+                case JobState.Failed: return Lang.T("non riuscito", "failed");
+                case JobState.Cancelled: return Lang.T("annullato", "cancelled");
+                case JobState.Running: return Lang.T("in corso", "running");
+                default: return Lang.T("in coda", "waiting");
+            }
+        }
+
+        // MCP: draft_email, excel_read, excel_write, background_status. Same path rules, limits and mode
+        // rule as spoken requests. The call waits for the job up to McpJobSeconds, then answers "started".
+        private void McpJob(string tool, IDictionary<string, object> args, Action<Dictionary<string, object>> reply)
+        {
+            string invalid = JobArgs.Validate(tool, args);
+            if (invalid != null) { reply(McpHost.Error(invalid)); return; }
+            if (tool == "background_status")
+            {
+                var items = new List<object>();
+                if (jobs != null)
+                {
+                    foreach (var job in jobs.Active()) items.Add(JobMap(job));
+                    foreach (var job in jobs.Recent()) items.Add(JobMap(job));
+                }
+                reply(McpHost.Ok(DescribeJobs(), MiniJson.Map("jobs", items)));
+                return;
+            }
+            string error;
+            if (tool == "draft_email")
+            {
+                string to = Eml.Line(MiniJson.Str(args, "to") ?? ""), subject = Eml.Line(MiniJson.Str(args, "subject")), body = MiniJson.Str(args, "body");
+                var job = new Job("email", to.Length > 0 ? Lang.T("Bozza mail a ", "Mail draft to ") + to : Lang.T("Bozza mail", "Mail draft"));
+                job.Work = delegate(Job self) { return SaveDraft(self, to, subject, body, false); };
+                External(job.Title);
+                StartMcpJob(job, reply);
+                return;
+            }
+            string sheet = MiniJson.Str(args, "sheet") ?? "";
+            if (tool == "excel_read")
+            {
+                string path = ResolveSheet(MiniJson.Str(args, "file"), false, false, out error);
+                if (path == null) { reply(McpHost.Error(error)); return; }
+                string range = MiniJson.Str(args, "range") ?? "";
+                var job = new Job("read", Lang.T("Lettura di ", "Reading ") + System.IO.Path.GetFileName(path));
+                job.Work = delegate(Job self) {
+                    var outcome = ExcelFiles.Read(self, path, sheet, range);
+                    var values = new List<object>();
+                    foreach (var line in outcome.Values) values.Add(line);
+                    self.Data = MiniJson.Map("job", self.Id, "file", path, "sheet", outcome.Sheet, "range", outcome.Address, "values", values);
+                    return outcome.Sheet + "!" + outcome.Address + ": " + MiniJson.Write(values);
+                };
+                External(job.Title);
+                StartMcpJob(job, reply);
+                return;
+            }
+            // excel_write
+            if (mode == Mode.Observe) { reply(McpHost.Error("Lucy is in Observe mode, so she does not change files. Ask the user to switch to Guide me or Act.")); return; }
+            object raw, table;
+            args.TryGetValue("rows", out raw);
+            var rows = Sheets.Rows(raw, out error);
+            if (rows == null) { reply(McpHost.Error(error)); return; }
+            string target = ResolveSheet(MiniJson.Str(args, "file"), false, true, out error);
+            if (target == null) { reply(McpHost.Error(error)); return; }
+            bool asTable = args.TryGetValue("as_table", out table) && table is bool && (bool)table && !target.EndsWith(".csv", StringComparison.OrdinalIgnoreCase);
+            var task = new SheetTask { Path = target, Sheet = sheet, Cell = MiniJson.Str(args, "cell") ?? "", Rows = rows, AsTable = asTable, IsNew = !System.IO.File.Exists(target) };
+            var write = new Job("sheet", Lang.T("Tabella in ", "Table in ") + System.IO.Path.GetFileName(target));
+            write.Work = delegate(Job self) { return SheetDone(self, target, rows, ExcelFiles.Write(self, task), false); };
+            External(write.Title);
+            StartMcpJob(write, reply);
+        }
+
+        private static Dictionary<string, object> JobMap(Job job)
+        {
+            var map = MiniJson.Map("id", job.Id, "title", job.Title, "kind", job.Kind, "state", job.State.ToString().ToLowerInvariant());
+            if (job.State != JobState.Queued && job.State != JobState.Running) map["result"] = job.Result;
+            return map;
+        }
+
+        private void StartMcpJob(Job job, Action<Dictionary<string, object>> reply)
+        {
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(McpJobSeconds) };
+            timer.Tick += delegate {
+                timer.Stop();
+                reply(McpHost.Ok("Started as background job " + job.Id + "; it is still " + job.State.ToString().ToLowerInvariant() +
+                                 ". Call background_status for the result.", MiniJson.Map("job", job.Id, "state", job.State.ToString().ToLowerInvariant())));
+            };
+            Action<Job> after = delegate(Job done) {
+                timer.Stop();
+                var data = done.Data ?? MiniJson.Map("job", done.Id);
+                data["state"] = done.State.ToString().ToLowerInvariant();
+                reply(done.State == JobState.Done ? McpHost.Ok(done.Result, data) :
+                      McpHost.Error(done.State == JobState.Cancelled ? "The user cancelled the job." : done.Result));
+            };
+            if (!Enqueue(job, after)) { reply(McpHost.Error("Lucy already has " + JobRunner.MaxQueued + " background jobs waiting; try again later.")); return; }
+            timer.Start();
+        }
+
         public void Dispose()
         {
             if (disposed) return;
             disposed = true;
             StopWatching();
+            taskTimer.Stop();
             recordTimer.Stop();
+            if (jobs != null) jobs.Dispose();
             mcp.Dispose();
+            if (brainDialog != null) brainDialog.Close();
             voice.Dispose();
             localModel.Dispose();
             if (canTalk) Native.UnregisterHotKey(overlay.Handle, TalkKey);

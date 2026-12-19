@@ -12,7 +12,6 @@ namespace LucyAI
             System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "it";
         internal static string T(string it, string en) { return English ? en : it; }
         internal static string Primary { get { return T("if_sara", "af_heart"); } }
-        internal static string Secondary { get { return T("im_nicola", "am_michael"); } }
     }
 
     internal static class SpeechText
@@ -52,8 +51,12 @@ namespace LucyAI
         internal bool Duplex;
         internal bool Ready { get { return File.Exists(Python) && File.Exists(Path.Combine(Root, "models", "ready")); } }
         internal bool Active { get; private set; }
-        // Optional Level-1 planner: only when the user created models\llm.json for a local server.
-        internal bool Planner { get { return Ready && File.Exists(Path.Combine(Root, "models", "llm.json")); } }
+        // Optional Level-1 planner: when the user created models\llm.json for a local server, or (1.0) turned on
+        // an external brain (Program keeps ExternalBrain in step with %APPDATA%\LucyAI\brain.json).
+        internal bool Planner { get { return Ready && (ExternalBrain || File.Exists(Path.Combine(Root, "models", "llm.json"))); } }
+        internal bool ExternalBrain;
+        // brain.py may take up to 80 s with an external brain (its timeout, then the local fallback).
+        internal const int ThinkSeconds = 45, ExternalThinkSeconds = 90;
 
         internal Voice(Action<string> handler)
         {
@@ -98,7 +101,8 @@ namespace LucyAI
                     string result = e.Data == null ? "error process" : e.Data.Substring(prefix.Length);
                     if (result == "done" || result == "silence" || result.StartsWith("text ") ||
                         result.StartsWith("error") || result == "plan-none" || result.StartsWith("plan ") ||
-                        result == "ocr-none" || result.StartsWith("ocr ") || result == "seen-none" || result.StartsWith("seen "))
+                        result == "ocr-none" || result.StartsWith("ocr ") || result == "seen-none" || result.StartsWith("seen ") ||
+                        result == "probe ok" || result.StartsWith("probe-none"))
                     {
                         Active = false;
                         watchdog.Stop();
@@ -126,7 +130,15 @@ namespace LucyAI
         // Replies with "plan <base64 json>" or "plan-none"; the worker never acts on the PC.
         internal void Think(string request)
         {
-            Send("think " + Convert.ToBase64String(Encoding.UTF8.GetBytes(request)));
+            Send("think " + Convert.ToBase64String(Encoding.UTF8.GetBytes(request)), ExternalBrain ? ExternalThinkSeconds : ThinkSeconds);
+        }
+
+        // 1.0: the external brain dialog's Test. Replies "probe ok" or "probe-none <code>". The key travels only over the worker's stdin pipe and is never echoed.
+        internal void Probe(string url, string model, string key)
+        {
+            string json = "{\"url\":" + Json.Quote(url ?? "") + ",\"model\":" + Json.Quote(model ?? "") +
+                (String.IsNullOrEmpty(key) ? "" : ",\"key\":" + Json.Quote(key)) + "}";
+            Send("probe " + Convert.ToBase64String(Encoding.UTF8.GetBytes(json)));
         }
 
         // OCR fallback (voice\ocr.py): replies "ocr <base64 json {"lines":[...]}>" or "ocr-none".
@@ -139,7 +151,49 @@ namespace LucyAI
         // Optional vision (voice\brain.py describe): replies "seen <base64 json {"say":...}>" or "seen-none".
         internal void See(string png, string lang, string question)
         {
-            Send("see " + Capture64(png, lang, question));
+            Send("see " + Capture64(png, lang, question), ExternalBrain ? ExternalThinkSeconds : ThinkSeconds);
+        }
+
+        // Background writing (voice\brain.py compose): request is the JSON {"kind":"email"|"table"|"text",...}.
+        // Runs in its own short-lived worker, so it never stops listening or speaking. done gets exactly once
+        // "composed <base64 json>" or "compose-none <no-model|invalid|timeout|refused>", on the caller's
+        // SynchronizationContext when it has one (the UI thread), otherwise on a pool thread.
+        internal static void Compose(string request, Action<string> done)
+        {
+            var context = System.Threading.SynchronizationContext.Current;
+            ComposeAsync(request).ContinueWith(task => {
+                string reply = task.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ?
+                    task.Result : "compose-none invalid";
+                if (context == null) done(reply); else context.Post(delegate { done(reply); }, null);
+            }, System.Threading.Tasks.TaskScheduler.Default);
+        }
+
+        internal static System.Threading.Tasks.Task<string> ComposeAsync(string request)
+        {
+            return System.Threading.Tasks.Task.Run(delegate {
+                if (!File.Exists(Python) || !File.Exists(Path.Combine(Root, "models", "llm.json")))
+                    return "compose-none no-model";
+                var info = new ProcessStartInfo(Python, @"-I -u voice\worker.py --compose") {
+                    WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true,
+                    RedirectStandardInput = true, RedirectStandardOutput = true
+                };
+                Process process = null;
+                try
+                {
+                    process = Process.Start(info);
+                    process.StandardInput.WriteLine("1 compose " + Convert.ToBase64String(Encoding.UTF8.GetBytes(request ?? "")));
+                    process.StandardInput.Close();
+                    var line = process.StandardOutput.ReadLineAsync();
+                    // The worker's own budget is 150 s; this is the last resort.
+                    if (!line.Wait(TimeSpan.FromSeconds(170))) return "compose-none timeout";
+                    string result = line.Result;
+                    return result != null && (result.StartsWith("1 composed ", StringComparison.Ordinal) ||
+                        result.StartsWith("1 compose-none ", StringComparison.Ordinal)) ?
+                        result.Substring(2) : "compose-none invalid";
+                }
+                catch (Exception) { return "compose-none no-model"; }
+                finally { CloseProcess(ref process); }
+            });
         }
 
         private static string Capture64(string png, string lang, string question)
@@ -149,13 +203,14 @@ namespace LucyAI
             return Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
         }
 
-        private void Send(string command)
+        private void Send(string command, int seconds = ThinkSeconds)
         {
             Stop();
             try
             {
                 StartEngine();
                 Active = true;
+                watchdog.Interval = TimeSpan.FromSeconds(seconds);
                 watchdog.Start();
                 engine.StandardInput.WriteLine(ticket + " " + command);
             }

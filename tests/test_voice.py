@@ -11,12 +11,11 @@ from voice import worker
 
 class VoiceTests(unittest.TestCase):
     def test_voice_language(self):
-        for name in ("if_sara", "im_nicola"):
-            self.assertEqual(worker.language(name), "it")
-        for name in ("af_heart", "am_michael"):
-            self.assertEqual(worker.language(name), "en-us")
-        with self.assertRaises(ValueError):
-            worker.language("unknown")
+        self.assertEqual(worker.language("if_sara"), "it")
+        self.assertEqual(worker.language("af_heart"), "en-us")
+        for name in ("unknown", "im_nicola", "am_michael"):  # Lucy speaks only with female voices.
+            with self.assertRaises(ValueError):
+                worker.language(name)
 
     def test_cancel_before_microphone(self):
         cancel = threading.Event()
