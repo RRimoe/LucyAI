@@ -228,7 +228,10 @@ class SmallModelTests(unittest.TestCase):
     def test_request_for_small_models(self):
         self.ask('{"action":"answer","say":"ok"}')
         sent = Model.seen[0]
-        self.assertEqual(sent["response_format"], {"type": "json_object"})
+        # 1.1: the schema of this request, so the local grammar allows only valid replies.
+        self.assertEqual(sent["response_format"]["type"], "json_schema")
+        self.assertEqual(sent["response_format"]["json_schema"]["name"], "lucy_plan")
+        self.assertEqual(sent["response_format"]["json_schema"]["schema"], brain.plan_schema(brain.sanitize(REQUEST)))
         self.assertEqual(sent["chat_template_kwargs"], {"enable_thinking": False})
         system = sent["messages"][0]["content"]
         self.assertIn("Italian", system)

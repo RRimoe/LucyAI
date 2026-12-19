@@ -7,7 +7,9 @@ using System.Text;
 //
 // %APPDATA%\LucyAI\brain.json, written only here and read by voice\brain.py:
 //   {"mode": "local"|"external", "url": "https://.../v1" or "http://127.0.0.1:11434/v1",
-//    "model": "...", "consent": "2026-12-19", "vision": false}
+//    "model": "...", "consent": "2026-12-19", "vision": false, "escalate": false}
+// 1.1 brain: "escalate": true keeps the local model first; brain.py asks the external brain only when the
+// local plan is unsure, invalid twice or the task is stuck, and says so ("brain escalated").
 // The API key is never in that file, in settings.json, in MCP output or in an exception: it is in
 // %APPDATA%\LucyAI\brain.key, DPAPI-encrypted for the current Windows user (purpose "LucyAI.brain.v1"),
 // and only voice\brain.py decrypts it, to send it as an Authorization header to that url.
@@ -30,6 +32,7 @@ namespace LucyAI
         internal string Model = "";
         internal string Consent = "";
         internal bool Vision;
+        internal bool Escalate;         // 1.1 brain: local first, external only when needed.
 
         internal static string Folder
         {
@@ -39,8 +42,11 @@ namespace LucyAI
         internal static string FilePath { get { return Path.Combine(Folder, "brain.json"); } }
         internal static string KeyPath { get { return Path.Combine(Folder, "brain.key"); } }
 
-        // External mode is on and complete: a valid url, a model and the user's consent.
-        internal bool Active { get { return Mode == External && Configured; } }
+        // External mode is on and complete: a valid url, a model and the user's consent, and the external
+        // brain answers first. 1.1 brain: with Escalate the local model answers first (Escalating).
+        internal bool Active { get { return Mode == External && Configured && !Escalate; } }
+
+        internal bool Escalating { get { return Mode == External && Configured && Escalate; } }
 
         // Enough saved to switch to external with one click.
         internal bool Configured { get { return NormalizeUrl(Url) != null && Model.Length > 0 && Consent.Length > 0; } }
@@ -58,6 +64,7 @@ namespace LucyAI
             if (values.TryGetValue("model", out value)) config.Model = CleanModel(value);
             if (values.TryGetValue("consent", out value)) config.Consent = CleanConsent(value);
             if (values.TryGetValue("vision", out value)) config.Vision = value == "true";
+            if (values.TryGetValue("escalate", out value)) config.Escalate = value == "true";
             if (values.TryGetValue("mode", out value) && value == External && config.Configured) config.Mode = External;
             return config;
         }
@@ -73,7 +80,8 @@ namespace LucyAI
                 "  \"url\": " + Json.Quote(Url) + ",\n" +
                 "  \"model\": " + Json.Quote(Model) + ",\n" +
                 "  \"consent\": " + Json.Quote(Consent) + ",\n" +
-                "  \"vision\": " + (Vision ? "true" : "false") + "\n" +
+                "  \"vision\": " + (Vision ? "true" : "false") + ",\n" +
+                "  \"escalate\": " + (Escalate ? "true" : "false") + "\n" +
                 "}\n";
         }
 

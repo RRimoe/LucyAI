@@ -37,8 +37,10 @@ class FakeModel:
     def __init__(self, *replies):
         self.replies, self.calls = list(replies), []
 
-    def __call__(self, config, conversation, deadline, tokens=160, timeout=None, meta=None, reserve=None):
-        self.calls.append({"messages": [dict(m) for m in conversation], "tokens": tokens, "timeout": timeout})
+    def __call__(self, config, conversation, deadline, tokens=160, timeout=None, meta=None, reserve=None,
+                 response_format=None):
+        self.calls.append({"messages": [dict(m) for m in conversation], "tokens": tokens, "timeout": timeout,
+                           "response_format": response_format})
         reply = self.replies.pop(0)
         if isinstance(reply, BaseException):
             raise reply

@@ -1056,6 +1056,14 @@ namespace LucyAI
                 return true;
             }
             if (message == "brain external") { brainWarned = false; return true; }
+            if (message == "brain escalated") // 1.1 brain: the local model is unsure or stuck; the external brain is asked.
+            {
+                if (session.Paused) return true;
+                string asking = Lang.T("Chiedo al cervello esterno…", "Asking the external brain…");
+                chat.Add(false, asking);
+                overlay.Message("LUCY", app, asking, Lang.T("Cervello esterno · ", "External brain · ") + brain.Host, 40);
+                return true;
+            }
             int eta = Voice.Eta(message); // speed (1.0.1): Voice already moved its watchdog; the chat waits as long.
             if (eta > 0)
             {
@@ -1714,7 +1722,7 @@ namespace LucyAI
             // The model may ask to press a control; only Act mode and an action request let it through
             // the same gate as spoken commands. Everything else is downgraded to pointing. A task the
             // user handed over ("fallo tu") presses each step, still through the Act mode gate.
-            bool hands = step && mission.Hands && mode != Mode.Observe;
+            bool hands = step && mission.Hands && mode != Mode.Observe && !Unsure(plan); // 1.1 brain: never act when unsure
             if (hands || (action == "invoke" && ponderingAct && mode == Mode.Act))
             {
                 var invoke = NewPlan(Verb.Invoke, element.Name);
@@ -1725,6 +1733,13 @@ namespace LucyAI
             }
             if (step) mission.Begin("highlighted", element);
             StartGuide(element, say);
+        }
+
+        // 1.1 brain: the model said "confidence":"low". brain.py already turned invoke into highlight.
+        private static bool Unsure(Dictionary<string, string> plan)
+        {
+            string confidence;
+            return plan.TryGetValue("confidence", out confidence) && confidence == "low";
         }
 
         // 1.0 hands from the model: type, keys, open, wait. The same gates as spoken commands: Observe
@@ -1767,6 +1782,7 @@ namespace LucyAI
             // Like "invoke": only an action request in Act mode, or a task handed over, lets the model act.
             bool hands = step && mission.Hands && mode != Mode.Observe;
             Mode effective = hands ? Mode.Act : mode == Mode.Act && !ponderingAct ? Mode.Guide : mode;
+            if (Unsure(plan) && effective == Mode.Act) effective = Mode.Guide; // 1.1 brain: never act when unsure
             if (effective == Mode.Act && !Prepare(hand)) return;
             Propose(hand, say, effective);
         }

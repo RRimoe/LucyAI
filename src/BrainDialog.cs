@@ -26,7 +26,7 @@ namespace LucyAI
 
         private readonly TextBox url, model;
         private readonly PasswordBox key;
-        private readonly CheckBox vision, consent;
+        private readonly CheckBox vision, consent, escalate;
         private readonly TextBlock consentText, result, keyNote;
         private readonly Button test, save, removeKey;
         private bool hasKey, dropKey;
@@ -98,6 +98,11 @@ namespace LucyAI
             vision = new CheckBox { IsChecked = current.Vision, Foreground = Ink, FontSize = 12, Margin = new Thickness(0, 10, 0, 0),
                                     Content = Lang.T("Il modello vede le immagini («cosa vedi?» usa anche lui)", "The model can see images (“what do you see?” uses it too)") };
             body.Children.Add(vision);
+            // 1.1 brain: the local model first; the external brain only when it is unsure or stuck.
+            escalate = new CheckBox { IsChecked = current.Escalate, Foreground = Ink, FontSize = 12, Margin = new Thickness(0, 6, 0, 0),
+                                      Content = Lang.T("Usa prima il modello locale: chiedi a questo solo quando è incerto o bloccato",
+                                                       "Use the local model first: ask this one only when it is unsure or stuck") };
+            body.Children.Add(escalate);
 
             consentText = new TextBlock { Foreground = Ink, FontSize = 12, TextWrapping = TextWrapping.Wrap, LineHeight = 17 };
             consent = new CheckBox { Foreground = Ink, FontSize = 12, Margin = new Thickness(0, 8, 0, 0),
@@ -197,7 +202,7 @@ namespace LucyAI
             if (typed != null && BrainConfig.CleanKey(typed) == null) { ShowTest(Lang.T("La chiave contiene spazi o caratteri non validi.", "The key has spaces or invalid characters."), false); return; }
             var config = new BrainConfig {
                 Mode = BrainConfig.External, Url = BrainConfig.NormalizeUrl(url.Text) ?? "", Model = BrainConfig.CleanModel(model.Text),
-                Consent = BrainConfig.Today(), Vision = vision.IsChecked == true
+                Consent = BrainConfig.Today(), Vision = vision.IsChecked == true, Escalate = escalate.IsChecked == true
             };
             if (!config.Configured || consent.IsChecked != true) return;
             var handler = Saved;

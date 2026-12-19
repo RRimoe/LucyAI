@@ -48,6 +48,13 @@ namespace LucyAI
 
         internal int Number { get { return History.Count + 1; } }
 
+        // 1.1 brain: the last two steps were the same (same step, same outcome): the planner is going in
+        // circles. brain.py then asks the external brain, when the user allowed it, and says so.
+        internal bool Stuck
+        {
+            get { return History.Count >= 2 && History[History.Count - 1] == History[History.Count - 2]; }
+        }
+
         internal bool Expired(DateTime now)
         {
             return History.Count >= MaxSteps || now - Started > Limit;
@@ -145,6 +152,7 @@ namespace LucyAI
             // 1.0: which control has the keyboard focus, so the model knows where typing goes.
             if (snapshot != null && !String.IsNullOrEmpty(snapshot.Focused))
                 extra.Append(",\"focused\":").Append(Json.Quote(snapshot.Focused));
+            if (Stuck) extra.Append(",\"stuck\":true"); // 1.1 brain
             extra.Append(",\"step\":").Append(Math.Min(Number, MaxSteps)).Append('}');
             // 1.0.1 speed: the controls that matter for the goal first, at most MissionElements of them.
             var context = new StringBuilder(Goal).Append(' ').Append(words ?? "");

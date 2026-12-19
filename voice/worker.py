@@ -172,7 +172,8 @@ def planner():
 def brain_status(module, cancel, ticket):
     """1.0 external brain: "brain external-failed" as soon as it fails (the desktop may start the local model
     for the fallback and tells the user once), "brain external" when it answered. Nothing for the local model.
-    1.0.1: "brain eta <seconds>" before a plan, so the desktop's watchdog waits as long as the plan may take."""
+    1.0.1: "brain eta <seconds>" before a plan, so the desktop's watchdog waits as long as the plan may take.
+    1.1: "brain escalated" when the local model was unsure or stuck and the external brain is asked."""
     if hasattr(module, "on_status"):
         module.on_status = lambda state: None if cancel.is_set() or state == "external" else emit(ticket, "brain " + state)
     if hasattr(module, "on_eta"):
