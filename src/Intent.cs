@@ -59,6 +59,10 @@ namespace LucyAI
             "mode:observe", @"(?:(?:modalita|modo) osserva|solo osserva|osserva(?: soltanto| e basta| solo)?|observe(?: mode| only)?|just observe|watch only|only watch)",
             "mode:guide", @"(?:(?:modalita|modo) guid(?:ami|a)|guidami|guide(?: me)?(?: mode)?)",
             "mode:act", @"(?:(?:modalita|modo) (?:agisci|azione)|agisci|act(?: mode)?|action mode|act for me)",
+            // 0.6 multi-step tasks: hand the rest over, hold on, carry on.
+            "takeover:", @"(?:(?:vabbe|va be|va bene|ok|okay|dai|allora) )?(?:fallo tu|fai tu|fallo te|fai te|pensaci tu|continua tu|finisci tu|fallo per me|do it for me|you do it|you do the rest|do the rest|take over|you take over|finish it|finish it for me)",
+            "wait:", @"(?:aspetta|aspetta un attimo|un attimo|un momento|fermati un attimo|wait|wait a moment|wait a second|hold on|one moment|just a moment)",
+            "continue:", @"(?:continua|continuiamo|vai avanti|andiamo avanti|prosegui|proseguiamo|e poi|poi|continue|go on|keep going|carry on|next|next step|what next|e adesso|e ora)",
             "yes:", @"(?:si|si grazie|si procedi|si conferma|si vai|conferma|confermo|procedi|vai pure|fallo|fallo pure|yes|yes please|yeah|confirm|go ahead|yes go ahead|do it)",
             "no:", @"(?:no|no grazie|non farlo|non lo fare|no thanks|no thank you|don t|dont|do not|don t do it)"
         };
@@ -173,6 +177,38 @@ namespace LucyAI
                 return target.Length == 0 ? new Intent("unknown", "") : new Intent("guide", target);
             }
             return new Intent("unknown", "");
+        }
+
+        // 0.6: "come faccio a…" / "how do I…" asks for a procedure, possibly in several steps.
+        private static readonly Regex HowTo = new Regex(@"^(?:come (?:faccio|posso|devo|si fa|si puo|potrei|si)|how (?:do|can|should|would) (?:i|you|we|one)) ");
+
+        internal static bool IsHowTo(string text)
+        {
+            string s = Normalize(text);
+            s = Regex.Replace(s, @"^(?:(?:ehi|ciao|hey|hello|hi|ok|okay) )?(?:lucy|luci|lusi) ", "");
+            return HowTo.IsMatch(s);
+        }
+
+        // 0.6, Level 0: "apri Blocco note e ingrandisci" or "scorri giù e poi copia" in one breath.
+        // Split only when every part is on its own an action Lucy knows (open, switch, click, window
+        // and system commands), so names such as "Bianco e nero" stay whole. At most four parts.
+        private static readonly Regex Joint = new Regex(@" (?:e poi|e dopo|poi|dopo|e quindi|quindi|and then|then|e|ed|and) ");
+        private static readonly HashSet<string> Chainable = new HashSet<string>(StringComparer.Ordinal) { "open", "switch", "click", "do" };
+
+        internal static List<Intent> Split(string text)
+        {
+            string s = Normalize(text);
+            s = Regex.Replace(s, @"^(?:(?:ehi|ciao|hey|hello|hi|ok|okay) )?(?:lucy|luci|lusi) ", "");
+            var parts = Joint.Split(s);
+            if (parts.Length < 2 || parts.Length > 4) return null;
+            var intents = new List<Intent>();
+            foreach (string part in parts)
+            {
+                var intent = Parse(part);
+                if (!Chainable.Contains(intent.Kind)) return null;
+                intents.Add(intent);
+            }
+            return intents;
         }
 
         private static Intent Act(string s)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+**Compiti in più passaggi / Multi-step tasks**
+- Comandi composti senza modello: «apri Blocco note e ingrandisci», «clicca Inserisci, poi clicca Grafico» (2–4 azioni, ognuna con le regole della modalità). Compound commands without a model.
+- Con il modello locale, «come faccio a…» diventa una guida passo per passo a ciclo chiuso: dopo ogni passo Lucy rilegge la finestra e chiede solo il passo successivo, con obiettivo e cronologia (nuova risposta `done`). Closed-loop step-by-step guidance with the local model.
+- «Vabbè, fallo tu» / "you do it": Lucy preme il comando indicato e finisce da sola, con le regole di Agisci, anche partendo da Guidami e solo per quel compito. Hand the rest of a task over to Lucy.
+- «Aspetta», «continua» e le correzioni («lo preferisco a torta») fermano, riprendono o ripianificano. Ctrl+Alt+X o il cambio di app chiudono il compito; massimo 8 passi o 5 minuti. Wait, continue and corrections; hard limits.
+
 ## 0.5.1
 
 **Pulizia per la pubblicazione / Clean-up before going public**

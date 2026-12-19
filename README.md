@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, a little desktop cat"></p>
 
-# LucyAI · 0.5.1
+# LucyAI · 0.6.0
 
 **English** · [Italiano](README.it.md)
 
@@ -54,6 +54,8 @@ Right-click Lucy near the clock and open **Lingua / Language** to switch languag
 | Short recap (memory) | “What did I do in the last 10 minutes?” |
 | Memory on, off or forgotten | Tray → **Memoria / Memory** → Off · RAM only · Also on disk · Forget everything |
 | Install optional parts | Tray → **Add-ons / Componenti** |
+| Several actions in one go | “Open Notepad and maximize” · “Click Insert, then click Chart” |
+| A task step by step (local model) | “How do I create a chart?” · “You do it” · “Wait” · “Continue” |
 | Quit | Tray → Quit |
 
 If a shortcut is occupied, use the tray’s delayed actions and switch back to the app within three seconds. The tray also offers a voice preview, mute, an alternate voice and the top-right position. **Interrupt by speaking** is off by default. With it enabled, Lucy listens during replies to voice requests. Use headphones to prevent feedback. Say “Stop” or ask another supported question. The yellow indicator means microphone input is active.
@@ -67,6 +69,17 @@ Ask where a command is and Lucy reads the named buttons, menus, tabs, checkboxes
 Choose a mode from the tray (**Modalità / Mode**) or by voice. **Observe** only answers: asked to act, Lucy says what she would do and touches nothing. **Guide me** (the default) highlights the control and waits for your click, as above; for window and system actions she explains and offers Act mode. **Act** lets Lucy carry out a small, fixed set of actions: press a named control of the active window (through UI Automation, with a click at its centre only if the control offers nothing else), close, minimize, maximize or restore the window, switch to another open window, scroll, go back, copy the selection, change the volume, or open an app **only** from your Start menu shortcuts (plus built-in Calculator, Notepad, Paint, Snipping Tool and Photos). Lucy never types text, runs commands or opens arbitrary paths.
 
 **Safety in Act mode.** Ctrl + Alt + X stops any action at once. Before each step Lucy checks that the same window of the same app is still in front, and if you are moving the mouse or typing she waits briefly and then gives up: your hands always win. Closing a window, and pressing anything named like send, delete, buy, pay, order, publish, sign out, uninstall or “don’t save”, needs a spoken “yes” within 10 seconds. Lucy refuses password fields, apps running as administrator, terminals (for Ctrl + C) and her own windows, and closes windows the polite way (like the title-bar ×), never by ending a process. After each action she checks the result where she can and tells you. Each action is written as one line (time, mode, action, app, control role and name, outcome; never typed text or field contents) to `%LOCALAPPDATA%\LucyAI\actions.log`, kept to about 1 MB; open it from the tray with **Registro azioni / Action log**.
+
+### Tasks in several steps
+
+Many things take more than one click. **Without any model**, say two to four actions in one breath and Lucy does them in order: “Open Notepad and maximize”, “Scroll down and then copy”, “Click Insert, then click Chart”. Each part follows the usual mode rules, so in Guide me mode Lucy highlights one control at a time and waits for your click.
+
+**With the optional local model**, ask how to do something, such as “How do I create a chart?”. Lucy highlights the first control and waits for your click. Then she reads the window again and asks the model for the next step only, with the goal and what has already been done, until the task is finished. You can steer her at any moment:
+
+- “You do it” / “Vabbè, fallo tu”: Lucy presses what she is pointing at and completes the remaining steps herself, with all the Act mode safety rules (sensitive steps still need a spoken “yes”). This works from Guide me mode too, for this task only; never in Observe mode.
+- “Wait” stops and keeps the task; “Continue” goes on.
+- A correction, such as “Actually, I want a pie chart”, updates the goal and plans again.
+- Ctrl + Alt + X, “Stop” or switching to another app ends the task. A task stops by itself after 8 steps or 5 minutes.
 
 ### Read and see
 
@@ -102,4 +115,4 @@ The desktop app is written in current C# and built with the [.NET SDK](https://d
 
 Run `build.cmd test` in an interactive Windows session and `python -m unittest discover -s tests` for device-free speech and installer tests. The voice installer tests synthesis, detection and transcription in memory. Verify actual microphones, speakers, mixed-DPI displays and third-party apps manually. [Windows CI](.github/workflows/windows.yml) runs both on every push, plus the full install with models through manual dispatch or the commit marker `[models]`. Pushing a `v*` tag publishes a release ZIP with [release.yml](.github/workflows/release.yml).
 
-LucyAI is released under the [MIT License](LICENSE). Model weights are downloaded separately and keep their own licenses (Silero VAD MIT, Parakeet CC-BY-4.0, Kokoro Apache-2.0, Qwen Apache-2.0). The next milestone, 0.6, is multi-step tasks.
+LucyAI is released under the [MIT License](LICENSE). Model weights are downloaded separately and keep their own licenses (Silero VAD MIT, Parakeet CC-BY-4.0, Kokoro Apache-2.0, Qwen Apache-2.0). The next milestone, 0.7, makes Lucy an MCP server, so any local or cloud assistant can use her tools with the same safety rules, and adds saved procedures.

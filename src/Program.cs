@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("0.5.1.0")]
-[assembly: AssemblyInformationalVersion("0.5.1")]
+[assembly: AssemblyVersion("0.6.0.0")]
+[assembly: AssemblyInformationalVersion("0.6.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -45,6 +45,12 @@ namespace LucyAI
         private Forms.MenuItem memoryOff, memoryRam, memoryDisk, forgetItem;
         private Mode mode = Mode.Guide;
         private Plan pending;
+        // 0.6 multi-step tasks (Mission.cs): the goal in progress, its next-step timer, the step the
+        // model was asked for and the control the current guide points at ("fallo tu" presses it).
+        private Mission mission;
+        private readonly DispatcherTimer stepTimer = new DispatcherTimer();
+        private bool ponderingMission;
+        private Element guided;
         private bool ponderingAct;
         private ClickWatch watch;
         private IntPtr guideWindow;
@@ -135,7 +141,7 @@ namespace LucyAI
             italianItem = new Forms.MenuItem("Italiano", delegate { Language(false); });
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   0.5.1") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   0.6.0") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(),
@@ -159,6 +165,8 @@ namespace LucyAI
                 DropPending();
                 overlay.Message("LUCY", app, Lang.T("Nessuna conferma: lascio stare.", "No confirmation, so I left it."), "", 4);
             };
+            stepTimer.Interval = TimeSpan.FromMilliseconds(900); // Let the app redraw after a step.
+            stepTimer.Tick += delegate { stepTimer.Stop(); NextStep(); };
             Resume();
             Welcome();
         }
@@ -239,7 +247,7 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  0.5", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  0.6", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 canInspect ? Lang.T("Punta un pulsante e premi Ctrl + Alt + L per riconoscerlo.", "Point to a button and press Ctrl + Alt + L to identify it.")
                            : Lang.T("Scorciatoia occupata. Usa Ispeziona dal menu vicino all’orologio.", "Shortcut in use. Choose Inspect from the tray menu."),
                 canTalk ? Lang.T("Ctrl + Alt + V    ·    Parla con me", "Ctrl + Alt + V    ·    Talk to me") : Lang.T("Ascolta dal menu di Lucy", "Choose Listen from my menu"), 9);
@@ -281,6 +289,9 @@ namespace LucyAI
             if (!force && hwnd == session.Window) return;
             StopGuide();
             DropPending(); // A confirmation belongs to the window it was asked in.
+            // A task survives its own dialogs and windows, not a switch to another app.
+            // Compound commands may open or switch apps on purpose, so only model-led tasks are bound.
+            if (mission != null && mission.Queue == null && Desktop.ProcessId(hwnd) != mission.Pid) EndMission(null);
             seen = null;
             voice.Stop();
             session.Focus(hwnd);
@@ -377,6 +388,7 @@ namespace LucyAI
         {
             executor.Abort();
             DropPending();
+            EndMission(null);
             Quiet();
         }
 
@@ -452,7 +464,32 @@ namespace LucyAI
             try { heard = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.Substring(5))); }
             catch (FormatException) { return; }
             var intent = Intent.Parse(heard);
+            // 0.6: words the task in progress needs, before ending the current guide.
+            switch (intent.Kind)
+            {
+                case "takeover": TakeOver(heard); return;
+                case "wait":
+                    StopGuide();
+                    stepTimer.Stop();
+                    Reply(mission != null ? Lang.T("Va bene, aspetto. Dimmi «continua» quando vuoi.", "Okay, I’ll wait. Say “continue” when you’re ready.")
+                                          : Lang.T("Va bene, aspetto.", "Okay, I’ll wait."));
+                    return;
+                case "continue":
+                    if (mission == null) { Reply(Lang.T("Non c’è un compito in corso. Chiedimi pure.", "There’s no task in progress. Just ask.")); return; }
+                    StopGuide();
+                    NextStep();
+                    return;
+            }
             StopGuide();
+            var chain = Intent.Split(heard);
+            if (chain != null) { StartCompound(chain, heard); return; }
+            // A correction while a model-led task runs: "aspetta, lo preferisco a torta".
+            if (mission != null && mission.Queue == null && voice.Planner && (intent.Kind == "unknown" || intent.Kind == "guide"))
+            {
+                mission.Refine(heard);
+                Perceive(delegate(Snapshot snapshot) { PlanStep(snapshot, heard); });
+                return;
+            }
             switch (intent.Kind)
             {
                 case "inspect": Inspect(true); return;
@@ -471,7 +508,11 @@ namespace LucyAI
                                  "I can read text with “read this text” and remember what happened: “what did the error say?”. " +
                                  "Ctrl + Alt + X always stops me."));
                     return;
-                case "guide": Perceive(delegate(Snapshot snapshot) { GuideTo(snapshot, intent.Argument, heard); }); return;
+                case "guide":
+                    // "Come faccio a…" may take several steps: with the local model, Lucy guides one at a time.
+                    if (voice.Planner && Intent.IsHowTo(heard)) { StartMission(heard, false); return; }
+                    Perceive(delegate(Snapshot snapshot) { GuideTo(snapshot, intent.Argument, heard); });
+                    return;
                 case "list": Perceive(ListCommands); return;
                 case "read": ReadScreen("here", null, heard, null); return;
                 case "read-error": ReadScreen("error", null, heard, null); return;
@@ -483,6 +524,7 @@ namespace LucyAI
                     if (pending == null) { Reply(Lang.T("Va bene.", "Okay.")); return; }
                     ActionLog.Write(pending, "declined");
                     DropPending();
+                    EndMission(null);
                     Reply(Lang.T("Va bene, non lo faccio.", "Okay, I won’t."));
                     return;
                 case "click":
@@ -495,10 +537,114 @@ namespace LucyAI
                 default:
                     Verb verb;
                     if (Actions.FromIntent(intent, out verb)) { Request(verb, intent.Argument); return; }
-                    if (voice.Planner) { Perceive(delegate(Snapshot snapshot) { Think(heard, snapshot, true); }); return; }
+                    if (voice.Planner) { StartMission(heard, true); return; }
                     Reply(NotUnderstood());
                     return;
             }
+        }
+
+        // --- 0.6 multi-step tasks -------------------------------------------------------------
+
+        private void StartMission(string heard, bool mayAct)
+        {
+            EndMission(null);
+            mission = new Mission(heard, Desktop.ProcessId(session.Window), DateTime.UtcNow) { MayAct = mayAct };
+            Perceive(delegate(Snapshot snapshot) { PlanStep(snapshot, heard); });
+        }
+
+        // Level 0: the parts of a compound command, one after the other.
+        private void StartCompound(List<Intent> parts, string heard)
+        {
+            EndMission(null);
+            if (mode == Mode.Observe) { Reply(Lang.T("In modalità Osserva non faccio azioni: ", "In Observe mode I don’t act: ") + parts.Count + Lang.T(" passi richiesti.", " steps asked.")); return; }
+            mission = Mission.Compound(parts, heard, Desktop.ProcessId(session.Window), DateTime.UtcNow);
+            NextStep();
+        }
+
+        // Called when a step ended (the user's click, an action's report) or on "continua".
+        private void NextStep()
+        {
+            stepTimer.Stop();
+            var current = mission;
+            if (current == null || disposed || session.Paused) return;
+            if (current.Expired(DateTime.UtcNow))
+            {
+                EndMission(Lang.T("Mi fermo qui: il compito era troppo lungo. Chiedimi il passo successivo.", "I’ll stop here: that task was too long. Ask me for the next step."));
+                return;
+            }
+            if (current.Queue != null)
+            {
+                if (current.Queue.Count == 0) { mission = null; return; }
+                var intent = current.Queue.Dequeue();
+                current.Step = intent.Kind + " " + intent.Argument;
+                Verb verb;
+                if (intent.Kind == "click")
+                    Perceive(delegate(Snapshot snapshot) {
+                        if (mission != current) return;
+                        if (mode == Mode.Act) ActOn(snapshot, intent.Argument, intent.Argument);
+                        else GuideTo(snapshot, intent.Argument, intent.Argument);
+                    });
+                else if (Actions.FromIntent(intent, out verb)) Request(verb, intent.Argument);
+                else EndMission(null);
+                return;
+            }
+            if (!voice.Planner) { mission = null; return; } // Level 0 has no next step to find.
+            Perceive(delegate(Snapshot snapshot) { if (mission == current) PlanStep(snapshot, ""); });
+        }
+
+        // Level 1: ask the local model for the single next step, with the goal and the steps done.
+        private void PlanStep(Snapshot snapshot, string words)
+        {
+            var current = mission;
+            if (current == null) return;
+            if (snapshot == null) { EndMission(Unreadable()); return; }
+            pondering = snapshot;
+            ponderingAct = current.MayAct || current.Hands;
+            ponderingMission = true;
+            overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"),
+                Lang.T("Passo ", "Step ") + current.Number + "    ·    " + Lang.T("Modello locale", "Local model"), 30);
+            localModel.Start();
+            voice.Think(current.Payload(words, app, snapshot, 12000));
+        }
+
+        // A step finished: remember it and, after a moment, look at the window again.
+        private void StepDone(string outcome)
+        {
+            if (mission == null) return;
+            mission.Record(outcome);
+            stepTimer.Stop();
+            stepTimer.Start();
+        }
+
+        private void EndMission(string say)
+        {
+            stepTimer.Stop();
+            ponderingMission = false;
+            if (mission == null) return;
+            mission = null;
+            if (!String.IsNullOrEmpty(say)) Reply(say);
+        }
+
+        // "Vabbè, fallo tu": Lucy presses what she was pointing at and finishes the task herself,
+        // within the Act mode rules (sensitive steps still need a spoken yes). Never in Observe mode.
+        private void TakeOver(string heard)
+        {
+            if (mode == Mode.Observe) { Reply(Lang.T("In modalità Osserva non tocco nulla.", "In Observe mode I don’t touch anything.")); return; }
+            var target = guided;
+            if (mission == null && target == null) { Reply(Lang.T("Non c’è niente da finire. Dimmi cosa vuoi fare.", "There’s nothing to finish. Tell me what you’d like to do.")); return; }
+            if (mission != null) { mission.Hands = true; mission.MayAct = true; }
+            StopGuide();
+            if (target != null && seen != null && seen.Window == session.Window)
+            {
+                // Without a task, "fallo tu" presses just the control Lucy was pointing at.
+                var invoke = NewPlan(Verb.Invoke, target.Name);
+                invoke.Element = target;
+                if (mission != null) mission.Step = Mission.Describe("pressed", target);
+                Propose(invoke, Lang.T("Va bene, ci penso io.", "Okay, I’ll do it."), Mode.Act);
+                return;
+            }
+            Reply(Lang.T("Va bene, continuo io. Ctrl + Alt + X mi ferma.", "Okay, I’ll take it from here. Ctrl + Alt + X stops me."));
+            if (mission != null && mission.Queue == null && voice.Planner) NextStep();
         }
 
         // 0.5 screen memory (Memory.cs): the mode lives in settings, recording follows pause.
@@ -648,6 +794,7 @@ namespace LucyAI
 
         private void NotFound(List<string> ambiguous, string missing)
         {
+            EndMission(null); // A chain of steps cannot go on without this one.
             if (ambiguous.Count > 1)
                 Reply(Lang.T("Ne vedo più di uno: ", "I see more than one: ") + String.Join(Lang.T(" oppure ", " or "), ambiguous.ToArray()) + ". " +
                       Lang.T("Ripeti con il nome completo.", "Say the full name."));
@@ -674,12 +821,24 @@ namespace LucyAI
         // The one place where a plan meets the mode: describe, highlight, ask, confirm or execute.
         private void Propose(Plan plan, string lead)
         {
-            var gate = Actions.Decide(mode, plan.Verb, Actions.Sensitive(plan));
-            plan.Mode = mode;
+            Propose(plan, lead, mode);
+        }
+
+        // effective: the user's mode, or Act for a task the user handed over with "fallo tu".
+        private void Propose(Plan plan, string lead, Mode effective)
+        {
+            var gate = Actions.Decide(effective, plan.Verb, Actions.Sensitive(plan));
+            plan.Mode = effective;
             switch (gate)
             {
-                case Gate.Highlight: StartGuide(plan.Element, lead); return;
-                case Gate.Describe: case Gate.AskAct: Reply(Actions.Describe(gate, plan.Verb, plan.Label)); return;
+                case Gate.Highlight:
+                    if (mission != null && mission.Step.Length == 0) mission.Step = Mission.Describe("highlighted", plan.Element);
+                    StartGuide(plan.Element, lead);
+                    return;
+                case Gate.Describe: case Gate.AskAct:
+                    EndMission(null); // Nothing will happen, so a chain of steps stops here.
+                    Reply(Actions.Describe(gate, plan.Verb, plan.Label));
+                    return;
                 case Gate.Confirm:
                     StopGuide();
                     pending = plan;
@@ -697,7 +856,8 @@ namespace LucyAI
             var plan = pending;
             if (plan == null) { Reply(Lang.T("Non c’è niente da confermare.", "There’s nothing to confirm.")); return; }
             DropPending();
-            if (mode != Mode.Act) { Reply(Actions.Report(plan.Verb, plan.Label, "refused:mode")); return; }
+            bool handedOver = mission != null && mission.Hands;
+            if (mode == Mode.Observe || (mode != Mode.Act && !handedOver && plan.Mode != Mode.Act)) { Reply(Actions.Report(plan.Verb, plan.Label, "refused:mode")); return; }
             Execute(plan, null);
         }
 
@@ -706,10 +866,12 @@ namespace LucyAI
             overlay.Message(Lang.T("AGISCI", "ACT"), String.IsNullOrEmpty(plan.Label) ? app : plan.Label,
                 String.IsNullOrEmpty(lead) ? Lang.T("Ci penso io…", "On it…") : lead,
                 canStop ? Lang.T("Ctrl + Alt + X    ·    Ferma", "Ctrl + Alt + X    ·    Stop") : Lang.T("Ferma dal menu", "Stop from the tray"), 5);
+            var task = mission;
             executor.Run(plan, delegate(string report) {
                 if (disposed) return;
                 seen = null; // The action probably changed the window.
                 Reply(report);
+                if (task != null && task == mission) StepDone(report);
             });
         }
 
@@ -815,6 +977,7 @@ namespace LucyAI
         {
             pondering = snapshot;
             ponderingAct = mayAct;
+            ponderingMission = false;
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"), Lang.T("Modello locale", "Local model"), 30);
             // Starts llama-server on demand when "Installa.cmd modello" configured one; brain.py waits for it.
             localModel.Start();
@@ -825,6 +988,8 @@ namespace LucyAI
         {
             var snapshot = pondering;
             pondering = null;
+            bool step = ponderingMission && mission != null;
+            ponderingMission = false;
             Dictionary<string, string> plan = null;
             if (message.StartsWith("plan "))
             {
@@ -834,26 +999,33 @@ namespace LucyAI
             string action, say, target;
             if (plan == null || !plan.TryGetValue("action", out action) || !plan.TryGetValue("say", out say))
             {
+                if (step) EndMission(null);
                 Reply(NotUnderstood());
                 return;
             }
             // brain.py already validated; check again because this is model output.
             say = Target.Clean(say);
-            if (say.Length == 0 || say.Length > 200) { Reply(NotUnderstood()); return; }
+            if (say.Length == 0 || say.Length > 200) { if (step) EndMission(null); Reply(NotUnderstood()); return; }
+            // In a task, an answer is a question or a hint: the task waits for the user's next words.
             if (action == "answer") { Reply(say); return; }
+            if (action == "done") { EndMission(null); Reply(say); return; }
             Element element = null;
             if ((action == "highlight" || action == "invoke") && snapshot != null && snapshot.Window == session.Window &&
                 plan.TryGetValue("target", out target)) element = snapshot.Find(target);
-            if (element == null) { Reply(NotUnderstood()); return; }
+            if (element == null) { if (step) EndMission(null); Reply(NotUnderstood()); return; }
             // The model may ask to press a control; only Act mode and an action request let it through
-            // the same gate as spoken commands. Everything else is downgraded to pointing.
-            if (action == "invoke" && ponderingAct && mode == Mode.Act)
+            // the same gate as spoken commands. Everything else is downgraded to pointing. A task the
+            // user handed over ("fallo tu") presses each step, still through the Act mode gate.
+            bool hands = step && mission.Hands && mode != Mode.Observe;
+            if (hands || (action == "invoke" && ponderingAct && mode == Mode.Act))
             {
                 var invoke = NewPlan(Verb.Invoke, element.Name);
                 invoke.Element = element;
-                Propose(invoke, say);
+                if (step) mission.Step = Mission.Describe("pressed", element);
+                Propose(invoke, say, hands ? Mode.Act : mode);
                 return;
             }
+            if (step) mission.Step = Mission.Describe("highlighted", element);
             StartGuide(element, say);
         }
 
@@ -877,6 +1049,7 @@ namespace LucyAI
             watch = new ClickWatch(target.Bounds, (Native.GetAsyncKeyState(key) & 0x8000) != 0);
             guideWindow = session.Window;
             guideName = target.Name;
+            guided = target;
             guideEnd = DateTime.UtcNow.AddSeconds(30);
             guideTimer.Start();
             voice.Speak(sentence, true);
@@ -898,6 +1071,14 @@ namespace LucyAI
             string name = guideName;
             StopGuide();
             seen = null; // The click probably changed the window.
+            if (mission != null)
+            {
+                // A task goes on: say so briefly and look for the next step.
+                overlay.Message("LUCY", name, Lang.T("Bene!", "Good!"), Lang.T("Passo successivo…", "Next step…"), 3);
+                voice.Speak(Lang.T("Bene!", "Good!"), false);
+                StepDone("user clicked it");
+                return;
+            }
             overlay.Message("LUCY", name, Lang.T("Fatto!", "Done!"), app, 3);
             voice.Speak(Lang.T("Fatto!", "Done!"), false);
         }
@@ -905,6 +1086,7 @@ namespace LucyAI
         private void StopGuide()
         {
             guideTimer.Stop();
+            guided = null;
             if (watch == null) return;
             watch = null;
             overlay.Beacon(Rect.Empty);
