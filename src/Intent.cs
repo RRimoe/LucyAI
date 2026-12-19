@@ -165,6 +165,8 @@ namespace LucyAI
             string kind = Exact(s);
             if (kind != null) return new Intent(kind, "");
             if (WhichApp.IsMatch(s)) return new Intent("app", "");
+            Intent scheduled = Scheduling(s, text);
+            if (scheduled != null) return scheduled;
             Intent taught = Procedural(s);
             if (taught != null) return taught;
             Intent recall = Recall(s);
@@ -212,6 +214,40 @@ namespace LucyAI
                 var match = pair.Value.Match(s);
                 if (match.Success && match.Groups["t"].Value.Trim().Length > 0) return new Intent(pair.Key, match.Groups["t"].Value.Trim());
             }
+            return null;
+        }
+
+        // 1.0 scheduled tasks and reminders (Tasks.cs). Checked before procedures, so "ogni giorno alle 9
+        // esegui la procedura posta" schedules it; "ricorda la procedura come…" has no time and still saves.
+        // Kinds: "schedule" (Argument = the original words, parsed again with the current time),
+        // "tasks" (list), "forget-task" (Argument = number or words), "forget-tasks" (all, asks first).
+        private const string TaskNoun = @"(?:promemoria|compito|compiti|impegno|impegni|avviso|avvisi|attivita|reminder|reminders|task|tasks|scheduled task|scheduled tasks|alarm|alarms)";
+        private static readonly Regex[] TaskList = {
+            new Regex(@"^(?:quali|che|elenca|elencami|mostrami|dimmi|leggimi|fammi vedere)(?: sono)?(?: (?:i|le|gli|tutti i|tutte le))?(?: (?:miei|mie|tuoi))? " + TaskNoun +
+                      @"(?: (?:programmati|pianificati|attivi|salvati))?(?: (?:ho|hai|ci sono|abbiamo))?(?: (?:in programma|programmati|impostati|salvati|per oggi|oggi))?$"),
+            new Regex(@"^(?:i miei|my) " + TaskNoun + "$"),
+            new Regex(@"^(?:what|which|list|show|show me|tell me|read|read me)(?: (?:are|is))?(?: (?:my|the|all|all my|all the))? " + TaskNoun +
+                      @"(?: (?:do i have|have i got|are there|are set|are scheduled|you have|do you have|have you got))?(?: (?:set|scheduled|today|for today))?$"),
+            new Regex(@"^(?:what s|what is) (?:scheduled|planned|on my schedule|on the schedule)(?: (?:today|for today))?$"),
+            new Regex(@"^(?:cosa|che cosa) (?:c e|hai|ho) in programma(?: oggi)?$")
+        };
+        private const string Delete = @"(?:cancella|elimina|rimuovi|togli|annulla|delete|remove|cancel|clear)";
+        private static readonly Regex TaskClear = new Regex("^" + Delete + @"(?: (?:tutti|tutte|all))?(?: (?:i|gli|le|all|the|my|all my|all the|i miei|le mie))? " +
+            @"(?:promemoria|compiti|impegni|avvisi|reminders|tasks|scheduled tasks|alarms)$");
+        private static readonly Regex TaskForget = new Regex("^" + Delete + @"(?: (?:il|lo|la|l|the|my))? " + TaskNoun + @" (?<t>.+)$");
+        private static readonly Regex TaskForgetNth = new Regex("^" + Delete + @"(?: (?:il|lo|la|l|the|my))? (?<t>primo|secondo|terzo|quarto|quinto|sesto|settimo|ottavo|nono|decimo|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|ultimo) " + TaskNoun + "$");
+
+        private static Intent Scheduling(string s, string text)
+        {
+            foreach (var regex in TaskList)
+                if (regex.IsMatch(s)) return new Intent("tasks", "");
+            // "cancella i promemoria" is every one; "cancella il promemoria Marco" is one.
+            if (TaskClear.IsMatch(s) && !Regex.IsMatch(s, @"^\S+(?: (?:il|lo|la|l|the|my))? (?:promemoria|reminder|task|compito|impegno|avviso)$")) return new Intent("forget-tasks", "");
+            var match = TaskForgetNth.Match(s);
+            if (match.Success) return new Intent("forget-task", match.Groups["t"].Value);
+            match = TaskForget.Match(s);
+            if (match.Success) return new Intent("forget-task", match.Groups["t"].Value);
+            if (Tasks.Incomplete(s) || Tasks.Parse(text, DateTime.Now) != null) return new Intent("schedule", text);
             return null;
         }
 

@@ -165,7 +165,7 @@ namespace LucyAI
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             var menu = new Forms.ContextMenu(new[] {
                 new Forms.MenuItem("LucyAI   ·   0.7.1") { Enabled = false },
-                new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, stopItem,
+                new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(),
                 logItem, installItem, addonsMenu, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
@@ -194,6 +194,7 @@ namespace LucyAI
             if (settings.Mcp) mcp.Start();
             stepTimer.Interval = TimeSpan.FromMilliseconds(900); // Let the app redraw after a step.
             stepTimer.Tick += delegate { stepTimer.Stop(); NextStep(); };
+            StartTasks();
             Resume();
             Welcome();
         }
@@ -430,6 +431,7 @@ namespace LucyAI
             executor.Abort();
             DropPending();
             told = null;
+            DropTaskQuestion();
             EndMission(null);
             StopRecording();
             Quiet();
@@ -566,6 +568,7 @@ namespace LucyAI
         {
             if (disposed || session.Paused) return;
             var intent = Intent.Parse(heard);
+            if (TaskHeard(intent)) return; // 1.0 scheduled tasks, and the yes or no they wait for.
             // 0.6: words the task in progress needs, before ending the current guide.
             switch (intent.Kind)
             {
@@ -1915,11 +1918,155 @@ namespace LucyAI
             }
         }
 
+        // --- 1.0 scheduled tasks ---------------------------------------------------------------
+        // Reminders speak up when due (bubble, chat, voice unless the chat is in use, tray balloon).
+        // Procedures and requests are never run unattended: Lucy asks "vuoi che…?" and acts only on a
+        // yes within a minute, then through the usual mode gates. While paused, due tasks wait.
+        private readonly DispatcherTimer taskTimer = new DispatcherTimer();
+        private List<ScheduledTask> tasks = new List<ScheduledTask>();
+        private readonly Queue<ScheduledTask> taskQueue = new Queue<ScheduledTask>();
+        private ScheduledTask taskAsk;    // A due procedure or request waiting for the user's yes.
+        private bool taskClearAsk;        // "cancella tutti i promemoria" waiting for a yes.
+        private DateTime taskAskEnd;
+        private const int TaskAnswerSeconds = 60;
+
+        private void StartTasks()
+        {
+            tasks = Tasks.Load();
+            taskTimer.Interval = TimeSpan.FromSeconds(15);
+            taskTimer.Tick += delegate { TaskTick(); };
+            taskTimer.Start();
+        }
+
+        private Forms.MenuItem TasksItem()
+        {
+            return new Forms.MenuItem("Promemoria / Reminders", delegate {
+                if (disposed) return;
+                overlay.Message(Lang.T("PROMEMORIA", "REMINDERS"), "LucyAI", Tasks.Describe(tasks, DateTime.Now),
+                    Lang.T("«Cancella il promemoria 2» ne toglie uno", "“Delete reminder 2” removes one"), 12);
+            });
+        }
+
+        private void DropTaskQuestion()
+        {
+            taskAsk = null;
+            taskClearAsk = false;
+        }
+
+        private void TaskTick()
+        {
+            if (disposed) return;
+            var now = DateTime.Now;
+            if ((taskAsk != null || taskClearAsk) && now > taskAskEnd)
+            {
+                if (taskAsk != null) overlay.Message("LUCY", app, Lang.T("Nessuna risposta: lascio stare.", "No answer, so I left it."), "", 4);
+                DropTaskQuestion();
+            }
+            if (session.Paused) return;
+            var expired = new List<ScheduledTask>();
+            var due = Tasks.Check(tasks, now, TimeZoneInfo.Local, expired);
+            if (due.Count > 0 || expired.Count > 0) Tasks.Save(tasks);
+            foreach (var task in due)
+                if (task.Kind == Tasks.Remind) TaskSay(Tasks.Reminder(task), false);
+                else if (taskQueue.Count < 10) taskQueue.Enqueue(task);
+            if (expired.Count > 0)
+            {
+                var missed = new List<string>();
+                foreach (var task in expired) missed.Add(Tasks.What(task));
+                chat.Add(false, Lang.T("Mentre ero spenta sono scaduti: ", "Missed while I was off: ") + String.Join(", ", missed.ToArray()) + ".");
+            }
+            // One question at a time, and not over an action that is already waiting for a yes.
+            if (taskAsk == null && !taskClearAsk && pending == null && mission == null && taskQueue.Count > 0)
+            {
+                taskAsk = taskQueue.Dequeue();
+                taskAskEnd = now.AddSeconds(TaskAnswerSeconds);
+                TaskSay(Tasks.Question(taskAsk, now, TimeZoneInfo.Local), true);
+            }
+        }
+
+        // Like Reply, but unasked: it never answers a waiting external assistant.
+        private void TaskSay(string text, bool question)
+        {
+            bool writing = typed && chat.IsVisible;
+            chat.Add(false, text);
+            overlay.Message(Lang.T("PROMEMORIA", "REMINDER"), app, text,
+                writing ? Lang.T("Chat scritta", "Written chat") : question ? Lang.T("Di’ «sì» o «no»", "Say “yes” or “no”") : "", 10);
+            if (!writing) voice.Speak(text, question);
+            Notify(text);
+        }
+
+        private bool TaskHeard(Intent intent)
+        {
+            var now = DateTime.Now;
+            switch (intent.Kind)
+            {
+                case "schedule":
+                {
+                    var task = Tasks.Parse(intent.Argument, now);
+                    if (task == null)
+                    {
+                        Reply(Lang.T("Dimmi anche quando: per esempio «ricordami alle 15 di chiamare Marco» o «tra 10 minuti».",
+                                     "Tell me when, too: for example “remind me at 3 pm to call Marco” or “in 10 minutes”."));
+                        return true;
+                    }
+                    if (task.Kind == Tasks.Procedure && Procedures.Find(Procedures.Load(), task.Text) == null)
+                    {
+                        Reply(Lang.T("Non conosco la procedura «", "I don’t know the procedure “") + task.Text + Lang.T("». ", "”. ") + DescribeProcedures());
+                        return true;
+                    }
+                    if (!Tasks.Add(tasks, task)) { Reply(Lang.T("Ho già 50 compiti in programma: cancellane qualcuno.", "I already have 50 scheduled tasks: delete some first.")); return true; }
+                    Reply(Tasks.Confirmation(task, now) + (Tasks.Save(tasks) ? "" : Lang.T(" Non riesco a salvarlo: vale finché resto aperta.", " I can’t save it: it lasts while I’m running.")));
+                    return true;
+                }
+                case "tasks": Reply(Tasks.Describe(tasks, now)); return true;
+                case "forget-task":
+                {
+                    int index = Tasks.Find(tasks, intent.Argument);
+                    if (index == -2) { Reply(Lang.T("Ce n’è più di uno: dimmi il numero. ", "More than one matches: tell me the number. ") + Tasks.Describe(tasks, now)); return true; }
+                    if (index < 0) { Reply(Lang.T("Non trovo quel promemoria. ", "I can’t find that reminder. ") + Tasks.Describe(tasks, now)); return true; }
+                    var removed = tasks[index];
+                    tasks.RemoveAt(index);
+                    Tasks.Save(tasks);
+                    Reply(Lang.T("Fatto, ho cancellato ", "Done, I deleted ") + Tasks.When(removed, now) + ", " + Tasks.What(removed) + ".");
+                    return true;
+                }
+                case "forget-tasks":
+                    if (tasks.Count == 0) { Reply(Tasks.Describe(tasks, now)); return true; }
+                    taskAsk = null;
+                    taskClearAsk = true;
+                    taskAskEnd = now.AddSeconds(TaskAnswerSeconds);
+                    Reply(Lang.T("Cancello tutti i " + tasks.Count + " compiti in programma? Rispondi sì o no.", "Delete all " + tasks.Count + " scheduled tasks? Say yes or no."));
+                    return true;
+                case "yes": case "no":
+                    // An action already waiting for a yes comes first; a late answer is not an answer.
+                    if (pending != null || (taskAsk == null && !taskClearAsk) || now > taskAskEnd) return false;
+                    bool yes = intent.Kind == "yes";
+                    if (taskClearAsk)
+                    {
+                        DropTaskQuestion();
+                        if (!yes) { Reply(Lang.T("Va bene, li tengo.", "Okay, I’ll keep them.")); return true; }
+                        tasks.Clear();
+                        Tasks.Save(tasks);
+                        Reply(Lang.T("Fatto: nessun compito in programma.", "Done: nothing is scheduled now."));
+                        return true;
+                    }
+                    var asked = taskAsk;
+                    DropTaskQuestion();
+                    if (!yes) { Reply(Lang.T("Va bene, non lo faccio.", "Okay, I won’t.")); return true; }
+                    // Same paths as asking now: mode gates, confirmations and the kill switch all apply.
+                    if (asked.Kind == Tasks.Procedure) RunProcedure(asked.Text);
+                    else Heard(asked.Text);
+                    return true;
+            }
+            return false;
+        }
+
         public void Dispose()
         {
             if (disposed) return;
             disposed = true;
             StopWatching();
+            taskTimer.Stop();
             recordTimer.Stop();
             mcp.Dispose();
             voice.Dispose();
