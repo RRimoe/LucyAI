@@ -123,6 +123,9 @@ namespace LucyAI
             canStop = Native.RegisterHotKey(overlay.Handle, StopKey, CtrlAltNoRepeat, 'X');
             canChat = Native.RegisterHotKey(overlay.Handle, ChatKey, CtrlAltNoRepeat, 'C');
             chat.Sent += OnTyped;
+            // chat UI (1.0): the Stop button of the task strip and the mode chip.
+            chat.Stop += delegate { Cancel(); chat.Add(false, Lang.T("Mi sono fermata.", "I stopped.")); };
+            chat.ModeClicked += delegate { SetMode(mode == Mode.Guide ? Mode.Act : mode == Mode.Act ? Mode.Observe : Mode.Guide, false); };
             chatItem = new Forms.MenuItem("", delegate { OpenChat(); });
             talkItem = new Forms.MenuItem("",
                 delegate { listenDelay.Stop(); listenDelay.Start(); });
@@ -247,6 +250,7 @@ namespace LucyAI
             stopItem.Text = Lang.T("Ferma", "Stop") + (canStop ? "    Ctrl+Alt+X" : "");
             chatItem.Text = Lang.T("Scrivi a Lucy", "Write to Lucy") + (canChat ? "    Ctrl+Alt+C" : "");
             chat.Labels();
+            chat.SetMode(mode == Mode.Observe ? Lang.T("Osserva", "Observe") : mode == Mode.Guide ? Lang.T("Guidami", "Guide me") : Lang.T("Agisci", "Act")); // chat UI
             addonsMenu.Text = Lang.T("Componenti / Add-ons", "Add-ons / Componenti");
             addVoice.Text = Lang.T("Voce offline (circa 1 GB)", "Offline speech (about 1 GB)");
             addVoice.Checked = voice.Ready;
@@ -567,6 +571,7 @@ namespace LucyAI
         private void Heard(string heard)
         {
             if (disposed || session.Paused) return;
+            chat.Thinking(true); // chat UI: off again in Reply, or by itself after a while.
             var intent = Intent.Parse(heard);
             if (TaskHeard(intent)) return; // 1.0 scheduled tasks, and the yes or no they wait for.
             // 0.6: words the task in progress needs, before ending the current guide.
@@ -680,6 +685,7 @@ namespace LucyAI
         {
             EndMission(null);
             mission = new Mission(heard, Desktop.ProcessId(session.Window), DateTime.UtcNow) { MayAct = mayAct, App = app };
+            ShowProgress(); // chat UI
             Perceive(delegate(Snapshot snapshot) { PlanStep(snapshot, heard); });
         }
 
@@ -739,9 +745,10 @@ namespace LucyAI
             }
             if (current.Queue != null)
             {
-                if (current.Queue.Count == 0) { mission = null; return; }
+                if (current.Queue.Count == 0) { mission = null; ShowProgress(); return; } // chat UI
                 var intent = current.Queue.Dequeue();
                 current.Step = intent.Kind + " " + intent.Argument;
+                ShowProgress(); // chat UI
                 Verb verb;
                 if (intent.Kind == "click")
                     Perceive(delegate(Snapshot snapshot) {
@@ -753,7 +760,8 @@ namespace LucyAI
                 else EndMission(null);
                 return;
             }
-            if (!voice.Planner) { mission = null; return; } // Level 0 has no next step to find.
+            if (!voice.Planner) { mission = null; ShowProgress(); return; } // Level 0 has no next step to find. chat UI
+            ShowProgress(); // chat UI
             Perceive(delegate(Snapshot snapshot) { if (mission == current) PlanStep(snapshot, ""); });
         }
 
@@ -777,6 +785,7 @@ namespace LucyAI
         {
             if (mission == null) return;
             mission.Record(outcome);
+            ShowProgress(); // chat UI
             stepTimer.Stop();
             stepTimer.Interval = TimeSpan.FromMilliseconds(900);
             stepTimer.Start();
@@ -1028,7 +1037,18 @@ namespace LucyAI
             if (mission == null) return;
             if (mission.Queue == null && mission.Controls.Count > 0) lastMission = mission; // "salva questa procedura come…"
             mission = null;
+            ShowProgress(); // chat UI
             if (!String.IsNullOrEmpty(say)) Reply(say);
+        }
+
+        // chat UI (1.0): the task strip of the written chat follows the mission in progress.
+        private void ShowProgress()
+        {
+            var current = mission;
+            if (current == null) { chat.Progress(null, 0, 0, null); return; }
+            int total = current.Queue == null ? Mission.MaxSteps :
+                Math.Max(current.Number, current.History.Count + current.Queue.Count + (current.Step.Length > 0 ? 1 : 0));
+            chat.Progress(current.Goal, current.Number, total, current.History.Count > 0 ? current.History[current.History.Count - 1] : null);
         }
 
         // "Vabbè, fallo tu": Lucy presses what she was pointing at and finishes the task herself,
@@ -1377,6 +1397,7 @@ namespace LucyAI
             var after = mcpAfter;
             mcpAfter = null;
             if (after != null) after(text);
+            chat.Thinking(false); // chat UI
             chat.Add(false, text);
             overlay.Message("LUCY", app, text, typed && chat.IsVisible ? Lang.T("Chat scritta", "Written chat") : Lang.T("Voce locale", "Offline speech"), 7);
             if (!typed || !chat.IsVisible) voice.Speak(text, true);
@@ -1579,6 +1600,7 @@ namespace LucyAI
         private void StartGuide(Element target, string lead)
         {
             StopGuide();
+            chat.Thinking(false); // chat UI: the answer is the beacon.
             string sentence = (String.IsNullOrEmpty(lead) ? Perception.Here(target) : lead) + " " +
                 Lang.T("Clicca quando sei pronto.", "Click when you’re ready.");
             overlay.Message(Lang.T("GUIDAMI", "GUIDE ME"), target.Name, sentence,
