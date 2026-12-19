@@ -5,7 +5,7 @@
 <p align="center"><b>L’assistente AI per Windows a cui parli, scrivi e affidi compiti, con il cervello sul tuo PC.</b><br>
 Controllo del computer a voce e in chat, lavori in background, promemoria e server MCP. Open source, MIT.</p>
 
-<p align="center"><a href="README.md">English</a> · <b>Italiano</b> · versione 1.1.0</p>
+<p align="center"><a href="README.md">English</a> · <b>Italiano</b> · versione 1.2.0</p>
 
 ---
 
@@ -37,6 +37,9 @@ Lucy non è affiliata a OpenAI né al progetto OpenClaw: i nomi servono solo a s
 - **Ricorda cosa è successo.** «Cosa diceva l’errore?», «che app avevo aperto cinque minuti fa?», «torna alla finestra di prima».
 - **Spiega cosa ha fatto.** «Perché hai cliccato Salva?» e Lucy risponde dal suo registro delle azioni: chi l’ha chiesto, quale passo di quale compito, se hai confermato.
 - **Suggerisce, con discrezione.** Spento di default: quando arriva un file nei Download, lo stesso errore compare tre volte o copi una data o un indirizzo email, Lucy può proporti una cosa e aspettare il tuo «sì». Mai più di un suggerimento ogni 30 minuti, mai a schermo intero o mentre scrivi.
+- **Gestisce i tuoi file.** «Trova il file preventivo», «aprilo», «sposta preventivo.pdf in Documenti», «crea una cartella Fatture sul Desktop». Solo nelle tue cartelle; Lucy non cancella e non sovrascrive mai, e «annulla l’ultimo spostamento» rimette tutto com’era. I comandi del terminale (facoltativi, spenti di default) mostrano sempre il comando intero e aspettano il tuo «sì».
+- **Cerca sul web.** «Cerca Leroy Merlin vicino a me» apre il browser. Con la ricerca sul web attiva, «cerca e dimmi…» e «riassumi questa pagina» leggono fino a tre pagine e rispondono con le fonti.
+- **Si ricorda di te.** «Ricorda che il mio capo è Marco Rossi, marco@esempio.it», «cosa sai di me?». I ricordi restano cifrati sul tuo PC; «scrivi una mail al mio capo» li usa.
 - **È uno strumento per altre AI.** Accendi il server MCP e Claude Desktop, o qualsiasi client MCP, può chiedere a Lucy di leggere la finestra, premere un comando, preparare una bozza di mail o scrivere celle Excel, sempre con le tue regole.
 
 ## Installazione su Windows
@@ -69,6 +72,10 @@ Se qualcosa non va: SmartScreen può avvisare che lo script non è firmato (**Ul
 | Memoria | «Cosa diceva l’errore?» · «Cosa ho fatto negli ultimi 10 minuti?» · «Torna alla finestra di prima» |
 | Perché l’ha fatto? | «Perché hai fatto così?» · «Perché hai cliccato Salva?» · «Cosa hai fatto prima?» |
 | Suggerimenti | Menu → **Suggerimenti / Suggestions** · «Attiva i suggerimenti sui download» · «Non chiedermelo più» · «Smetti di darmi suggerimenti» |
+| File | «Trova il file preventivo» · «Apri il secondo» · «Sposta preventivo.pdf in Documenti» · «Rinomina preventivo.pdf in offerta» · «Annulla l’ultimo spostamento» |
+| Terminale (spento di default) | Menu → Modalità → **Comandi del terminale** · «Esegui il comando Get-Date» → «Sì» |
+| Web | «Cerca Leroy Merlin vicino a me» · «Apri il sito leroymerlin.it» · con Menu → **Web → Ricerca sul web** attiva: «Cerca e dimmi chi ha vinto il Giro» · «Riassumi questa pagina» |
+| Memoria a lungo termine | «Ricorda che mia moglie si chiama Anna» · «Cosa sai di me?» · «Come si chiama mia moglie?» · «Dimentica la numero 2» · Menu → **Cosa ricordo di te…** |
 | Procedure | «Registra una procedura» · «Salva la procedura come …» · «Esegui la procedura …» · «Quali procedure conosci?» |
 | Cambiare modalità | Menu → **Modalità / Mode** · il bottone della modalità in chat · «Modalità agisci» · «Guidami» · «Solo osserva» |
 | Confermare un passo delicato | «Sì» / «No» (entro 10 secondi), a voce o per iscritto |
@@ -114,9 +121,10 @@ Strumenti: `lucy_status`, `read_window`, `highlight_control`, `press_control`, `
 
 ## Privacy
 
-- Riconoscimento vocale, voce, memoria, OCR, visione e modello locale girano sul tuo PC. Niente esce, a meno che tu non colleghi un cervello esterno o un client MCP.
+- Riconoscimento vocale, voce, memoria, OCR, visione e modello locale girano sul tuo PC. Niente esce, a meno che tu non colleghi un cervello esterno o un client MCP, o non attivi la ricerca sul web (le ricerche vanno a DuckDuckGo e ai siti delle pagine).
 - Nessuno screenshot, tranne la singola immagine su richiesta per «leggi…» e «cosa vedi?», tenuta in memoria o per un attimo in un file temporaneo privato. Campi password e finestre di Lucy vengono oscurati prima; gestori di password e finestre della banca non vengono mai letti.
 - La memoria registra solo nomi delle app, titoli delle finestre e messaggi delle finestre di dialogo: mai tasti premuti, valori dei campi o documenti, e niente da gestori di password, pagine bancarie o navigazione privata. Nel menu scegli **Solo RAM** (predefinito), **Anche su disco** (cifrato con DPAPI) o **Spenta**, e aggiungi le tue app private con `"privateApps": "Signal, MiaBanca"` in `settings.json`.
+- I ricordi che chiedi a Lucy di tenere sono in `%APPDATA%\LucyAI\facts.json`, cifrati con DPAPI; vanno al cervello esterno solo se spunti la casella apposita.
 - La conversazione in chat resta in memoria e sparisce quando chiudi Lucy. I promemoria sono in `%APPDATA%\LucyAI\tasks.json`, le procedure in `procedures.json`.
 - Le etichette sullo schermo possono contenere informazioni private e venire lette ad alta voce: metti il muto o la pausa prima di condividere lo schermo.
 
