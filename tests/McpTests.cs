@@ -52,7 +52,7 @@ namespace LucyAI
             call = Answer("{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"tools/call\",\"params\":{\"name\":\"press_control\",\"arguments\":{\"id\":\"e2\"}}}", fake);
             check((bool)((Dictionary<string, object>)call["result"])["isError"], "mcp: refusal is a tool error");
             seen = null;
-            var unknown = Answer("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"run_command\",\"arguments\":{\"cmd\":\"format c:\"}}}", fake);
+            var unknown = Answer("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"shell_exec\",\"arguments\":{\"cmd\":\"format c:\"}}}", fake);
             check(unknown.ContainsKey("error") && seen == null, "mcp: unknown tools never reach Lucy");
             check(Answer("not json", fake).ContainsKey("error"), "mcp: parse error");
 

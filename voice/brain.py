@@ -85,6 +85,13 @@ APP_NAME = re.compile(r"[^\W_](?:[\w .+&'()-]*[\w+)])?")
 SIMPLE = ("answer", "done", "wait")  # Plans with only action and say.
 # 1.1: how sure the model is of a plan. "low" never acts: invoke becomes highlight, or a better brain is asked.
 CONFIDENCE = ("high", "medium", "low")
+# 1.2 files: extra mission actions, only when the desktop lists them in "tools" for this request.
+# "files" carries a short file request that Lucy parses with her own fixed phrases (find, open, move,
+# copy, rename, new folder; never delete); "run" one PowerShell command, sent only while the user's
+# Terminal commands switch is on. Lucy shows every command and waits for the user's yes.
+TOOLS = ("files", "run")
+MAX_FILE_REQUEST = 200
+MAX_COMMAND = 500
 
 
 def loopback(url):
@@ -331,6 +338,10 @@ def sanitize(request):
     result = dict(result, goal=goal, history=history, step=step, focused=clean(request.get("focused"), MAX_FOCUSED))
     if request.get("stuck") is True:  # 1.1: the desktop saw the same step or failure twice in a row.
         result["stuck"] = True
+    asked = request.get("tools") if isinstance(request.get("tools"), list) else []  # 1.2 files
+    tools = [tool for tool in TOOLS if tool in asked]
+    if tools:
+        result["tools"] = tools
     return result
 
 
@@ -445,10 +456,23 @@ def mission_messages(request, fence):
         f"User's latest words: {json.dumps(request['text'], ensure_ascii=False)}\n"
         f"Application: {json.dumps(request['app'], ensure_ascii=False)}\n"
         f"Step: {request['step']} of at most {MAX_STEPS}\n" +
-        (STUCK_NOTE if request.get("stuck") else "") +
+        (STUCK_NOTE if request.get("stuck") else "") + tools_note(request.get("tools", ())) +
         f"<<<{fence}\n" + "\n".join(lines) + f"\n{fence}>>>"
     )
     return [{"role": "system", "content": mission_system(request["lang"])}, {"role": "user", "content": user}]
+
+
+def tools_note(tools):
+    """1.2 files: the extra actions of this request, in the user message so the system prompt stays cached."""
+    lines = []
+    if "files" in tools:
+        lines.append('{"action":"files","request":"<short file request, e.g. trova il file preventivo, sposta '
+                     'preventivo.pdf in Documenti, crea la cartella Fatture sul Desktop>","say":"..."} find, open, '
+                     'move, copy or rename a file in the user\'s folders, or create a folder. Files are never deleted.\n')
+    if "run" in tools:
+        lines.append('{"action":"run","command":"<one PowerShell command>","say":"..."} run one PowerShell command '
+                     'only when nothing else can do it; the user sees it and must say yes.\n')
+    return "Extra actions for this task:\n" + "".join(lines) if lines else ""
 
 
 def mission_system(lang):
@@ -551,7 +575,7 @@ def typable(text):
             and all(c.isprintable() or c in "\t\n" for c in text))
 
 
-def validate(content, ids, mission=False):
+def validate(content, ids, mission=False, tools=()):
     """Strict: one JSON object, the exact keys of one action, known target, short single-line say.
 
     "done", "wait", "type", "keys" and "open" are valid plans only in mission mode. 1.1: any plan may also
@@ -564,7 +588,7 @@ def validate(content, ids, mission=False):
     confidence = plan.pop("confidence", None)
     if present and confidence not in CONFIDENCE:
         return None
-    result = _validate(plan, ids, mission)
+    result = _validate(plan, ids, mission, tools)
     if result is not None and present:
         result["confidence"] = confidence
     return result
@@ -585,7 +609,7 @@ def _parse(content):
     return plan if isinstance(plan, dict) else None
 
 
-def _validate(plan, ids, mission):
+def _validate(plan, ids, mission, tools=()):
     if not isinstance(plan.get("say"), str):
         return None
     say = plan["say"].strip()
@@ -615,6 +639,12 @@ def _validate(plan, ids, mission):
             return {"action": "type", "text": plan["text"], "say": say}
         if isinstance(plan["target"], str) and plan["target"] in ids:
             return {"action": "type", "text": plan["text"], "target": plan["target"], "say": say}
+    # 1.2 files: only the tools this request allowed, one printable line each.
+    for name, field, limit in (("files", "request", MAX_FILE_REQUEST), ("run", "command", MAX_COMMAND)):
+        if action == name and name in tools and keys == {"action", field, "say"} and isinstance(plan[field], str):
+            value = plan[field].strip()
+            if 0 < len(value) <= limit and all(c.isprintable() for c in value):
+                return {"action": name, field: value, "say": say}
     return None
 
 
@@ -661,6 +691,10 @@ def plan_schema(request):
         choices.append(_action("keys", {"keys": {"type": "string", "enum": list(KEYS)}}))
         choices.append(_action("open", {"app": _string(MAX_APP)}))
         choices.append(_action("type", {"text": _string(MAX_TYPE)}, [("target", target)] if ids else ()))
+        if "files" in request.get("tools", ()):  # 1.2 files
+            choices.append(_action("files", {"request": _string(MAX_FILE_REQUEST)}))
+        if "run" in request.get("tools", ()):
+            choices.append(_action("run", {"command": _string(MAX_COMMAND)}))
     return {"anyOf": choices}
 
 
@@ -1209,7 +1243,8 @@ def plan(request, config=None):
             _status("escalated")
             meta["escalated"] = 1
             config = dict(better, fallback={k: v for k, v in config.items() if k != "escalate"})
-        result, outcome = _ask(config, list(conversation), ids, mission, tokens, form, meta)
+        tools = tuple(request.get("tools", ()))  # 1.2 files
+        result, outcome = _ask(config, list(conversation), ids, mission, tokens, form, meta, tools)
         if better and not meta.get("escalated") and (
                 outcome == "invalid" or (result is not None and result.get("confidence") == "low")):
             _status("escalated")
@@ -1217,7 +1252,7 @@ def plan(request, config=None):
             _eta(ESCALATE_BUDGET)
             content = complete(dict(better, fallback=None), conversation, time.monotonic() + ESCALATE_BUDGET,
                                tokens, ESCALATE_BUDGET, meta, 0, form)
-            answer = validate(_unthink(content), ids, mission) if content is not None else None
+            answer = validate(_unthink(content), ids, mission, tools) if content is not None else None
             if answer is not None:
                 result, outcome = answer, "ok"
         if result is not None and result.get("confidence") == "low" and result["action"] == "invoke":
@@ -1243,7 +1278,7 @@ def _status(state):
         pass
 
 
-def _ask(config, conversation, ids, mission, tokens, form, meta):
+def _ask(config, conversation, ids, mission, tokens, form, meta, tools=()):
     """One plan from the configured brain (external first, if chosen, with the local fallback), retried once
     after an invalid reply when there is time. Returns (plan or None, outcome)."""
     external = config.get("external") is True
@@ -1260,7 +1295,7 @@ def _ask(config, conversation, ids, mission, tokens, form, meta):
     content = complete(config, conversation, deadline, tokens, budget, meta, reserve, form)
     if content is None:
         return None, meta.get("error", "server")
-    result = validate(content, ids, mission)
+    result = validate(content, ids, mission, tools)
     known = speed(local) if local else {"predicted": 30.0}
     if result is not None or deadline - time.monotonic() < max(RETRY_MIN, REPLY_GUESS[meta["mode"]] / known["predicted"] + 2):
         return result, "ok" if result is not None else "invalid"
@@ -1269,7 +1304,7 @@ def _ask(config, conversation, ids, mission, tokens, form, meta):
     content = complete(config, conversation, deadline, tokens, budget, meta, reserve, form)
     if content is None:
         return None, meta.get("error", "server")
-    result = validate(content, ids, mission)
+    result = validate(content, ids, mission, tools)
     return result, "ok" if result is not None else "invalid"
 
 

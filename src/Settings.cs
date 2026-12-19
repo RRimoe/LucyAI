@@ -42,6 +42,8 @@ namespace LucyAI
         internal string PrivateApps;
         // 0.7: external assistants (MCP, LucyMcp.exe) may use Lucy's tools. Off by default.
         internal bool Mcp;
+        // 1.2 files: terminal commands (tray → Modalità → Comandi del terminale). Off by default.
+        internal bool Terminal;
         // 1.1 sensors ("Suggerimenti" menu): each off by default; a file without these keys keeps them off.
         internal bool SuggestDownloads, SuggestErrors, SuggestClipboard;
         // "Silenzia per oggi": the local day (yyyy-MM-dd) on which suggestions stay quiet, or "".
@@ -115,6 +117,7 @@ namespace LucyAI
             settings.TopRight = Flag(values, "topRight", settings.TopRight);
             settings.FirstRunDone = Flag(values, "firstRunDone", settings.FirstRunDone);
             settings.Mcp = Flag(values, "mcp", settings.Mcp);
+            settings.Terminal = Flag(values, "terminal", false); // 1.2 files
             settings.SuggestDownloads = Flag(values, "suggestDownloads", false);
             settings.SuggestErrors = Flag(values, "suggestErrors", false);
             settings.SuggestClipboard = Flag(values, "suggestClipboard", false);
@@ -180,6 +183,7 @@ namespace LucyAI
                 "  \"memory\": " + Json.Quote(Memory) + ",\n" +
                 "  \"privateApps\": " + Json.Quote(PrivateApps) + ",\n" +
                 "  \"mcp\": " + Bool(Mcp) + ",\n" +
+                "  \"terminal\": " + Bool(Terminal) + ",\n" + // 1.2 files
                 "  \"suggestDownloads\": " + Bool(SuggestDownloads) + ",\n" +
                 "  \"suggestErrors\": " + Bool(SuggestErrors) + ",\n" +
                 "  \"suggestClipboard\": " + Bool(SuggestClipboard) + ",\n" +

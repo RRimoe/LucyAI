@@ -111,7 +111,29 @@ namespace LucyAI
                     false, false),
                 Tool("background_status", "Background jobs",
                     "Lucy's background jobs: the running one, the waiting ones and the last results (also of calls that answered \"started\").",
-                    Schema(), true, false)
+                    Schema(), true, false),
+                // 1.2 files: the user's own folders only; nothing is ever deleted or overwritten.
+                Tool("find_files", "Find files",
+                    "Finds files (or folders) by name in the user's Desktop, Documents, Downloads, Pictures, Music, Videos and OneDrive. " +
+                    "Returns names, folders and paths relative to the user's profile; never file contents.",
+                    Schema("query", "string", "Words of the name, like preventivo or invoice 2025 (may be empty with recent).", MiniJson.Map("default", "", "maxLength", 120),
+                           "kind", "string", "Optional kind of file.", MiniJson.Map("default", "any", "enum", new List<object> { "any", "image", "pdf", "video", "audio", "folder", "sheet", "word", "slides" }),
+                           "recent", "boolean", "Only files changed in the last 30 days, newest first.", MiniJson.Map("default", false)),
+                    true, false),
+                Tool("file_action", "Open, move, copy or rename a file",
+                    "open, move, copy or rename a file or folder, or mkdir a new folder, inside the user's profile. With the user's mode: " +
+                    "Observe refuses, Guide me waits for the user's spoken yes, Act does it. A taken name gets \" (2)\"; there is no delete.",
+                    Schema("action", "string", "The action.", MiniJson.Map("enum", new List<object> { "open", "move", "copy", "rename", "mkdir" }),
+                           "path", "string", "The file or folder: a path from find_files (relative to the profile) or a name; for mkdir the new folder's name.", MiniJson.Map("maxLength", 240),
+                           "to", "string", "move/copy: the folder (Documents, Desktop, Downloads… or a path); rename: the new name; mkdir: the parent folder (default Documents).",
+                           MiniJson.Map("default", "", "maxLength", 240)),
+                    false, false),
+                Tool("run_command", "Run a PowerShell command",
+                    "Shows one PowerShell command to the user and runs it only after the user's own spoken or typed yes, every time, if the user turned " +
+                    "terminal commands on in Lucy's menu. Commands that delete or change the system are refused. Runs in the user's profile, not elevated, " +
+                    "60 seconds at most; returns the exit code and up to 4 KB of output.",
+                    Schema("command", "string", "One line of PowerShell.", MiniJson.Map("maxLength", 500)),
+                    false, true)
             };
         }
     }

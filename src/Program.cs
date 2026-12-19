@@ -15,7 +15,7 @@ using Forms = System.Windows.Forms;
 
 namespace LucyAI
 {
-    internal sealed class Program : IDisposable
+    internal sealed partial class Program : IDisposable // 1.2 files: partial (ProgramFiles.cs)
     {
         private const int InspectKey = 1, PauseKey = 2, TalkKey = 3, StopKey = 4, ChatKey = 5;
         private const uint ForegroundChanged = 3, CtrlAltNoRepeat = 0x4003;
@@ -176,7 +176,7 @@ namespace LucyAI
             var menu = new Forms.ContextMenu(new[] {
                 new Forms.MenuItem("LucyAI   ·   1.1.0") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), stopItem,
-                new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
+                new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem, new Forms.MenuItem("-"), TerminalItem() }), // 1.2 files: terminal switch
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), BrainMenu(), SuggestMenu(),
                 logItem, modelLogItem, installItem, addonsMenu, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
                 new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
@@ -254,6 +254,7 @@ namespace LucyAI
             LocalizeMemory();
             LocalizeBrain();
             LocalizeSensors(); // 1.1 sensors
+            LocalizeFiles(); // 1.2 files
             italianItem.Checked = !Lang.English;
             englishItem.Checked = Lang.English;
             inspectItem.Text = Lang.T("Ispeziona tra 3 secondi", "Inspect in 3 seconds");
@@ -450,6 +451,7 @@ namespace LucyAI
             told = null;
             DropTaskQuestion();
             DropSensorQuestion(); // 1.1 sensors
+            DropFileQuestion(); // 1.2 files
             EndMission(null);
             StopRecording();
             Quiet();
@@ -559,6 +561,7 @@ namespace LucyAI
         {
             if (disposed) return;
             if (session.Paused) { chat.Add(false, Lang.T("Sono in pausa. Premi Ctrl + Alt + P per riprendere.", "I’m paused. Press Ctrl + Alt + P to resume.")); return; }
+            if (FilesTyped(text)) return; // 1.2 files: files and commands need no window either.
             if (SensorTyped(text)) return; // 1.1 sensors: answers to a suggestion need no window either.
             if (BackgroundTyped(text)) return; // 1.0 background jobs need no window in front.
             IntPtr target = ChatTarget();
@@ -598,6 +601,7 @@ namespace LucyAI
             chat.Thinking(true); // chat UI: off again in Reply, or by itself after a while.
             var intent = Intent.Parse(heard);
             asking = Why.Ask(whyScheduled ? "task" : typed ? "chat" : "voice", intent); // 1.1 why
+            if (FilesHeard(intent, heard)) return; // 1.2 files: files, commands and their yes or no.
             if (SensorHeard(intent, heard)) return; // 1.1 sensors: a suggestion's yes or no, and its settings.
             if (TaskHeard(intent)) return; // 1.0 scheduled tasks, and the yes or no they wait for.
             if (BackgroundHeard(intent, heard)) return; // 1.0 background jobs.
@@ -838,7 +842,7 @@ namespace LucyAI
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"),
                 Lang.T("Passo ", "Step ") + current.Number + "    ·    " + BrainLabel(false), 30);
             if (!brain.Active) localModel.Start(); // External brain: started only if it fails (BrainMessage).
-            voice.Think(current.Payload(words, app, snapshot, PlanBudget(true))); // speed (1.0.1): smaller on CPU
+            voice.Think(FileOps.WithTools(current.Payload(words, app, snapshot, PlanBudget(true)), settings.Terminal)); // speed (1.0.1): smaller on CPU; 1.2 files: the tools a task may use
         }
 
         // A step finished: remember it and, after a moment, look at the window again.
@@ -1226,6 +1230,9 @@ namespace LucyAI
                 }
                 case "draft_email": case "excel_read": case "excel_write": case "background_status":
                     McpJob(tool, args, reply); // 1.0 background jobs.
+                    return;
+                case "find_files": case "file_action": case "run_command":
+                    FilesMcp(tool, args, reply); // 1.2 files
                     return;
                 default:
                     reply(McpHost.Error("Unknown tool."));
@@ -1771,6 +1778,7 @@ namespace LucyAI
             // In a task, an answer is a question or a hint: the task waits for the user's next words.
             if (action == "answer") { Reply(say); return; }
             if (action == "done") { EndMission(null); Reply(say); return; }
+            if (action == "files" || action == "run") { FilePlan(action, plan, say, step); return; } // 1.2 files
             if (action == "type" || action == "keys" || action == "open" || action == "wait") { HandPlan(action, plan, say, snapshot, step); return; }
             Element element = null;
             if ((action == "highlight" || action == "invoke") && snapshot != null && snapshot.Window == session.Window &&
@@ -2359,6 +2367,7 @@ namespace LucyAI
         private void KillSwitch()
         {
             if (jobs != null) jobs.Cancel();
+            StopCommand(); // 1.2 files
             Cancel();
         }
 

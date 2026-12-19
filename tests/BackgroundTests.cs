@@ -361,8 +361,8 @@ namespace LucyAI
             var tools = (List<object>)((Dictionary<string, object>)list["result"])["tools"];
             var names = new List<string>();
             foreach (Dictionary<string, object> tool in tools) names.Add((string)tool["name"]);
-            check(String.Join(",", names.ToArray()) == "lucy_status,read_window,highlight_control,press_control,window_action,open_app,switch_window,say,list_procedures,run_procedure," +
-                  "draft_email,excel_read,excel_write,background_status", "mcp: background tools after the first ten");
+            check(String.Join(",", names.ToArray()).StartsWith("lucy_status,read_window,highlight_control,press_control,window_action,open_app,switch_window,say,list_procedures,run_procedure," +
+                  "draft_email,excel_read,excel_write,background_status", StringComparison.Ordinal), "mcp: background tools after the first ten"); // 1.2 files: more tools follow
             var write = (Dictionary<string, object>)tools[12];
             var schema = (Dictionary<string, object>)write["inputSchema"];
             var required = (List<object>)schema["required"];
