@@ -514,7 +514,8 @@ class ThinkProtocolTests(unittest.TestCase):
         self.assertEqual(self.run_worker(None), "plan-none")
 
     def test_real_brain_without_config(self):
-        with patch.object(brain, "CONFIG", Path(tempfile.gettempdir()) / "lucy-missing-llm.json"):
+        with patch.object(brain, "CONFIG", Path(tempfile.gettempdir()) / "lucy-missing-llm.json"), \
+                patch.dict(os.environ, {"APPDATA": str(Path(tempfile.gettempdir()) / "lucy-missing-appdata")}):
             self.assertIsNone(brain.plan(REQUEST))
         module = worker.planner()
         self.assertTrue(callable(module.plan))
