@@ -27,6 +27,10 @@ namespace LucyAI
         internal Rect Bounds;
         internal bool Enabled = true, Offscreen, Password, HasValue;
         internal AutomationElement Ref;
+        // 1.0, text fields only: their content (compared with the label, never kept) and read-only state.
+        // null when it was not read, and then the field is not listed.
+        internal string Value;
+        internal bool ReadOnly;
     }
 
     internal sealed class Snapshot
@@ -36,6 +40,7 @@ namespace LucyAI
         internal DateTime Taken;
         internal bool Truncated;
         internal List<Element> Elements = new List<Element>();
+        internal string Focused = ""; // 1.0: role and label of the control with keyboard focus.
 
         internal Element Find(string id)
         {
@@ -60,11 +65,12 @@ namespace LucyAI
         private static readonly ControlType[] Kinds = {
             ControlType.Button, ControlType.MenuItem, ControlType.TabItem, ControlType.CheckBox,
             ControlType.RadioButton, ControlType.Hyperlink, ControlType.SplitButton,
-            ControlType.ListItem, ControlType.TreeItem
+            ControlType.ListItem, ControlType.TreeItem, ControlType.Edit
         };
         private static readonly string[] Keys = {
-            "button", "menuitem", "tab", "checkbox", "radio", "link", "splitbutton", "listitem", "treeitem"
+            "button", "menuitem", "tab", "checkbox", "radio", "link", "splitbutton", "listitem", "treeitem", "edit"
         };
+        private const int MaxFields = 40;
         private static readonly AutomationProperty[] Properties = {
             AutomationElement.NameProperty, AutomationElement.ControlTypeProperty,
             AutomationElement.BoundingRectangleProperty, AutomationElement.IsEnabledProperty,
@@ -100,6 +106,7 @@ namespace LucyAI
             var raws = new List<Raw>();
             var hosts = new Dictionary<int, bool>();
             bool truncated = false;
+            int fields = 0;
             foreach (AutomationElement element in found)
             {
                 if (raws.Count >= Limit * 2 || clock.ElapsedMilliseconds > BudgetMs) { truncated = true; break; }
@@ -116,18 +123,47 @@ namespace LucyAI
                         if (!allowed) continue;
                     }
                     object value = element.GetCachedPropertyValue(AutomationElement.IsValuePatternAvailableProperty);
-                    raws.Add(new Raw {
+                    var raw = new Raw {
                         Type = info.ControlType, Name = info.Name, AutomationId = info.AutomationId,
                         Bounds = info.BoundingRectangle, Enabled = info.IsEnabled, Offscreen = info.IsOffscreen,
                         Password = info.IsPassword, HasValue = value is bool && (bool)value, Ref = element
-                    });
+                    };
+                    // A text field is listed by its label only if the label is not its content: read the
+                    // content to compare, here and nowhere else, and drop it right away (Build).
+                    if (info.ControlType == ControlType.Edit && !info.IsPassword && fields++ < MaxFields)
+                    {
+                        raw.Value = element.GetCurrentPropertyValue(ValuePattern.ValueProperty, true) as string;
+                        raw.ReadOnly = element.GetCurrentPropertyValue(ValuePattern.IsReadOnlyProperty, true) as bool? ?? true;
+                    }
+                    raws.Add(raw);
                 }
                 catch (ElementNotAvailableException) { }
                 catch (InvalidOperationException) { }
             }
             var snapshot = Build(window, epoch, raws, Limit);
             snapshot.Truncated |= truncated;
+            snapshot.Focused = Focused(window, pid);
             return snapshot;
+        }
+
+        // The control with keyboard focus in this window, as "role label" (Typing.Focused): never
+        // its content, nothing for password fields or focus in another app. MTA worker only.
+        internal static string Focused(IntPtr window, uint pid)
+        {
+            try
+            {
+                var focused = AutomationElement.FocusedElement;
+                if (focused == null) return "";
+                var info = focused.Current;
+                if (info.ProcessId != (int)pid && !Desktop.Hosted(focused, window, info.ProcessId)) return "";
+                if (info.IsPassword) return "";
+                string value = String.IsNullOrEmpty(info.Name) ? "" :
+                    focused.GetCurrentPropertyValue(ValuePattern.ValueProperty, true) as string;
+                return Typing.Focused(Typing.Role(info.ControlType.ProgrammaticName), info.Name, false, value);
+            }
+            catch (ElementNotAvailableException) { return ""; }
+            catch (InvalidOperationException) { return ""; }
+            catch (System.Runtime.InteropServices.COMException) { return ""; }
         }
 
         // Privacy filter: command labels as in inspection; list and tree items only when named and
@@ -144,6 +180,7 @@ namespace LucyAI
                     raw.Bounds.Width < 2 || raw.Bounds.Height < 2) continue;
                 string name = kind == "listitem" || kind == "treeitem" ?
                     (raw.HasValue ? "" : Target.Clean(raw.Name)) :
+                    kind == "edit" ? Typing.FieldName(raw.Name, raw.Value, raw.ReadOnly) :
                     Desktop.CommandLabel(raw.Type, false, raw.AutomationId, raw.Name);
                 if (name.Length == 0) continue;
                 if (name.Length > 80) name = name.Substring(0, 80).TrimEnd();
@@ -174,7 +211,7 @@ namespace LucyAI
                     if (main.Count >= count) break;
                     int rank = element.Kind == "tab" || element.Kind == "menuitem" ? 0 :
                                element.Kind == "button" || element.Kind == "splitbutton" ? 1 :
-                               element.Kind == "listitem" || element.Kind == "treeitem" ? -1 : 2;
+                               element.Kind == "listitem" || element.Kind == "treeitem" || element.Kind == "edit" ? -1 : 2;
                     if (rank != pass || !element.Enabled) continue;
                     string name = Intent.Normalize(element.Name);
                     if (name.Length == 0 || Chrome.Contains(name) || !names.Add(name)) continue;

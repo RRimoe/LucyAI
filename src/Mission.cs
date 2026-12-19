@@ -11,9 +11,9 @@ namespace LucyAI
     // Every step goes through the same mode gate and safety checks as a single spoken command.
     internal sealed class Mission
     {
-        internal const int MaxSteps = 8;
+        internal const int MaxSteps = 20;
         internal const int MaxHistory = 120;
-        internal static readonly TimeSpan Limit = TimeSpan.FromMinutes(5);
+        internal static readonly TimeSpan Limit = TimeSpan.FromMinutes(10);
 
         internal string Goal = "";
         internal readonly List<string> History = new List<string>();
@@ -26,6 +26,10 @@ namespace LucyAI
         internal string StepControl = ""; // Its control name, kept for a saved procedure (0.7).
         internal readonly List<string> Controls = new List<string>();
         internal string App = "";
+        // 1.0: after "apri Excel" (or a switch) the task follows the app it opened, until Until.
+        internal string ExpectApp;      // The name that was opened; null when no app change is expected.
+        internal uint ExpectPid;        // A switch knows the exact process.
+        internal DateTime ExpectUntil;
 
         internal Mission(string goal, uint pid, DateTime now)
         {
@@ -68,13 +72,50 @@ namespace LucyAI
 
         internal void Record(string outcome)
         {
-            string line = Target.Clean((Step.Length > 0 ? Step + ": " : "") + outcome);
+            outcome = outcome ?? "";
+            string line = Target.Clean(Step.Length > 0 && outcome.Length > 0 ? Step + ": " + outcome : Step + outcome);
             Step = "";
             if (StepControl.Length > 0 && Controls.Count < Procedures.MaxSteps) Controls.Add(StepControl);
             StepControl = "";
             if (line.Length == 0) return;
             History.Add(Clip(line, MaxHistory));
             while (History.Count > MaxSteps) History.RemoveAt(0);
+        }
+
+        internal void Expect(string app, uint pid, DateTime until)
+        {
+            ExpectApp = app ?? "";
+            ExpectPid = pid;
+            ExpectUntil = until;
+        }
+
+        // Still waiting for the app it opened to come to the front.
+        internal bool Waiting(DateTime now)
+        {
+            return ExpectApp != null && now <= ExpectUntil;
+        }
+
+        // The app never showed up in time.
+        internal bool Missed(DateTime now)
+        {
+            return ExpectApp != null && now > ExpectUntil;
+        }
+
+        // Whether a new foreground window is the app the task opened or switched to.
+        internal bool Accepts(uint pid, string process, string title, DateTime now)
+        {
+            if (!Waiting(now) || pid == 0) return false;
+            if (ExpectPid != 0) return pid == ExpectPid;
+            return Typing.SameApp(ExpectApp, process, title);
+        }
+
+        // The task now belongs to the new app: its dialogs and windows keep it alive.
+        internal void Rebind(uint pid, string app)
+        {
+            Pid = pid;
+            App = app ?? "";
+            ExpectApp = null;
+            ExpectPid = 0;
         }
 
         // The step about to happen: what the model is told afterwards, and the control a procedure keeps.
@@ -100,7 +141,11 @@ namespace LucyAI
                 if (i > 0) extra.Append(',');
                 extra.Append(Json.Quote(History[i]));
             }
-            extra.Append("],\"step\":").Append(Math.Min(Number, MaxSteps)).Append('}');
+            extra.Append(']');
+            // 1.0: which control has the keyboard focus, so the model knows where typing goes.
+            if (snapshot != null && !String.IsNullOrEmpty(snapshot.Focused))
+                extra.Append(",\"focused\":").Append(Json.Quote(snapshot.Focused));
+            extra.Append(",\"step\":").Append(Math.Min(Number, MaxSteps)).Append('}');
             string body = Perception.Payload(words, app, snapshot, Math.Max(1000, budget - extra.Length));
             return body.Substring(0, body.Length - 1) + extra;
         }

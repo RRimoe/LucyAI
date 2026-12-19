@@ -15,10 +15,12 @@ namespace LucyAI
     // Observe only answers, Guide me highlights and waits (0.3 behaviour), Act may execute.
     internal enum Mode { Observe, Guide, Act }
 
-    // The closed set of things Lucy can do. Nothing here types text or runs a command line.
-    internal enum Verb { Invoke, Focus, Minimize, Maximize, Restore, Close, Switch, ScrollUp, ScrollDown, Back, Copy, VolumeUp, VolumeDown, Mute, Open }
+    // The closed set of things Lucy can do. Type sends the given text as characters and Keys one
+    // combination of Keys.Allowed (1.0), never into a console or terminal: nothing runs a command line.
+    internal enum Verb { Invoke, Focus, Minimize, Maximize, Restore, Close, Switch, ScrollUp, ScrollDown, Back, Copy, VolumeUp, VolumeDown, Mute, Open, Type, Keys }
 
-    internal enum Gate { Describe, Highlight, AskAct, Confirm, Execute }
+    // Tell: Guide me explains what to type or press, and the user does it (1.0).
+    internal enum Gate { Describe, Highlight, AskAct, Confirm, Execute, Tell }
 
     // One planned action, bound to the foreground window it was planned for.
     internal sealed class Plan
@@ -33,6 +35,8 @@ namespace LucyAI
         internal string Launch = "";   // Open: a Start Menu .lnk or a fixed packaged-app id, never typed text.
         internal IntPtr Destination;   // Switch / Focus.
         internal uint DestinationPid;
+        internal string Text = "";     // Type: the text, "\t" = Tab, "\n" = Enter. Never logged; Element = the field, if any.
+        internal string Keys = "";     // Keys: one entry of Keys.Allowed.
     }
 
     internal static class Actions
@@ -66,6 +70,8 @@ namespace LucyAI
                 case "click": verb = Verb.Invoke; return true;
                 case "open": verb = Verb.Open; return true;
                 case "switch": verb = Verb.Switch; return true;
+                case "type": verb = Verb.Type; return true;
+                case "keys": verb = Verb.Keys; return true;
                 case "do": break;
                 default: return false;
             }
@@ -124,7 +130,7 @@ namespace LucyAI
         internal static Gate Decide(Mode mode, Verb verb, bool sensitive)
         {
             if (mode == Mode.Observe) return Gate.Describe;
-            if (mode == Mode.Guide) return verb == Verb.Invoke ? Gate.Highlight : Gate.AskAct;
+            if (mode == Mode.Guide) return verb == Verb.Invoke ? Gate.Highlight : verb == Verb.Type || verb == Verb.Keys ? Gate.Tell : Gate.AskAct;
             return sensitive ? Gate.Confirm : Gate.Execute;
         }
 
@@ -231,6 +237,8 @@ namespace LucyAI
             {
                 case Verb.Invoke: return Lang.T("premere ", "press ") + quoted;
                 case Verb.Open: return Lang.T("aprire ", "open ") + quoted;
+                case Verb.Type: return Lang.T("scrivere ", "type ") + quoted;
+                case Verb.Keys: return Lang.T("premere ", "press ") + Target.Clean(label);
                 case Verb.Switch: case Verb.Focus: return Lang.T("passare a ", "switch to ") + quoted;
                 case Verb.Minimize: return Lang.T("ridurre a icona la finestra", "minimize the window");
                 case Verb.Maximize: return Lang.T("ingrandire la finestra", "maximize the window");
@@ -270,6 +278,8 @@ namespace LucyAI
                         case Verb.Open: return Lang.T("Apro ", "Opening ") + quoted + ".";
                         case Verb.Switch: case Verb.Focus: return Lang.T("Eccoti in ", "Here you are in ") + quoted + ".";
                         case Verb.Close: return Lang.T("Finestra chiusa.", "Window closed.");
+                        case Verb.Type: return Lang.T("Fatto, ho scritto.", "Done, I typed it.");
+                        case Verb.Keys: return Lang.T("Fatto: ho premuto ", "Done: I pressed ") + Target.Clean(label) + ".";
                         default: return Lang.T("Fatto!", "Done!");
                     }
                 case "clicked": return Lang.T("Ho cliccato ", "I clicked ") + quoted + ".";
@@ -283,6 +293,9 @@ namespace LucyAI
                 case "refused:protected": return Lang.T("Questa app è protetta: per sicurezza non la tocco.", "This app is protected, so for safety I won’t touch it.");
                 case "refused:own": return Lang.T("Non agisco sulle mie finestre.", "I don’t act on my own windows.");
                 case "refused:password": return Lang.T("Non tocco i campi password.", "I don’t touch password fields.");
+                case "refused:console": return Lang.T("Qui Invio esegue comandi: nei terminali non scrivo.", "Enter runs commands here, so I don’t type in terminals.");
+                case "refused:field": return Lang.T("Lì non si può scrivere.", "That isn’t a place to type.");
+                case "failed:focus": return Lang.T("Non so dove scrivere: clicca nel punto giusto e riprova.", "I can’t tell where to type: click in the right place and try again.");
                 case "refused:terminal": return Lang.T("Nel terminale Ctrl+C ferma i programmi: non lo premo.", "In a terminal Ctrl+C stops programs, so I won’t press it.");
                 case "refused:covered": return Lang.T("Qualcosa copre il controllo: non clicco.", "Something covers the control, so I won’t click.");
                 case "refused:disabled": return quoted + Lang.T(" è disattivato.", " is disabled.");
@@ -360,7 +373,7 @@ namespace LucyAI
         [DllImport("advapi32.dll")] private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
         [DllImport("advapi32.dll")] private static extern bool GetTokenInformation(IntPtr token, int kind, out int value, int size, out int length);
 
-        private const uint Mouse = 0, Keyboard = 1, KeyUp = 0x2, Extended = 0x1;
+        private const uint Mouse = 0, Keyboard = 1, KeyUp = 0x2, Extended = 0x1, UnicodeFlag = 0x4;
         private const uint Move = 0x1, LeftDown = 0x2, LeftUp = 0x4, RightDown = 0x8, RightUp = 0x10, Wheel = 0x800,
             VirtualDesk = 0x4000, AbsoluteFlag = 0x8000;
         // Marks Lucy's events for anyone watching with a low-level hook ("Lucy").
@@ -411,6 +424,41 @@ namespace LucyAI
         {
             var inputs = new List<INPUT>();
             for (int i = 0; i < times; i++) { inputs.Add(Key(vk, false, extended)); inputs.Add(Key(vk, true, extended)); }
+            return Send(inputs);
+        }
+
+        // 1.0: text as Unicode characters (VK_PACKET): the keyboard layout and Caps Lock do not matter.
+        internal static bool Text(string text)
+        {
+            var inputs = new List<INPUT>();
+            foreach (char c in text ?? "")
+            {
+                if (Char.IsControl(c)) continue;
+                inputs.Add(Character(c, false));
+                inputs.Add(Character(c, true));
+            }
+            return inputs.Count > 0 && Send(inputs);
+        }
+
+        private static INPUT Character(char c, bool up)
+        {
+            var input = new INPUT { Type = Keyboard };
+            input.Data.Keyboard = new KEYBDINPUT { Vk = 0, Scan = c, ExtraInfo = Marker, Flags = UnicodeFlag | (up ? KeyUp : 0) };
+            return input;
+        }
+
+        // 1.0: one combination of Keys.Allowed, modifiers released in reverse order in the same call.
+        internal static bool Press(string combo)
+        {
+            List<ushort> modifiers;
+            ushort vk;
+            bool extended;
+            if (!LucyAI.Keys.Map(combo, out modifiers, out vk, out extended)) return false;
+            var inputs = new List<INPUT>();
+            foreach (ushort modifier in modifiers) inputs.Add(Key(modifier, false, false));
+            inputs.Add(Key(vk, false, extended));
+            inputs.Add(Key(vk, true, extended));
+            for (int i = modifiers.Count - 1; i >= 0; i--) inputs.Add(Key(modifiers[i], true, false));
             return Send(inputs);
         }
 
@@ -647,6 +695,9 @@ namespace LucyAI
         {
             string role = "", name = plan.Label;
             if (plan.Element != null) { role = plan.Element.Kind; name = plan.Element.Name; }
+            // Typed text never reaches the log: only the field's label and how many characters.
+            if (plan.Verb == Verb.Type) name = Typing.Logged(plan.Text, plan.Element == null ? "" : plan.Element.Name);
+            else if (plan.Verb == Verb.Keys) name = plan.Keys;
             Append(Actions.LogLine(DateTime.UtcNow, plan.Mode, plan.Verb, plan.App, role, name, outcome));
         }
 
@@ -680,6 +731,8 @@ namespace LucyAI
         private const uint SysCommand = 0x0112;
 
         internal bool Busy { get { return current != null; } }
+        // The log word of the plan that just ended ("done", "aborted:input"…), for the report callback.
+        internal string Outcome { get; private set; }
 
         // Kill switch: whatever is in flight is dropped before its next step.
         internal void Abort()
@@ -691,7 +744,7 @@ namespace LucyAI
 
         internal void Run(Plan plan, Action<string> report)
         {
-            if (Busy) { report(Actions.Report(plan.Verb, plan.Label, "busy")); return; }
+            if (Busy) { Outcome = "busy"; report(Actions.Report(plan.Verb, plan.Label, "busy")); return; }
             long ticket = ++generation;
             current = plan;
             string refusal = Refuse(plan);
@@ -731,6 +784,15 @@ namespace LucyAI
             string refusal = Actions.Refusal(plan.Pid == Input.Self, Input.Elevated(plan.Pid), Input.SelfElevated, false);
             if (refusal != null) return refusal;
             if (plan.Verb == Verb.Copy && Actions.Terminal(Input.ClassName(plan.Window), plan.App)) return "refused:terminal";
+            if (plan.Verb == Verb.Type || plan.Verb == Verb.Keys)
+            {
+                // Enter in a console runs a command: Lucy's hands stay out of terminals.
+                if (Typing.CommandWindow(Input.ClassName(plan.Window), plan.App)) return "refused:console";
+                if (plan.Verb == Verb.Keys) return Keys.IsAllowed(plan.Keys) ? null : "failed";
+                if (String.IsNullOrEmpty(plan.Text) || plan.Text.Length > Typing.MaxText) return "failed";
+                if (plan.Element != null && (plan.Element.Ref == null || plan.Element.Kind != "edit")) return "refused:field";
+                return null;
+            }
             if (plan.Verb == Verb.Invoke && (plan.Element == null || plan.Element.Ref == null)) return "failed";
             if (plan.Verb == Verb.Invoke && !plan.Element.Enabled) return "refused:disabled";
             return null;
@@ -747,6 +809,7 @@ namespace LucyAI
             if (ticket != generation) return;
             current = null;
             ActionLog.Write(plan, outcome);
+            Outcome = outcome;
             report(Actions.Report(plan.Verb, plan.Label, outcome));
         }
 
@@ -797,6 +860,7 @@ namespace LucyAI
                     case Verb.VolumeDown: Finish(ticket, plan, Input.Tap(0xAE, true, 5) ? "done" : "failed", report); return;
                     case Verb.Mute: Finish(ticket, plan, Input.Tap(0xAD, true, 1) ? "done" : "failed", report); return;
                     case Verb.Open: Finish(ticket, plan, Shortcuts.Start(plan.Launch) ? "done" : "refused:launch", report); return;
+                    case Verb.Type: case Verb.Keys: Hands(ticket, plan, report); return;
                 }
             }
             catch (Exception ex)
@@ -805,6 +869,88 @@ namespace LucyAI
                 Debug.WriteLine(ex.GetType().Name);
                 Finish(ticket, plan, "failed", report);
             }
+        }
+
+        // 1.0 hands: text piece by piece, or one shortcut. Before each piece the planned window must
+        // still be in front and the user's hands still; before the first piece and after every Tab or
+        // Enter the control with keyboard focus is checked again (never a password field, always in the
+        // planned app). Ctrl+Alt+X (Abort) drops the rest between two pieces.
+        private void Hands(long ticket, Plan plan, Action<string> report)
+        {
+            var pieces = plan.Verb == Verb.Type ? Typing.Pieces(plan.Text) : new List<Piece> { new Piece { Key = plan.Keys } };
+            if (pieces.Count == 0) { Finish(ticket, plan, "failed", report); return; }
+            int index = 0;
+            bool check = true;
+            Action next = null;
+            next = delegate {
+                if (ticket != generation) return;
+                if (index >= pieces.Count) { Finish(ticket, plan, "done", report); return; }
+                if (!Still(plan)) { Finish(ticket, plan, "aborted:foreground", report); return; }
+                if (Input.UserBusy()) { Finish(ticket, plan, "aborted:input", report); return; }
+                if (check)
+                {
+                    check = false;
+                    var field = index == 0 && plan.Element != null ? plan.Element.Ref : null;
+                    CheckFocus(ticket, plan, field, delegate(string refusal) {
+                        if (refusal != null) Finish(ticket, plan, refusal, report);
+                        else next();
+                    });
+                    return;
+                }
+                var piece = pieces[index++];
+                if (!(piece.Text != null ? Input.Text(piece.Text) : Input.Press(piece.Key))) { Finish(ticket, plan, "failed", report); return; }
+                if (piece.Text == null) check = true; // Tab or Enter may move the focus somewhere else.
+                Later(piece.Text == null ? 150 : 30, next);
+            };
+            next();
+        }
+
+        private void CheckFocus(long ticket, Plan plan, AutomationElement field, Action<string> then)
+        {
+            int settled = 0;
+            Later(3000, delegate {
+                if (Interlocked.Exchange(ref settled, 1) == 0 && ticket == generation) then("failed:focus");
+            });
+            ThreadPool.QueueUserWorkItem(delegate {
+                string outcome;
+                try { outcome = Focus(field, plan.Window, plan.Pid); }
+                catch (ElementNotAvailableException) { outcome = "failed:focus"; }
+                catch (InvalidOperationException) { outcome = "failed:focus"; }
+                catch (Exception ex) { Debug.WriteLine(ex.GetType().Name); outcome = "failed:focus"; }
+                ui.BeginInvoke(new Action(delegate {
+                    if (Interlocked.Exchange(ref settled, 1) != 0 || ticket != generation) return;
+                    then(outcome);
+                }));
+            });
+        }
+
+        // Runs on an MTA worker. Focuses the planned field first, if any; null means typing may go on.
+        private static string Focus(AutomationElement field, IntPtr window, uint pid)
+        {
+            if (field != null)
+            {
+                var info = field.Current;
+                if (info.IsPassword) return "refused:password";
+                if (!info.IsEnabled) return "refused:disabled";
+                object pattern;
+                bool editable = field.TryGetCurrentPattern(ValuePattern.Pattern, out pattern) ? !((ValuePattern)pattern).Current.IsReadOnly :
+                    info.ControlType == ControlType.Edit || info.ControlType == ControlType.Document;
+                if (!editable) return "refused:field";
+                if (Native.GetForegroundWindow() != window) return "aborted:foreground";
+                field.SetFocus();
+            }
+            var focused = AutomationElement.FocusedElement;
+            if (focused == null) return "failed:focus";
+            var current = focused.Current;
+            if (current.IsPassword) return "refused:password";
+            if (current.ProcessId != (int)pid && !Desktop.Hosted(focused, window, current.ProcessId)) return "aborted:foreground";
+            if (field != null && !Automation.Compare(focused, field))
+            {
+                // The focus may land on a part of the field (the inner edit of a combo box).
+                Rect outer = field.Current.BoundingRectangle, inner = current.BoundingRectangle;
+                if (outer.IsEmpty || inner.IsEmpty || !outer.Contains(inner)) return "failed:focus";
+            }
+            return null;
         }
 
         // Scroll where the pointer is if it is over the window; else at the window centre.
