@@ -52,6 +52,24 @@ namespace LucyAI
 
         internal bool Running { get { return process != null && !HasExited(process); } }
 
+        // 1.0.1: how many times this Lucy started llama-server. A new server has an empty prompt cache, so
+        // Program warms it again (Voice.Warm) when this changes.
+        internal int Starts { get; private set; }
+
+        // Whether llm.json runs the GPU build (BrainConfig.GpuOf); false when unknown.
+        internal bool Gpu
+        {
+            get
+            {
+                try
+                {
+                    var info = new FileInfo(ConfigPath);
+                    return info.Exists && info.Length <= Settings.MaxBytes && BrainConfig.GpuOf(File.ReadAllText(ConfigPath));
+                }
+                catch (Exception) { return false; }
+            }
+        }
+
         // Optional vision ("cosa vedi?"): llm.json names a projector file that exists ("Installa.cmd visione"),
         // or, for a server you run yourself, says "vision": true.
         internal bool Vision
@@ -182,6 +200,7 @@ namespace LucyAI
             {
                 process = Process.Start(info);
                 if (process == null) return false;
+                Starts++;
                 Tie(process);
                 return true;
             }

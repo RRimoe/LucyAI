@@ -232,6 +232,79 @@ namespace LucyAI
             return sentence;
         }
 
+        // --- 1.0.1 speed: fewer, better controls for the model -----------------------------------
+
+        internal const int MissionElements = 60, PlanElements = 150;
+
+        // Short words that say nothing about a control, Italian and English.
+        private static readonly HashSet<string> Filler = new HashSet<string>(StringComparer.Ordinal) {
+            "il", "lo", "la", "le", "gli", "un", "una", "uno", "di", "da", "in", "con", "su", "per", "tra", "fra",
+            "del", "della", "dei", "delle", "nel", "nella", "che", "come", "dove", "poi", "sul", "sulla", "mi", "fai",
+            "the", "and", "for", "with", "into", "then", "that", "this", "where", "how", "what", "please", "make"
+        };
+
+        // The controls a model should see first, at most max of them: those whose name matches words of the
+        // request (goal, steps, latest words) or the focused control, then text fields, then tabs and menus,
+        // then buttons, then the rest; ties keep the window's order. Window chrome and disabled controls last.
+        internal static List<Element> Rank(IList<Element> elements, string context, string focused, int max)
+        {
+            var result = new List<Element>();
+            if (elements == null || max <= 0) return result;
+            string query = " " + Intent.Normalize(context) + " ";
+            var words = new List<string>();
+            foreach (string word in query.Split(' '))
+                if (word.Length >= 3 && !Filler.Contains(word) && !words.Contains(word)) words.Add(word);
+            string focus = " " + Intent.Normalize(focused) + " ";
+            var order = new List<KeyValuePair<int, int>>(elements.Count);
+            for (int i = 0; i < elements.Count; i++)
+                if (elements[i] != null) order.Add(new KeyValuePair<int, int>(Score(elements[i], query, words, focus), i));
+            order.Sort(delegate(KeyValuePair<int, int> a, KeyValuePair<int, int> b) {
+                return a.Key != b.Key ? b.Key.CompareTo(a.Key) : a.Value.CompareTo(b.Value);
+            });
+            for (int i = 0; i < order.Count && result.Count < max; i++) result.Add(elements[order[i].Value]);
+            return result;
+        }
+
+        internal static int Score(Element element, string query, IList<string> words, string focus)
+        {
+            string name = Intent.Normalize(element.Name);
+            if (name.Length == 0) return -100;
+            int score = 0;
+            if (name.Length >= 3 && query.Contains(" " + name + " ")) score += 100;
+            else
+            {
+                int hits = 0;
+                foreach (string part in name.Split(' '))
+                {
+                    if (part.Length < 3 || Filler.Contains(part)) continue;
+                    foreach (string word in words)
+                        if (word == part || Akin(word, part)) { hits++; break; }
+                }
+                if (hits > 0) score += 40 + 10 * Math.Min(hits, 4);
+            }
+            if (name.Length >= 2 && focus.Contains(" " + name + " ")) score += 50;
+            switch (element.Kind)
+            {
+                case "edit": score += 30; break;
+                case "tab": case "menuitem": score += 20; break;
+                case "button": case "splitbutton": score += 10; break;
+                case "checkbox": case "radio": case "link": score += 5; break;
+            }
+            if (!element.Enabled) score -= 15;
+            if (Chrome.Contains(name)) score -= 50;
+            return score;
+        }
+
+        // "tabella" and "tabelle", "inserisci" and "inserire": the same word in another form.
+        private static bool Akin(string a, string b)
+        {
+            int shortest = Math.Min(a.Length, b.Length);
+            if (shortest < 4) return false;
+            int common = 0;
+            while (common < shortest && a[common] == b[common]) common++;
+            return common >= Math.Min(5, shortest);
+        }
+
         internal static string Serialize(Element element)
         {
             return "{\"id\":" + Json.Quote(element.Id) + ",\"role\":" + Json.Quote(element.Kind) +
@@ -242,6 +315,13 @@ namespace LucyAI
         // re-validates everything and fences them off from its instructions.
         internal static string Payload(string text, string app, Snapshot snapshot, int budget)
         {
+            return Payload(text, app, snapshot, budget, null, 0);
+        }
+
+        // 1.0.1 speed: with context (the request, or a task's goal and steps), the controls that matter for it
+        // go first and at most max of them are sent (Rank); a slow CPU-only model reads every one of them.
+        internal static string Payload(string text, string app, Snapshot snapshot, int budget, string context, int max)
+        {
             text = Target.Clean(text);
             if (text.Length > 300) text = text.Substring(0, 300);
             var json = new StringBuilder();
@@ -250,8 +330,10 @@ namespace LucyAI
                 .Append(",\"app\":").Append(Json.Quote(Target.Clean(app)))
                 .Append(",\"elements\":[");
             bool first = true, cut = snapshot != null && snapshot.Truncated;
-            if (snapshot != null)
-                foreach (var element in snapshot.Elements)
+            IList<Element> chosen = snapshot == null ? null : max > 0 ? Rank(snapshot.Elements, context, snapshot.Focused, max) : (IList<Element>)snapshot.Elements;
+            if (chosen != null && snapshot.Elements.Count > chosen.Count) cut = true;
+            if (chosen != null)
+                foreach (var element in chosen)
                 {
                     string item = Serialize(element);
                     if (json.Length + item.Length + 32 > budget) { cut = true; break; }

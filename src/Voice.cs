@@ -56,7 +56,28 @@ namespace LucyAI
         internal bool Planner { get { return Ready && (ExternalBrain || File.Exists(Path.Combine(Root, "models", "llm.json"))); } }
         internal bool ExternalBrain;
         // brain.py may take up to 80 s with an external brain (its timeout, then the local fallback).
-        internal const int ThinkSeconds = 45, ExternalThinkSeconds = 90;
+        // 1.0.1: these are only the first wait: brain.py reports its own budget ("brain eta"), and the
+        // watchdog is then set to that plus EtaMargin, so it never fires before brain.py gives up.
+        internal const int ThinkSeconds = 45, ExternalThinkSeconds = 90, EtaMargin = 10, MaxEta = 600;
+
+        // %LOCALAPPDATA%\LucyAI\brain.log, written by voice\brain.py: sizes, timings and outcomes only.
+        internal static string ModelLog
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"LucyAI\brain.log"); }
+        }
+
+        // Seconds of a "brain eta <seconds>" line, or 0 for any other line.
+        internal static int Eta(string line)
+        {
+            int seconds;
+            if (line == null || !line.StartsWith("brain eta ", StringComparison.Ordinal) ||
+                !Int32.TryParse(line.Substring(10), System.Globalization.NumberStyles.None,
+                                System.Globalization.CultureInfo.InvariantCulture, out seconds)) return 0;
+            return Math.Min(MaxEta, seconds);
+        }
+
+        // The watchdog for a plan brain.py says may take eta seconds: never shorter than that.
+        internal static int Watchdog(int eta) { return Math.Max(ThinkSeconds, eta + EtaMargin); }
 
         internal Voice(Action<string> handler)
         {
@@ -99,8 +120,11 @@ namespace LucyAI
                     string prefix = ticket + " ";
                     if (e.Data != null && !e.Data.StartsWith(prefix, StringComparison.Ordinal)) return;
                     string result = e.Data == null ? "error process" : e.Data.Substring(prefix.Length);
+                    // 1.0.1: "brain eta <seconds>": the plan may take that long; the watchdog waits a little more.
+                    int eta = Eta(result);
+                    if (eta > 0) watchdog.Interval = TimeSpan.FromSeconds(Watchdog(eta));
                     if (result == "done" || result == "silence" || result.StartsWith("text ") ||
-                        result.StartsWith("error") || result == "plan-none" || result.StartsWith("plan ") ||
+                        result.StartsWith("error") || result.StartsWith("plan-none") || result.StartsWith("plan ") ||
                         result == "ocr-none" || result.StartsWith("ocr ") || result == "seen-none" || result.StartsWith("seen ") ||
                         result == "probe ok" || result.StartsWith("probe-none"))
                     {
@@ -192,6 +216,26 @@ namespace LucyAI
                         result.Substring(2) : "compose-none invalid";
                 }
                 catch (Exception) { return "compose-none no-model"; }
+                finally { CloseProcess(ref process); }
+            });
+        }
+
+        // 1.0.1: loads the local model and fills its prompt cache with the task instructions, in its own
+        // short-lived worker (worker.py --warm), so it never stops listening or speaking. Fire and forget.
+        internal static void Warm(string lang)
+        {
+            System.Threading.Tasks.Task.Run(delegate {
+                if (!File.Exists(Python) || !File.Exists(Path.Combine(Root, "models", "llm.json"))) return;
+                var info = new ProcessStartInfo(Python, @"-I -u voice\worker.py --warm " + (lang == "en" ? "en" : "it")) {
+                    WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true
+                };
+                Process process = null;
+                try
+                {
+                    process = Process.Start(info);
+                    if (process != null) process.WaitForExit(180000); // brain.warm gives up after 150 s.
+                }
+                catch (Exception) { }
                 finally { CloseProcess(ref process); }
             });
         }

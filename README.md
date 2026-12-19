@@ -5,7 +5,7 @@
 <p align="center"><b>A local-first AI desktop assistant for Windows that you talk to, write to and give tasks to.</b><br>
 Voice and chat computer control, background work, reminders and an MCP server. Open source, MIT.</p>
 
-<p align="center"><b>English</b> · <a href="README.it.md">Italiano</a> · version 1.0.0</p>
+<p align="center"><b>English</b> · <a href="README.it.md">Italiano</a> · version 1.1.0</p>
 
 ---
 
@@ -35,6 +35,8 @@ Lucy is not affiliated with OpenAI or the OpenClaw project; the names are only t
 - **Read and see.** Text that apps don't expose (pictures, PDFs, error dialogs) is read on request with on-device OCR; with the optional vision part, “what do you see?” describes the picture under the pointer.
 - **Learn procedures.** “Record a procedure”, click through it once, “save the procedure as monthly report”, and replay it later.
 - **Remember what happened.** “What did the error say?”, “what app did I have open five minutes ago?”, “go back to the previous window”.
+- **Explain herself.** “Why did you click Save?” and Lucy answers from her action log: who asked, which step of which task, whether you confirmed it.
+- **Suggest, quietly.** Off by default: when a file lands in Downloads, the same error shows up three times, or you copy a date or an email address, Lucy can offer one thing and wait for your “yes”. Never more than one suggestion every 30 minutes, never in full screen or while you type.
 - **Be a tool for other AIs.** Turn on the MCP server and Claude Desktop, or any MCP client, can ask Lucy to read the window, press a control, draft an email or write an Excel range, always under your rules.
 
 ## Install on Windows
@@ -65,6 +67,8 @@ Troubleshooting: SmartScreen may warn about the unsigned script (**More info →
 | Reminders and schedules | “Remind me in 20 minutes to take out the pasta” · “Every day at 9 open Outlook” · “What reminders do I have?” · “Delete reminder 2” |
 | Read text or an error | “Read this text” · “Read the error” · “What do you see?” (optional vision) |
 | Memory | “What did the error say?” · “What did I do in the last 10 minutes?” · “Go back to the previous window” |
+| Why did Lucy do that? | “Why did you do that?” · “Why did you click Save?” · “What did you just do?” |
+| Suggestions | Tray → **Suggerimenti / Suggestions** · “Turn on download suggestions” · “Don't ask me again” · “Stop suggestions” |
 | Procedures | “Record a procedure” · “Save the procedure as …” · “Run the procedure …” · “What procedures do you know?” |
 | Change mode | Tray → **Modalità / Mode** · chat mode chip · “Act mode” · “Guide me” · “Observe mode” |
 | Confirm a risky step | “Yes” / “No” (within 10 seconds), spoken or typed |
@@ -94,9 +98,9 @@ The rules that never change:
 
 ## The brain: local by default, external if you want
 
-Out of the box Lucy understands a fixed set of phrases with no model at all. The optional **local model** (Qwen3.5 through llama.cpp, started only when needed, on this PC only) adds free-form requests, step-by-step tasks and writing. The model receives your words plus the names of the controls on screen, fenced as untrusted data, and must answer with a strict JSON plan that Lucy validates before doing anything.
+Out of the box Lucy understands a fixed set of phrases with no model at all. The optional **local model** (Qwen3.5 through llama.cpp, started only when needed, on this PC only) adds free-form requests, step-by-step tasks and writing. The model receives your words plus the names of the controls on screen, fenced as untrusted data, and must answer with a strict JSON plan that Lucy validates before doing anything. Since 1.1 the answer is constrained by a JSON schema built for each request (only the controls on screen, only the allowed keys), and a step the model is unsure about is shown, never pressed.
 
-Small models running on a normal PC make mistakes on long tasks. If you want more power, tray → **Cervello / Brain → Set up external brain…** connects any OpenAI-compatible server: [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai) on your PC, or a cloud API such as OpenAI or OpenRouter. It is **off by default** and needs your explicit consent. Lucy shows which host will receive the control names and your requests; passwords and field contents are never sent. Non-local addresses must use HTTPS, the API key is stored encrypted with Windows DPAPI for your user only, and if the external brain fails Lucy falls back to the local model. Choosing **Local** again keeps the configuration but stops using it.
+Small models running on a normal PC make mistakes on long tasks. If you want more power, tray → **Cervello / Brain → Set up external brain…** connects any OpenAI-compatible server: [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai) on your PC, or a cloud API such as OpenAI or OpenRouter. It is **off by default** and needs your explicit consent. Lucy shows which host will receive the control names and your requests; passwords and field contents are never sent. Non-local addresses must use HTTPS, the API key is stored encrypted with Windows DPAPI for your user only, and if the external brain fails Lucy falls back to the local model. Choosing **Local** again keeps the configuration but stops using it. With **Use the local model first** ticked, the external brain is asked only when the local model is unsure, fails twice or a task gets stuck.
 
 ## Lucy as an MCP server
 

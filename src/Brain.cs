@@ -7,7 +7,9 @@ using System.Text;
 //
 // %APPDATA%\LucyAI\brain.json, written only here and read by voice\brain.py:
 //   {"mode": "local"|"external", "url": "https://.../v1" or "http://127.0.0.1:11434/v1",
-//    "model": "...", "consent": "2026-12-19", "vision": false}
+//    "model": "...", "consent": "2026-12-19", "vision": false, "escalate": false}
+// 1.1 brain: "escalate": true keeps the local model first; brain.py asks the external brain only when the
+// local plan is unsure, invalid twice or the task is stuck, and says so ("brain escalated").
 // The API key is never in that file, in settings.json, in MCP output or in an exception: it is in
 // %APPDATA%\LucyAI\brain.key, DPAPI-encrypted for the current Windows user (purpose "LucyAI.brain.v1"),
 // and only voice\brain.py decrypts it, to send it as an Authorization header to that url.
@@ -22,12 +24,15 @@ namespace LucyAI
         // Characters of screen data sent with one plan: the 2B profile has a 4096-token context and the
         // mission prompt alone takes about 1.2k tokens of it.
         internal const int FullBudget = 12000, SmallBudget = 6000, SmallContext = 4096;
+        // 1.0.1 speed: a CPU-only local model reads about 40-80 tokens a second, so a task step gets less.
+        internal const int CpuMissionBudget = 3500, CpuPlanBudget = 5000;
 
         internal string Mode = Local;
         internal string Url = "";
         internal string Model = "";
         internal string Consent = "";
         internal bool Vision;
+        internal bool Escalate;         // 1.1 brain: local first, external only when needed.
 
         internal static string Folder
         {
@@ -37,8 +42,11 @@ namespace LucyAI
         internal static string FilePath { get { return Path.Combine(Folder, "brain.json"); } }
         internal static string KeyPath { get { return Path.Combine(Folder, "brain.key"); } }
 
-        // External mode is on and complete: a valid url, a model and the user's consent.
-        internal bool Active { get { return Mode == External && Configured; } }
+        // External mode is on and complete: a valid url, a model and the user's consent, and the external
+        // brain answers first. 1.1 brain: with Escalate the local model answers first (Escalating).
+        internal bool Active { get { return Mode == External && Configured && !Escalate; } }
+
+        internal bool Escalating { get { return Mode == External && Configured && Escalate; } }
 
         // Enough saved to switch to external with one click.
         internal bool Configured { get { return NormalizeUrl(Url) != null && Model.Length > 0 && Consent.Length > 0; } }
@@ -56,6 +64,7 @@ namespace LucyAI
             if (values.TryGetValue("model", out value)) config.Model = CleanModel(value);
             if (values.TryGetValue("consent", out value)) config.Consent = CleanConsent(value);
             if (values.TryGetValue("vision", out value)) config.Vision = value == "true";
+            if (values.TryGetValue("escalate", out value)) config.Escalate = value == "true";
             if (values.TryGetValue("mode", out value) && value == External && config.Configured) config.Mode = External;
             return config;
         }
@@ -71,7 +80,8 @@ namespace LucyAI
                 "  \"url\": " + Json.Quote(Url) + ",\n" +
                 "  \"model\": " + Json.Quote(Model) + ",\n" +
                 "  \"consent\": " + Json.Quote(Consent) + ",\n" +
-                "  \"vision\": " + (Vision ? "true" : "false") + "\n" +
+                "  \"vision\": " + (Vision ? "true" : "false") + ",\n" +
+                "  \"escalate\": " + (Escalate ? "true" : "false") + "\n" +
                 "}\n";
         }
 
@@ -150,6 +160,61 @@ namespace LucyAI
         internal static int PayloadBudget(bool external, int ctx)
         {
             return !external && ctx > 0 && ctx <= SmallContext ? SmallBudget : FullBudget;
+        }
+
+        // 1.0.1: by request kind and hardware. External brain: the full budget. Local model without a GPU
+        // (llm.json "build": "cpu", or unknown): CpuMissionBudget for a task step, CpuPlanBudget otherwise.
+        // With a GPU: a task step gets SmallBudget, a single request the budget of its context as before.
+        internal static int PayloadBudget(bool external, int ctx, bool gpu, bool mission)
+        {
+            if (external) return FullBudget;
+            if (!gpu) return mission ? CpuMissionBudget : CpuPlanBudget;
+            return mission ? SmallBudget : PayloadBudget(false, ctx);
+        }
+
+        // Whether models\llm.json runs llama.cpp on a graphics card: llm_setup.py writes "build": "vulkan"
+        // (or "cuda"); a hand-made file may say "gpu": true. Anything else, or no file: false (CPU budget).
+        internal static bool GpuOf(string json)
+        {
+            var values = LooseJson.Flat(json);
+            string build, gpu;
+            if (values == null) return false;
+            if (values.TryGetValue("gpu", out gpu) && gpu == "true") return true;
+            return values.TryGetValue("build", out build) && (build == "vulkan" || build == "cuda");
+        }
+
+        // 1.0.1: what Lucy says when the worker replies "plan-none <reason>" (voice\brain.py PLAN_REASONS).
+        // null for an unknown or missing reason (an older worker): the caller says it did not understand.
+        internal static string PlanFailure(string reason, bool external)
+        {
+            switch (reason)
+            {
+                case "timeout":
+                    return external ?
+                        Lang.T("Il cervello esterno ci sta mettendo troppo. Riprova tra poco, magari con una richiesta più corta.",
+                               "The external brain is taking too long. Try again in a moment, maybe with a shorter request.") :
+                        Lang.T("Ci sto mettendo troppo: il modello su questo PC è lento. Prova con una richiesta più corta, oppure collega un cervello esterno dal menu Cervello.",
+                               "This is taking too long: the model on this PC is slow. Try a shorter request, or connect an external brain from the Brain menu.");
+                case "server":
+                    return external ?
+                        Lang.T("Il cervello esterno non risponde. Controlla la connessione o la chiave nel menu Cervello.",
+                               "The external brain is not answering. Check the connection or the key in the Brain menu.") :
+                        Lang.T("Il modello locale non risponde. Riavvia Lucy o reinstalla il modello dal menu Componenti.",
+                               "The local model is not answering. Restart Lucy or reinstall the model from the Add-ons menu.");
+                case "invalid":
+                    return Lang.T("Il modello mi ha dato una risposta che non capisco. Riprova con parole diverse.",
+                                  "The model gave me an answer I can’t understand. Try again with different words.");
+                case "busy":
+                    return Lang.T("Il cervello è occupato in questo momento. Riprova tra poco.",
+                                  "The brain is busy right now. Try again in a moment.");
+                case "no-model":
+                    return Lang.T("Non trovo un modello linguistico. Installalo dal menu Componenti, oppure collega un cervello esterno dal menu Cervello.",
+                                  "I can’t find a language model. Install one from the Add-ons menu, or connect an external brain from the Brain menu.");
+                case "cancelled":
+                    return Lang.T("Va bene, ho lasciato stare.", "Okay, I dropped it.");
+                default:
+                    return null;
+            }
         }
 
         // ctx of models\llm.json, or 0 when it is missing or unreadable.

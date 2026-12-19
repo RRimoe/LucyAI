@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyInformationalVersion("1.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyInformationalVersion("1.1.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -57,6 +57,12 @@ namespace LucyAI
         private bool ponderingMission;
         private Element guided;
         private Plan told; // 1.0: what Guide me last told the user to type, press or open ("fallo tu" does it).
+        // 1.1 why: who asked for the request being handled; a task's steps keep the reason of the request
+        // that started it (never its goal). whyModel: the plan being handled came from the model.
+        private Reason asking = new Reason();
+        private Mission whyMission;
+        private Reason whyMissionReason = new Reason();
+        private bool whyScheduled, whyModel;
         // 0.7: saved procedures, teaching by showing, and external assistants over MCP.
         private Mission lastMission;
         private List<string> recording;
@@ -164,14 +170,15 @@ namespace LucyAI
             guideItem = new Forms.MenuItem("", delegate { SetMode(Mode.Guide, false); }) { RadioCheck = true };
             actItem = new Forms.MenuItem("", delegate { SetMode(Mode.Act, false); }) { RadioCheck = true };
             logItem = new Forms.MenuItem("", delegate { OpenLog(); });
+            modelLogItem = new Forms.MenuItem("", delegate { OpenModelLog(); }); // speed (1.0.1)
             italianItem = new Forms.MenuItem("Italiano", delegate { Language(false); });
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   1.0.0") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   1.1.0") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem }),
-                new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), BrainMenu(),
-                logItem, installItem, addonsMenu, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
+                new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), BrainMenu(), SuggestMenu(),
+                logItem, modelLogItem, installItem, addonsMenu, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
                 new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
             });
             menu.Popup += delegate { LocalizeMenu(); };
@@ -242,8 +249,11 @@ namespace LucyAI
             guideItem.Text = Lang.T("Guidami (ti mostro dove cliccare)", "Guide me (I show where to click)");
             actItem.Text = Lang.T("Agisci (posso cliccare per te)", "Act (I may click for you)");
             logItem.Text = Lang.T("Registro azioni", "Action log");
+            modelLogItem.Text = Lang.T("Registro del modello", "Model log"); // speed (1.0.1)
+            modelLogItem.Visible = voice.Planner;
             LocalizeMemory();
             LocalizeBrain();
+            LocalizeSensors(); // 1.1 sensors
             italianItem.Checked = !Lang.English;
             englishItem.Checked = Lang.English;
             inspectItem.Text = Lang.T("Ispeziona tra 3 secondi", "Inspect in 3 seconds");
@@ -283,7 +293,7 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  1.0", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  1.1", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 canInspect ? Lang.T("Punta un pulsante e premi Ctrl + Alt + L per riconoscerlo.", "Point to a button and press Ctrl + Alt + L to identify it.")
                            : Lang.T("Scorciatoia occupata. Usa Ispeziona dal menu vicino all’orologio.", "Shortcut in use. Choose Inspect from the tray menu."),
                 canTalk ? Lang.T("Ctrl + Alt + V    ·    Parla con me", "Ctrl + Alt + V    ·    Talk to me") : Lang.T("Ascolta dal menu di Lucy", "Choose Listen from my menu"), 9);
@@ -358,6 +368,7 @@ namespace LucyAI
                                           focusCallback, 0, 0, 0);
             if (hook == IntPtr.Zero) refresh.Start();
             StartMemory();
+            ApplySensors(); // 1.1 sensors
             Sync(true);
         }
 
@@ -370,6 +381,7 @@ namespace LucyAI
             hook = IntPtr.Zero;
             memoryWatch.Stop(); // Pause also stops recording.
             session.SetPaused(true);
+            ApplySensors(); // 1.1 sensors: watchers off while paused.
             app = "";
             overlay.Clear();
         }
@@ -437,6 +449,7 @@ namespace LucyAI
             DropPending();
             told = null;
             DropTaskQuestion();
+            DropSensorQuestion(); // 1.1 sensors
             EndMission(null);
             StopRecording();
             Quiet();
@@ -470,6 +483,7 @@ namespace LucyAI
             typed = false;
             overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Un attimo…", "Just a moment…"), Lang.T("Preparo il microfono.", "Preparing the microphone."), Lang.T("Attendi il segnale di ascolto", "Wait for the listening indicator"), 45);
             voice.Listen();
+            WarmBrain(); // speed (1.0.1)
         }
 
         private void OnVoice(string message)
@@ -505,7 +519,12 @@ namespace LucyAI
                     message.Substring(5).Trim(), 7);
                 return;
             }
-            if (message == "plan-none" || message.StartsWith("plan ")) { OnPlan(message); return; }
+            if (message.StartsWith("plan-none") || message.StartsWith("plan ")) // speed (1.0.1): with a reason
+            {
+                whyModel = true; // 1.1 why
+                try { OnPlan(message); } finally { whyModel = false; }
+                return;
+            }
             if (message == "ocr-none" || message.StartsWith("ocr ") || message == "seen-none" || message.StartsWith("seen "))
             {
                 OnRead(message);
@@ -533,12 +552,14 @@ namespace LucyAI
             if (disposed) return;
             Sync(false); // The window the user was in stays the one Lucy helps with.
             chat.Open(session.Window);
+            WarmBrain(); // speed (1.0.1)
         }
 
         private void OnTyped(string text)
         {
             if (disposed) return;
             if (session.Paused) { chat.Add(false, Lang.T("Sono in pausa. Premi Ctrl + Alt + P per riprendere.", "I’m paused. Press Ctrl + Alt + P to resume.")); return; }
+            if (SensorTyped(text)) return; // 1.1 sensors: answers to a suggestion need no window either.
             if (BackgroundTyped(text)) return; // 1.0 background jobs need no window in front.
             IntPtr target = ChatTarget();
             if (target == IntPtr.Zero)
@@ -576,11 +597,14 @@ namespace LucyAI
             if (disposed || session.Paused) return;
             chat.Thinking(true); // chat UI: off again in Reply, or by itself after a while.
             var intent = Intent.Parse(heard);
+            asking = Why.Ask(whyScheduled ? "task" : typed ? "chat" : "voice", intent); // 1.1 why
+            if (SensorHeard(intent, heard)) return; // 1.1 sensors: a suggestion's yes or no, and its settings.
             if (TaskHeard(intent)) return; // 1.0 scheduled tasks, and the yes or no they wait for.
             if (BackgroundHeard(intent, heard)) return; // 1.0 background jobs.
             // 0.6: words the task in progress needs, before ending the current guide.
             switch (intent.Kind)
             {
+                case "why": case "did": Reply(Why.Answer(intent, Why.Recent(ActionLog.File), DateTime.UtcNow, TimeZoneInfo.Local)); return; // 1.1 why
                 case "takeover": TakeOver(heard); return;
                 case "wait":
                     StopGuide();
@@ -627,12 +651,16 @@ namespace LucyAI
                                  "Posso leggere un testo con «leggi qui» e ricordare cosa è successo: «cosa diceva l’errore?». " +
                                  "Mentre lavori posso preparare in background una bozza di mail o una tabella Excel: «scrivi una mail a Mario per dirgli che arrivo alle 10». " +
                                  "E ti ricordo le cose: «ricordami alle 15 di chiamare Marco». " +
+                                 "Se ti chiedi perché ho fatto qualcosa, chiedimelo: «perché hai cliccato Salva?». " +
+                                 "Se vuoi, ti propongo io qualcosa quando scarichi un file o vedo lo stesso errore più volte: «attiva i suggerimenti». " +
                                  "Se non puoi parlare, scrivimi con Ctrl + Alt + C. Ctrl + Alt + X mi ferma sempre.",
                                  "Ask me what button this is, where you are, or where a command is, like “where is Save?”. I’ll show you where to click. " +
                                  "In Act mode I can also press a button, open an app, switch windows, scroll, type or press keys, like “click Save”, “open Notepad”, “type Hello” or “press enter”. " +
                                  "I can read text with “read this text” and remember what happened: “what did the error say?”. " +
                                  "While you work I can prepare an email draft or an Excel table in the background: “write an email to John to tell him I’ll be there at 10”. " +
                                  "And I remind you of things: “remind me at 3 pm to call Mark”. " +
+                                 "If you wonder why I did something, ask me: “why did you click Save?”. " +
+                                 "If you like, I can offer help when you download a file or I see the same error again: “turn on suggestions”. " +
                                  "If you can’t speak, write to me with Ctrl + Alt + C. Ctrl + Alt + X always stops me."));
                     return;
                 case "guide":
@@ -693,6 +721,7 @@ namespace LucyAI
         {
             EndMission(null);
             mission = new Mission(heard, Desktop.ProcessId(session.Window), DateTime.UtcNow) { MayAct = mayAct, App = app };
+            BindWhy("task", null); // 1.1 why
             ShowProgress(); // chat UI
             Perceive(delegate(Snapshot snapshot) { PlanStep(snapshot, heard); });
         }
@@ -703,6 +732,7 @@ namespace LucyAI
             EndMission(null);
             if (mode == Mode.Observe) { Reply(Lang.T("In modalità Osserva non faccio azioni: ", "In Observe mode I don’t act: ") + parts.Count + Lang.T(" passi richiesti.", " steps asked.")); return; }
             mission = Mission.Compound(parts, heard, Desktop.ProcessId(session.Window), DateTime.UtcNow);
+            BindWhy("compound", null); // 1.1 why
             NextStep();
         }
 
@@ -714,7 +744,30 @@ namespace LucyAI
             if (!Actions.FromIntent(lead, out verb)) return;
             if (mode == Mode.Observe) { Reply(Actions.Describe(Gate.Describe, verb, lead.Argument)); return; }
             mission = new Mission(heard, Desktop.ProcessId(session.Window), DateTime.UtcNow) { MayAct = true, App = app };
+            BindWhy("task", null); // 1.1 why
             Request(verb, lead.Argument);
+        }
+
+        // 1.1 why: the steps of the task just started keep who asked for it and its kind.
+        private void BindWhy(string kind, string target)
+        {
+            whyMission = mission;
+            whyMissionReason = new Reason { Origin = asking.Origin, Request = kind, Target = target ?? "" };
+        }
+
+        // 1.1 why: the reason of a new plan, from the request or task in progress.
+        private Reason StampWhy()
+        {
+            var current = mission;
+            var why = current != null && current == whyMission ? whyMissionReason.Copy() : asking.Copy();
+            if (current != null)
+            {
+                why.Step = current.Number;
+                why.Total = current.Queue == null ? 0 :
+                    Math.Max(current.Number, current.History.Count + current.Queue.Count + (current.Step.Length > 0 ? 1 : 0));
+            }
+            why.Lucy = whyModel;
+            return why;
         }
 
         // Start Menu apps and open windows: names "apri … e …" may belong to ("Bianco e nero").
@@ -785,7 +838,7 @@ namespace LucyAI
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"),
                 Lang.T("Passo ", "Step ") + current.Number + "    ·    " + BrainLabel(false), 30);
             if (!brain.Active) localModel.Start(); // External brain: started only if it fails (BrainMessage).
-            voice.Think(current.Payload(words, app, snapshot, PlanBudget()));
+            voice.Think(current.Payload(words, app, snapshot, PlanBudget(true))); // speed (1.0.1): smaller on CPU
         }
 
         // A step finished: remember it and, after a moment, look at the window again.
@@ -901,6 +954,7 @@ namespace LucyAI
             StopRecording();
             EndMission(null);
             mission = Mission.Compound(parts, procedure.Name, Desktop.ProcessId(session.Window), DateTime.UtcNow);
+            BindWhy("procedure", procedure.Name); // 1.1 why
             string lead = Lang.T("Procedura «", "Procedure “") + procedure.Name + Lang.T("», ", "”, ") + procedure.Steps.Count + Lang.T(" passi.", " steps.");
             if (!String.IsNullOrEmpty(procedure.App) && !String.Equals(procedure.App, app, StringComparison.OrdinalIgnoreCase))
                 lead += Lang.T(" L’ho imparata in ", " I learned it in ") + procedure.App + ".";
@@ -975,16 +1029,23 @@ namespace LucyAI
         }
 
         // Characters of screen data per plan: smaller for the 2B profile (4096-token context).
-        private int PlanBudget()
+        // speed (1.0.1): and much smaller for a task step on a local model without a GPU.
+        private int PlanBudget(bool mission)
         {
             int ctx = 0;
+            bool gpu = false;
             try
             {
                 var info = new System.IO.FileInfo(localModel.ConfigPath);
-                if (info.Exists && info.Length <= Settings.MaxBytes) ctx = BrainConfig.ContextOf(System.IO.File.ReadAllText(localModel.ConfigPath));
+                if (info.Exists && info.Length <= Settings.MaxBytes)
+                {
+                    string json = System.IO.File.ReadAllText(localModel.ConfigPath);
+                    ctx = BrainConfig.ContextOf(json);
+                    gpu = BrainConfig.GpuOf(json);
+                }
             }
             catch (Exception) { }
-            return BrainConfig.PayloadBudget(brain.Active, ctx);
+            return BrainConfig.PayloadBudget(brain.Active, ctx, gpu, mission);
         }
 
         // Choosing local never deletes the saved url, model or key.
@@ -1044,6 +1105,23 @@ namespace LucyAI
                 return true;
             }
             if (message == "brain external") { brainWarned = false; return true; }
+            if (message == "brain escalated") // 1.1 brain: the local model is unsure or stuck; the external brain is asked.
+            {
+                if (session.Paused) return true;
+                string asking = Lang.T("Chiedo al cervello esterno…", "Asking the external brain…");
+                chat.Add(false, asking);
+                overlay.Message("LUCY", app, asking, Lang.T("Cervello esterno · ", "External brain · ") + brain.Host, 40);
+                return true;
+            }
+            int eta = Voice.Eta(message); // speed (1.0.1): Voice already moved its watchdog; the chat waits as long.
+            if (eta > 0)
+            {
+                chat.ThinkingFor(eta);
+                if (eta > 40 && !session.Paused) // The usual "Ci penso…" would vanish after 30 s.
+                    overlay.Message("LUCY", app, Lang.T("Ci penso… su questo PC può volerci un po’.", "Let me think… this may take a while on this PC."),
+                                    BrainLabel(false), eta + 5);
+                return true;
+            }
             if (message != "brain external-failed") return message.StartsWith("brain ", StringComparison.Ordinal);
             bool local = localModel.Start() || System.IO.File.Exists(localModel.ConfigPath); // brain.py is already waiting for it.
             if (!brainWarned)
@@ -1061,6 +1139,7 @@ namespace LucyAI
         {
             if (disposed || !settings.Mcp) { reply(McpHost.Error("External assistants are turned off in Lucy's tray menu.")); return; }
             if (session.Paused && tool != "lucy_status") { reply(McpHost.Error("Lucy is paused by the user.")); return; }
+            asking = Why.Ask("mcp", new Intent(tool, "")); // 1.1 why
             Action<string> say = delegate(string text) { reply(McpHost.Ok(text)); };
             string id = Target.Clean(MiniJson.Str(args, "id") ?? "");
             switch (tool)
@@ -1196,6 +1275,7 @@ namespace LucyAI
             {
                 // What Guide me told the user to type, press or open: Lucy does it herself.
                 if (mission != null) mission.Step = "";
+                if (instruction.Why != null) instruction.Why.Handed = true; // 1.1 why
                 if ((instruction.Verb == Verb.Open || instruction.Verb == Verb.Switch) && !Prepare(instruction)) return;
                 Propose(instruction, Lang.T("Va bene, ci penso io.", "Okay, I’ll do it."), Mode.Act);
                 return;
@@ -1312,6 +1392,36 @@ namespace LucyAI
             else overlay.Message(Lang.T("MODALITÀ", "MODE"), "LucyAI", text, "", 5);
         }
 
+        // speed (1.0.1): voice\brain.py's brain.log: sizes, timings and outcomes of model calls, no content.
+        private Forms.MenuItem modelLogItem;
+        private int warmedStart = -1;
+
+        private void OpenModelLog()
+        {
+            string file = Voice.ModelLog;
+            if (!System.IO.File.Exists(file)) { Notify(Lang.T("Il registro del modello è vuoto.", "The model log is empty.")); return; }
+            try { System.Diagnostics.Process.Start("notepad.exe", "\"" + file + "\"").Dispose(); }
+            catch (Exception) { Notify(file); }
+        }
+
+        // speed (1.0.1): the user is about to ask (chat opened, Ctrl+Alt+V): start the local model now and fill
+        // its prompt cache, once per server start. Nothing with an external brain or without a local model.
+        private void WarmBrain()
+        {
+            if (disposed || brain.Active || !voice.Planner || !localModel.Configured) return;
+            if (!localModel.Start() || warmedStart == localModel.Starts) return;
+            warmedStart = localModel.Starts;
+            Voice.Warm(Lang.T("it", "en"));
+        }
+
+        // speed (1.0.1): "plan-none <reason>" from the worker, in words. A reply without a reason (an older
+        // worker) is still "I didn't understand".
+        private string PlanFailed(string message)
+        {
+            string reason = message != null && message.StartsWith("plan-none ", StringComparison.Ordinal) ? message.Substring(10).Trim() : "";
+            return BrainConfig.PlanFailure(reason, brain.Active) ?? NotUnderstood();
+        }
+
         private void OpenLog()
         {
             if (!System.IO.File.Exists(ActionLog.File)) { Notify(Lang.T("Il registro azioni è vuoto.", "The action log is empty.")); return; }
@@ -1330,7 +1440,7 @@ namespace LucyAI
         private Plan NewPlan(Verb verb, string label)
         {
             var hwnd = session.Window;
-            return new Plan { Verb = verb, Mode = mode, Window = hwnd, Pid = Desktop.ProcessId(hwnd), App = app, Label = label ?? "" };
+            return new Plan { Verb = verb, Mode = mode, Window = hwnd, Pid = Desktop.ProcessId(hwnd), App = app, Label = label ?? "", Why = StampWhy() }; // 1.1 why
         }
 
         // Window and system actions: resolve the target only when Lucy may really act.
@@ -1483,11 +1593,17 @@ namespace LucyAI
             DropPending();
             bool handedOver = mission != null && mission.Hands;
             if (mode == Mode.Observe || (mode != Mode.Act && !handedOver && plan.Mode != Mode.Act)) { Reply(Actions.Report(plan.Verb, plan.Label, "refused:mode")); return; }
+            if (plan.Why != null) plan.Why.Confirm = "yes"; // 1.1 why
             Execute(plan, null);
         }
 
         private void Execute(Plan plan, string lead)
         {
+            if (plan.Why != null) // 1.1 why
+            {
+                if (plan.Why.Confirm.Length == 0) plan.Why.Confirm = "none";
+                if (mission != null && mission.Hands) plan.Why.Handed = true;
+            }
             overlay.Message(Lang.T("AGISCI", "ACT"), String.IsNullOrEmpty(plan.Label) ? app : plan.Label,
                 String.IsNullOrEmpty(lead) ? Lang.T("Ci penso io…", "On it…") : lead,
                 canStop ? Lang.T("Ctrl + Alt + X    ·    Ferma", "Ctrl + Alt + X    ·    Stop") : Lang.T("Ferma dal menu", "Stop from the tray"), 5);
@@ -1627,7 +1743,7 @@ namespace LucyAI
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"), BrainLabel(false), 30);
             // Starts llama-server on demand when "Installa.cmd modello" configured one; brain.py waits for it.
             if (!brain.Active) localModel.Start(); // External brain: started only if it fails (BrainMessage).
-            voice.Think(Perception.Payload(heard, app, snapshot, PlanBudget()));
+            voice.Think(Perception.Payload(heard, app, snapshot, PlanBudget(false), heard, Perception.PlanElements)); // speed (1.0.1)
         }
 
         private void OnPlan(string message)
@@ -1646,12 +1762,12 @@ namespace LucyAI
             if (plan == null || !plan.TryGetValue("action", out action) || !plan.TryGetValue("say", out say))
             {
                 if (step) EndMission(null);
-                Reply(NotUnderstood());
+                Reply(PlanFailed(message.StartsWith("plan-none") ? message : "plan-none invalid")); // speed (1.0.1): say why
                 return;
             }
             // brain.py already validated; check again because this is model output.
             say = Target.Clean(say);
-            if (say.Length == 0 || say.Length > 200) { if (step) EndMission(null); Reply(NotUnderstood()); return; }
+            if (say.Length == 0 || say.Length > 200) { if (step) EndMission(null); Reply(PlanFailed("plan-none invalid")); return; }
             // In a task, an answer is a question or a hint: the task waits for the user's next words.
             if (action == "answer") { Reply(say); return; }
             if (action == "done") { EndMission(null); Reply(say); return; }
@@ -1663,7 +1779,7 @@ namespace LucyAI
             // The model may ask to press a control; only Act mode and an action request let it through
             // the same gate as spoken commands. Everything else is downgraded to pointing. A task the
             // user handed over ("fallo tu") presses each step, still through the Act mode gate.
-            bool hands = step && mission.Hands && mode != Mode.Observe;
+            bool hands = step && mission.Hands && mode != Mode.Observe && !Unsure(plan); // 1.1 brain: never act when unsure
             if (hands || (action == "invoke" && ponderingAct && mode == Mode.Act))
             {
                 var invoke = NewPlan(Verb.Invoke, element.Name);
@@ -1674,6 +1790,13 @@ namespace LucyAI
             }
             if (step) mission.Begin("highlighted", element);
             StartGuide(element, say);
+        }
+
+        // 1.1 brain: the model said "confidence":"low". brain.py already turned invoke into highlight.
+        private static bool Unsure(Dictionary<string, string> plan)
+        {
+            string confidence;
+            return plan.TryGetValue("confidence", out confidence) && confidence == "low";
         }
 
         // 1.0 hands from the model: type, keys, open, wait. The same gates as spoken commands: Observe
@@ -1716,6 +1839,7 @@ namespace LucyAI
             // Like "invoke": only an action request in Act mode, or a task handed over, lets the model act.
             bool hands = step && mission.Hands && mode != Mode.Observe;
             Mode effective = hands ? Mode.Act : mode == Mode.Act && !ponderingAct ? Mode.Guide : mode;
+            if (Unsure(plan) && effective == Mode.Act) effective = Mode.Guide; // 1.1 brain: never act when unsure
             if (effective == Mode.Act && !Prepare(hand)) return;
             Propose(hand, say, effective);
         }
@@ -2207,8 +2331,13 @@ namespace LucyAI
                     DropTaskQuestion();
                     if (!yes) { Reply(Lang.T("Va bene, non lo faccio.", "Okay, I won’t.")); return true; }
                     // Same paths as asking now: mode gates, confirmations and the kill switch all apply.
-                    if (asked.Kind == Tasks.Procedure) RunProcedure(asked.Text);
-                    else Heard(asked.Text);
+                    whyScheduled = true; // 1.1 why: what follows was asked by a scheduled task.
+                    try
+                    {
+                        if (asked.Kind == Tasks.Procedure) { asking = Why.Ask("task", new Intent("run-procedure", asked.Text)); RunProcedure(asked.Text); }
+                        else Heard(asked.Text);
+                    }
+                    finally { whyScheduled = false; }
                     return true;
             }
             return false;
@@ -2460,15 +2589,16 @@ namespace LucyAI
 
         private bool Enqueue(Job job, Action<Job> after)
         {
+            var why = asking.Copy(); // 1.1 why
             job.Finished = delegate(Job done) {
-                JobFinished(done);
+                JobFinished(done, why);
                 if (after != null) after(done);
             };
             return Jobs.Enqueue(job);
         }
 
         // On the desktop thread. Never answers a waiting external assistant through Reply.
-        private void JobFinished(Job job)
+        private void JobFinished(Job job, Reason why)
         {
             if (disposed) return;
             string file = job.Data == null ? "" : System.IO.Path.GetFileName(MiniJson.Str(job.Data, "file") ?? MiniJson.Str(job.Data, "where") ?? "");
@@ -2476,7 +2606,8 @@ namespace LucyAI
             int cells = job.Data != null && job.Data.TryGetValue("rows", out rows) && rows is int && job.Data.TryGetValue("columns", out columns) && columns is int ? (int)rows * (int)columns : 0;
             // Kind, file name and cell count only: never the mail or the cells.
             ActionLog.Append(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) + "\t" + Actions.Key(mode) +
-                "\tbackground\t" + job.Kind + "\t" + Target.Clean(file) + (cells > 0 ? " " + cells + " cells" : "") + "\t" + job.State.ToString().ToLowerInvariant());
+                "\tbackground\t" + job.Kind + "\t" + Target.Clean(file) + (cells > 0 ? " " + cells + " cells" : "") + "\t" + job.State.ToString().ToLowerInvariant() +
+                Why.Fields(why)); // 1.1 why
             string text = job.State == JobState.Done ? job.Result :
                           job.State == JobState.Failed ? Lang.T("Non ho finito «", "I couldn’t finish “") + job.Title + Lang.T("»: ", "”: ") + job.Result :
                           Lang.T("Ho annullato «", "I cancelled “") + job.Title + Lang.T("».", "”.");
@@ -2612,11 +2743,447 @@ namespace LucyAI
             timer.Start();
         }
 
+        // --- 1.1 sensors ---------------------------------------------------------------------------
+        // Level 0 of discreet proactivity (Sensors.cs): a finished download, the same error dialog three
+        // times in ten minutes, or (opt-in) a date or email address copied to the clipboard. Lucy proposes ONE
+        // thing (bubble, chat line, voice unless the user is writing) and waits 60 s for "sì", "no" or "non
+        // chiedermelo più". A yes runs through the usual gates. All sensors are off by default (Suggerimenti
+        // menu); the Governor allows one proposal per half hour and none while paused, busy, typing or full-screen.
+        private readonly Governor governor = new Governor();
+        private readonly ErrorRepeat errorRepeat = new ErrorRepeat();
+        private readonly DispatcherTimer sensorTimer = new DispatcherTimer();
+        private DownloadWatch downloadWatch;
+        private bool clipboardListening, sensorHooked;
+        private Proposal sensorAsk;       // The proposal waiting for yes or no.
+        private DateTime sensorAskEnd;
+        private Proposal sensorFollow;    // After a yes: waiting for what to remind or write.
+        private DateTime sensorFollowEnd;
+        private Forms.MenuItem suggestMenu, suggestDownloads, suggestErrors, suggestClipboard, suggestMute;
+
+        private Forms.MenuItem SuggestMenu()
+        {
+            suggestDownloads = new Forms.MenuItem("", delegate { SetSensor(Sensor.Downloads, !settings.SuggestDownloads, false); });
+            suggestErrors = new Forms.MenuItem("", delegate { SetSensor(Sensor.Errors, !settings.SuggestErrors, false); });
+            suggestClipboard = new Forms.MenuItem("", delegate { SetSensor(Sensor.Clipboard, !settings.SuggestClipboard, false); });
+            suggestMute = new Forms.MenuItem("", delegate { MuteSuggestions(false); });
+            suggestMenu = new Forms.MenuItem("Suggerimenti / Suggestions", new[] { suggestDownloads, suggestErrors, suggestClipboard, new Forms.MenuItem("-"), suggestMute });
+            return suggestMenu;
+        }
+
+        private void LocalizeSensors()
+        {
+            if (suggestMenu == null) return;
+            SyncGovernor();
+            suggestDownloads.Text = Lang.T("Download", "Downloads");
+            suggestErrors.Text = Lang.T("Errori ripetuti", "Repeated errors");
+            suggestClipboard.Text = Lang.T("Appunti (date e indirizzi mail)", "Clipboard (dates and email addresses)");
+            suggestMute.Text = Lang.T("Silenzia per oggi", "Mute for today");
+            suggestDownloads.Checked = settings.SuggestDownloads;
+            suggestErrors.Checked = settings.SuggestErrors;
+            suggestClipboard.Checked = settings.SuggestClipboard;
+            suggestMute.Checked = governor.MutedToday;
+            suggestMute.Enabled = governor.Any;
+        }
+
+        private void SyncGovernor()
+        {
+            governor.Downloads = settings.SuggestDownloads;
+            governor.Errors = settings.SuggestErrors;
+            governor.Clipboard = settings.SuggestClipboard;
+            governor.MutedOn = settings.SuggestMutedOn ?? "";
+        }
+
+        // Starts or stops each watcher to match the settings and the pause state. Called from Resume,
+        // StopWatching and every switch.
+        private void ApplySensors()
+        {
+            SyncGovernor();
+            if (!sensorHooked && !disposed)
+            {
+                sensorHooked = true;
+                source.AddHook(SensorHook);
+                sensorTimer.Interval = TimeSpan.FromSeconds(5);
+                sensorTimer.Tick += delegate { SensorTick(); };
+            }
+            bool live = !disposed && !session.Paused;
+            if (live && governor.Downloads && downloadWatch == null)
+                downloadWatch = DownloadWatch.Start(SensorNative.Downloads(), delegate(string path) {
+                    if (!disposed) dispatcher.BeginInvoke(new Action(delegate { SensorDownload(path); }));
+                });
+            else if ((!live || !governor.Downloads) && downloadWatch != null) { downloadWatch.Dispose(); downloadWatch = null; }
+            bool clip = live && governor.Clipboard;
+            if (clip && !clipboardListening) clipboardListening = SensorNative.AddClipboardFormatListener(overlay.Handle);
+            else if (!clip && clipboardListening) { SensorNative.RemoveClipboardFormatListener(overlay.Handle); clipboardListening = false; }
+            if (!live) { governor.Drop(); DropSensorQuestion(); }
+            if (live && governor.Any) sensorTimer.Start();
+            else if (sensorAsk == null && sensorFollow == null) sensorTimer.Stop();
+        }
+
+        private void StopSensors()
+        {
+            sensorTimer.Stop();
+            if (downloadWatch != null) { downloadWatch.Dispose(); downloadWatch = null; }
+            if (clipboardListening) { SensorNative.RemoveClipboardFormatListener(overlay.Handle); clipboardListening = false; }
+            if (sensorHooked && !source.IsDisposed) source.RemoveHook(SensorHook);
+            sensorHooked = false;
+        }
+
+        private IntPtr SensorHook(IntPtr hwnd, int message, IntPtr w, IntPtr l, ref bool handled)
+        {
+            // Read the clipboard after the copying app has let it go, never inside its notification.
+            if (message == SensorNative.ClipboardUpdate && clipboardListening && !disposed)
+                dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(SensorClipboard));
+            return IntPtr.Zero;
+        }
+
+        private void DropSensorQuestion()
+        {
+            sensorAsk = null;
+            sensorFollow = null;
+        }
+
+        // Anything already waiting for the user, or Lucy in the middle of something.
+        private bool SensorBusy()
+        {
+            return mission != null || pending != null || taskAsk != null || taskClearAsk || sensorAsk != null || sensorFollow != null ||
+                   recording != null || ponderingMission || ponderingAct || voice.Active || (jobs != null && jobs.Busy) || executor.Busy;
+        }
+
+        private bool SensorTyping()
+        {
+            return SensorNative.RecentInput(Governor.TypingSeconds) || (chat.IsVisible && chat.IsActive);
+        }
+
+        private void SensorTick()
+        {
+            if (disposed) return;
+            var now = DateTime.Now;
+            if (sensorAsk != null && (now > sensorAskEnd || taskAsk != null || taskClearAsk)) sensorAsk = null; // Quietly: no answer is an answer.
+            if (sensorFollow != null && now > sensorFollowEnd) sensorFollow = null;
+            if (session.Paused) return;
+            if (governor.Errors && memory.Recording && governor.Block(Sensor.Errors, false, false, false, false) == null)
+            {
+                int count;
+                var e = errorRepeat.Find(memory.Snapshot(), DateTime.UtcNow, memory.PrivateApps, out count);
+                if (e != null)
+                    governor.Offer(new Proposal {
+                        Sensor = Sensor.Errors, Kind = Proposal.Error, Key = ErrorRepeat.Key(e), Title = e.Title, Count = count,
+                        Text = Lang.T("Questo errore è comparso " + count + " volte. Vuoi che te lo legga o che cerchiamo insieme cosa fare?",
+                                      "This error has shown up " + count + " times. Shall I read it to you, or shall we work out what to do together?")
+                    });
+            }
+            SensorDeliver();
+            if (!governor.Any && sensorAsk == null && sensorFollow == null) sensorTimer.Stop();
+        }
+
+        // Shows the waiting proposal if the Governor allows it now.
+        private void SensorDeliver()
+        {
+            var waiting = governor.Waiting;
+            if (waiting == null || disposed) return;
+            if (waiting.Sensor == Sensor.Downloads && !SensorFileUnchanged(waiting)) { governor.Drop(); return; }
+            var proposal = governor.Take(session.Paused, SensorBusy(), SensorTyping(), SensorNative.FullScreen());
+            if (proposal == null) return;
+            if (proposal.Question)
+            {
+                sensorAsk = proposal;
+                sensorAskEnd = DateTime.Now.AddSeconds(Governor.AnswerSeconds);
+                sensorTimer.Start();
+            }
+            SensorSay(proposal.Text, proposal.Question);
+        }
+
+        // Like TaskSay: unasked, so it never answers a waiting external assistant, and no tray balloon.
+        private void SensorSay(string text, bool question)
+        {
+            bool writing = typed && chat.IsVisible;
+            chat.Add(false, text);
+            overlay.Message(Lang.T("SUGGERIMENTO", "SUGGESTION"), app, text,
+                question ? (writing ? Lang.T("Rispondi «sì» o «no»", "Answer “yes” or “no”") : Lang.T("Di’ «sì», «no» o «non chiedermelo più»", "Say “yes”, “no” or “don’t ask again”")) : "", 10);
+            if (!writing && !voice.Active) voice.Speak(text, question);
+        }
+
+        // On the desktop thread, for a finished file in Downloads.
+        private void SensorDownload(string path)
+        {
+            if (disposed || session.Paused || !governor.Downloads) return;
+            string kind = DownloadRules.Kind(path);
+            if (kind == null) return;
+            string name = Memory.Field(System.IO.Path.GetFileName(path), 60);
+            long size;
+            try { size = new System.IO.FileInfo(path).Length; }
+            catch (Exception) { return; }
+            var proposal = new Proposal { Sensor = Sensor.Downloads, Path = path, Size = size, Title = name };
+            if (kind == DownloadRules.Installer)
+            {
+                proposal.Kind = Proposal.Installer;
+                proposal.Question = false;
+                proposal.Text = Lang.T("Hai scaricato un programma di installazione: aprilo solo se ti fidi del sito.",
+                                       "You downloaded an installer: open it only if you trust the site.");
+            }
+            else if (kind == DownloadRules.Image)
+            {
+                proposal.Kind = Proposal.MovePicture;
+                proposal.Text = Lang.T("Hai scaricato l’immagine «" + name + "». Vuoi che la sposti in Immagini?",
+                                       "You downloaded the picture “" + name + "”. Shall I move it to Pictures?");
+            }
+            else
+            {
+                proposal.Kind = Proposal.MoveDocument;
+                proposal.Text = Lang.T("Hai scaricato «" + name + "». Vuoi che lo sposti in Documenti?",
+                                       "You downloaded “" + name + "”. Shall I move it to Documents?");
+            }
+            if (governor.Offer(proposal)) SensorDeliver();
+        }
+
+        private static bool SensorFileUnchanged(Proposal proposal)
+        {
+            try
+            {
+                var info = new System.IO.FileInfo(proposal.Path);
+                return info.Exists && info.Length == proposal.Size;
+            }
+            catch (Exception) { return false; }
+        }
+
+        // On the desktop thread after WM_CLIPBOARDUPDATE. Reads the text only when a proposal could be shown
+        // right now, never over a private app or a copy marked as secret, and keeps nothing but the shape.
+        private void SensorClipboard()
+        {
+            if (disposed || !clipboardListening || session.Paused) return;
+            if (governor.Block(Sensor.Clipboard, session.Paused, SensorBusy(), false, SensorNative.FullScreen()) != null) return;
+            IntPtr front = Native.GetForegroundWindow();
+            if (!ClipboardShape.MayLook(Desktop.AppName(front), Desktop.Title(front), memory.PrivateApps,
+                                        SensorNative.ExcludedCopy(), SensorNative.OwnCopy(Input.Self))) return;
+            string text = null;
+            try { if (Forms.Clipboard.ContainsText()) text = Forms.Clipboard.GetText(); }
+            catch (Exception) { return; } // Another app holds the clipboard: let it be.
+            if (text == null || text.Length > ClipboardShape.MaxLength) return;
+            DateTime when;
+            string address;
+            bool monthFirst = System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern.TrimStart().StartsWith("M", StringComparison.OrdinalIgnoreCase);
+            string shape = ClipboardShape.Kind(text, DateTime.Now, monthFirst, out when, out address);
+            text = null;
+            Proposal proposal = null;
+            if (shape == ClipboardShape.Date)
+            {
+                var probe = new ScheduledTask { Due = when, Hour = when.Hour, Minute = when.Minute };
+                proposal = new Proposal { Sensor = Sensor.Clipboard, Kind = Proposal.Remind, When = when,
+                    Text = Lang.T("Vuoi un promemoria per ", "Want a reminder for ") + Tasks.When(probe, DateTime.Now) + "?" };
+            }
+            else if (shape == ClipboardShape.Email)
+                proposal = new Proposal { Sensor = Sensor.Clipboard, Kind = Proposal.Draft, Address = address,
+                    Text = Lang.T("Vuoi che prepari una bozza di mail a questo indirizzo?", "Shall I prepare an email draft to this address?") };
+            if (proposal != null && governor.Offer(proposal)) SensorDeliver();
+        }
+
+        // Tray and phrases. announce: answer in words (a request), otherwise a short bubble (the menu).
+        private void SetSensor(string sensor, bool on, bool announce)
+        {
+            if (disposed) return;
+            if (sensor == Sensor.Downloads) settings.SuggestDownloads = on;
+            else if (sensor == Sensor.Errors) settings.SuggestErrors = on;
+            else if (sensor == Sensor.Clipboard) settings.SuggestClipboard = on;
+            else return;
+            if (!on && sensorAsk != null && sensorAsk.Sensor == sensor) sensorAsk = null;
+            Persist();
+            ApplySensors();
+            LocalizeSensors();
+            string name = sensor == Sensor.Downloads ? Lang.T("sui download", "about downloads") :
+                          sensor == Sensor.Errors ? Lang.T("sugli errori ripetuti", "about repeated errors") : Lang.T("sugli appunti", "about the clipboard");
+            string text = on ? Lang.T("Suggerimenti " + name + " attivi: al massimo uno ogni mezz’ora.", "Suggestions " + name + " are on: at most one every half hour.")
+                             : Lang.T("Suggerimenti " + name + " spenti.", "Suggestions " + name + " are off.");
+            if (on && sensor == Sensor.Errors && !memory.Recording)
+                text += Lang.T(" Servono la memoria accesa: menu Memoria.", " They need memory on: Memory menu.");
+            if (on && sensor == Sensor.Clipboard)
+                text += Lang.T(" Guardo solo se è una data o un indirizzo mail, non salvo nulla.", " I only check whether it’s a date or an email address, and keep nothing.");
+            if (announce) Reply(text);
+            else overlay.Message(Lang.T("SUGGERIMENTI", "SUGGESTIONS"), "LucyAI", text, "", 5);
+        }
+
+        private void MuteSuggestions(bool announce)
+        {
+            if (disposed) return;
+            governor.MuteToday();
+            settings.SuggestMutedOn = governor.MutedOn;
+            sensorAsk = null;
+            Persist();
+            LocalizeSensors();
+            string text = Lang.T("Va bene, niente suggerimenti fino a domani.", "Okay, no suggestions until tomorrow.");
+            if (announce) Reply(text);
+            else overlay.Message(Lang.T("SUGGERIMENTI", "SUGGESTIONS"), "LucyAI", text, "", 5);
+        }
+
+        // From the written chat: answers to a proposal and suggestion settings need no window in front.
+        private bool SensorTyped(string text)
+        {
+            var intent = Intent.Parse(text);
+            if (!SensorWants(intent)) return false;
+            voice.Stop();
+            typed = true;
+            chat.ShowQuietly();
+            return SensorHeard(intent, text);
+        }
+
+        private bool SensorWants(Intent intent)
+        {
+            if (intent.Kind == "suggest") return true;
+            var now = DateTime.Now;
+            if (sensorFollow != null && now <= sensorFollowEnd) return true;
+            return sensorAsk != null && now <= sensorAskEnd && pending == null && taskAsk == null && !taskClearAsk &&
+                   (intent.Kind == "yes" || intent.Kind == "no");
+        }
+
+        private bool SensorHeard(Intent intent, string heard)
+        {
+            if (!SensorWants(intent)) return false;
+            if (intent.Kind == "suggest") return SuggestHeard(intent.Argument);
+            var now = DateTime.Now;
+            if (sensorFollow != null && now <= sensorFollowEnd)
+            {
+                var follow = sensorFollow;
+                sensorFollow = null;
+                // Stop words keep their usual meaning; anything else is what to remind or write.
+                if (intent.Kind == "no" || intent.Kind == "cancel") { Reply(Lang.T("Va bene, lascio stare.", "Okay, never mind.")); return true; }
+                if (intent.Kind == "stop" || intent.Kind == "pause") return false;
+                SensorContent(follow, heard);
+                return true;
+            }
+            var asked = sensorAsk;
+            sensorAsk = null;
+            if (intent.Kind == "no") { Reply(Lang.T("Va bene.", "Okay.")); return true; }
+            SensorYes(asked);
+            return true;
+        }
+
+        private bool SuggestHeard(string argument)
+        {
+            switch (argument)
+            {
+                case "never":
+                    if (sensorAsk == null || DateTime.Now > sensorAskEnd)
+                    {
+                        Reply(Lang.T("Va bene. Per spegnere i suggerimenti di’ «smetti di darmi suggerimenti».", "Okay. To turn suggestions off, say “stop suggestions”."));
+                        return true;
+                    }
+                    string sensor = sensorAsk.Sensor;
+                    sensorAsk = null;
+                    SetSensor(sensor, false, false);
+                    Reply(Lang.T("Va bene, non te lo chiedo più. Puoi riattivarlo dal menu Suggerimenti.", "Okay, I won’t ask again. You can turn it back on in the Suggestions menu."));
+                    return true;
+                case "today": MuteSuggestions(true); return true;
+                case "off":
+                    settings.SuggestDownloads = settings.SuggestErrors = settings.SuggestClipboard = false;
+                    DropSensorQuestion();
+                    Persist();
+                    ApplySensors();
+                    LocalizeSensors();
+                    Reply(Lang.T("Va bene, niente più suggerimenti. Li riattivi dal menu Suggerimenti.", "Okay, no more suggestions. You can turn them back on in the Suggestions menu."));
+                    return true;
+                case "on":
+                    // The clipboard stays a separate, explicit choice.
+                    settings.SuggestDownloads = settings.SuggestErrors = true;
+                    if (settings.SuggestMutedOn == Governor.Day(DateTime.Now)) settings.SuggestMutedOn = "";
+                    Persist();
+                    ApplySensors();
+                    LocalizeSensors();
+                    Reply(Lang.T("Fatto: ti suggerisco qualcosa sui download e sugli errori ripetuti, al massimo una volta ogni mezz’ora. Gli appunti li attivi a parte.",
+                                 "Done: I’ll suggest things about downloads and repeated errors, at most once every half hour. The clipboard is a separate switch."));
+                    return true;
+            }
+            bool on = argument.StartsWith("on:", StringComparison.Ordinal);
+            SetSensor(argument.Substring(argument.IndexOf(':') + 1), on, true);
+            return true;
+        }
+
+        // "Sì" to a proposal: through the same rules as asking directly.
+        private void SensorYes(Proposal proposal)
+        {
+            switch (proposal.Kind)
+            {
+                case Proposal.MoveDocument: case Proposal.MovePicture:
+                {
+                    string folder = Environment.GetFolderPath(proposal.Kind == Proposal.MovePicture ? Environment.SpecialFolder.MyPictures : Environment.SpecialFolder.MyDocuments);
+                    string where = proposal.Kind == Proposal.MovePicture ? Lang.T("Immagini", "Pictures") : Lang.T("Documenti", "Documents");
+                    if (mode == Mode.Observe)
+                    {
+                        Reply(Lang.T("In modalità Osserva non sposto i file: puoi spostarlo tu da Download.", "In Observe mode I don’t move files: you can move it from Downloads yourself."));
+                        return;
+                    }
+                    string moved = null;
+                    if (!String.IsNullOrEmpty(folder) && System.IO.Directory.Exists(folder) && SensorFileUnchanged(proposal) &&
+                        !DownloadRules.Inside(System.IO.Path.Combine(folder, "x"), System.IO.Path.GetDirectoryName(proposal.Path)))
+                        moved = DownloadRules.Move(proposal.Path, folder);
+                    ActionLog.Append(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) + "\t" + Actions.Key(mode) +
+                        "\tsuggestion\tmove\t" + Target.Clean(proposal.Title) + "\t" + (moved != null ? "done" : "failed"));
+                    Reply(moved != null ? Lang.T("Fatto: «", "Done: “") + Memory.Field(System.IO.Path.GetFileName(moved), 60) + Lang.T("» ora è in ", "” is now in ") + where + "."
+                                        : Lang.T("Non sono riuscita a spostarlo: forse è aperto o non c’è più.", "I couldn’t move it: maybe it’s open or gone."));
+                    return;
+                }
+                case Proposal.Error:
+                {
+                    // The dialog still in front: read it as for "leggi l’errore". Otherwise what memory kept.
+                    if (session.Window != IntPtr.Zero && Intent.Normalize(Desktop.Title(session.Window)) == Intent.Normalize(proposal.Title) && proposal.Title.Length > 0)
+                    {
+                        ReadScreen("error", null, "", null);
+                        return;
+                    }
+                    MemoryEvent last = null;
+                    foreach (var e in memory.Snapshot())
+                        if (e.Kind == MemoryEvent.Dialog && ErrorRepeat.Key(e) == proposal.Key) last = e;
+                    if (last == null || last.Message.Length == 0) { Reply(memory.AnswerError()); return; }
+                    Reply(Lang.T("L’errore «", "The error “") + Memory.Field(last.Title, 60) + Lang.T("» dice: ", "” says: ") + Memory.Sentences(last.Message, 2) +
+                          (voice.Planner ? Lang.T(" Se vuoi, chiedimi «come faccio a…» e cerchiamo la strada insieme.", " If you like, ask me “how do I…” and we’ll find the way together.") : ""));
+                    return;
+                }
+                case Proposal.Remind:
+                    sensorFollow = proposal;
+                    sensorFollowEnd = DateTime.Now.AddSeconds(Governor.AnswerSeconds);
+                    sensorTimer.Start();
+                    Reply(Lang.T("Cosa ti ricordo?", "What should I remind you of?"));
+                    return;
+                case Proposal.Draft:
+                    sensorFollow = proposal;
+                    sensorFollowEnd = DateTime.Now.AddSeconds(Governor.AnswerSeconds);
+                    sensorTimer.Start();
+                    Reply(Lang.T("Cosa devo scrivere? Dimmelo in poche parole.", "What should it say? Tell me in a few words."));
+                    return;
+            }
+        }
+
+        // The words after "Cosa ti ricordo?" or "Cosa devo scrivere?".
+        private void SensorContent(Proposal proposal, string heard)
+        {
+            string words = Tasks.CleanText((heard ?? "").Trim());
+            if (words.Length == 0) { Reply(Lang.T("Va bene, lascio stare.", "Okay, never mind.")); return; }
+            if (proposal.Kind == Proposal.Remind)
+            {
+                var now = DateTime.Now;
+                if (proposal.When <= now) { Reply(Lang.T("Quel momento è già passato.", "That time has already passed.")); return; }
+                var task = new ScheduledTask { Due = proposal.When, Hour = proposal.When.Hour, Minute = proposal.When.Minute, Kind = Tasks.Remind, Text = words, Created = now };
+                if (!Tasks.Add(tasks, task)) { Reply(Lang.T("Ho già 50 compiti in programma: cancellane qualcuno.", "I already have 50 scheduled tasks: delete some first.")); return; }
+                Reply(Tasks.Confirmation(task, now) + (Tasks.Save(tasks) ? "" : Lang.T(" Non riesco a salvarlo: vale finché resto aperta.", " I can’t save it: it lasts while I’m running.")));
+                return;
+            }
+            // Same job as "scrivi una mail a…": a draft only, never sent.
+            var request = new MailRequest { To = proposal.Address, What = words, Raw = words };
+            var job = new Job("email", Lang.T("Bozza mail a ", "Mail draft to ") + proposal.Address);
+            string lang = Lang.T("it", "en");
+            job.Work = delegate(Job self) {
+                string subject, body;
+                bool composed = Requests.ParseEmail(ComposeWait(self, Requests.EmailJson(request, lang)), out subject, out body);
+                if (!composed) Requests.Fallback(request, out subject, out body);
+                return SaveDraft(self, request.To, subject, body, !composed);
+            };
+            StartJob(job);
+        }
+
         public void Dispose()
         {
             if (disposed) return;
             disposed = true;
             StopWatching();
+            StopSensors(); // 1.1 sensors
             taskTimer.Stop();
             recordTimer.Stop();
             if (jobs != null) jobs.Dispose();

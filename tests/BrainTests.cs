@@ -57,6 +57,13 @@ namespace LucyAI
             var again = BrainConfig.Parse(json);
             check(again.Active && again.Url == "http://127.0.0.1:1234/v1" && again.Model == "qwen" && !again.Vision, "brain: round trip");
             check(json.IndexOf("key", StringComparison.OrdinalIgnoreCase) < 0, "brain: brain.json never has a key");
+            check(json.Contains("\"escalate\": false") && !again.Escalate && !again.Escalating, "1.1 brain: escalation off by default");
+            round.Escalate = true;
+            var hybrid = BrainConfig.Parse(round.ToJson());
+            check(hybrid.Escalate && hybrid.Escalating && !hybrid.Active && hybrid.Configured,
+                  "1.1 brain: local first, the external brain only when needed");
+            hybrid.Mode = BrainConfig.Local;
+            check(!hybrid.Escalating && !hybrid.Active, "1.1 brain: local mode never escalates");
             var incomplete = new BrainConfig { Mode = BrainConfig.External, Url = "http://example.com", Model = "m", Consent = "2026-12-19" };
             check(BrainConfig.Parse(incomplete.ToJson()).Mode == BrainConfig.Local, "brain: an invalid config is saved as local");
 

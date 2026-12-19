@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.1.0
+
+**Risposte più affidabili / More reliable answers**
+- Ogni richiesta al modello porta uno schema JSON costruito apposta (solo i comandi presenti sullo schermo, solo i 31 tasti permessi): il modello locale non può più inventare un comando o rispondere in un formato sbagliato. Se il server non accetta lo schema, Lucy passa da sola al JSON semplice. Schema-constrained replies with automatic fallback.
+- Il modello dice quanto è sicuro: un passo incerto non viene mai eseguito, Lucy mostra dove cliccare invece di cliccare. Low-confidence steps only highlight.
+- Facoltativo (finestra del cervello esterno → «Usa prima il modello locale…»): il modello locale prova per primo, quello esterno arriva solo se il locale è incerto, sbaglia due volte o il compito è bloccato. Optional escalation to the external brain.
+- `tests/corpus/plans.jsonl` (282 casi IT/EN) e `scripts/measure_brain.py` per misurare il modello. Measurement corpus.
+
+**«Perché hai fatto così?» / "Why did you do that?"**
+- Lucy spiega le sue azioni dal registro: «perché hai cliccato Salva?», «cosa hai fatto prima?». Il registro tiene solo etichette (origine, tipo di richiesta, passo, conferma), mai testo scritto, mail o celle. Answers from the action log, without a model.
+
+**Suggerimenti discreti / Discreet suggestions**
+- Spenti di default (menu → Suggerimenti, o «attiva i suggerimenti»): un file appena scaricato, lo stesso errore tre volte in dieci minuti, una data o un indirizzo email copiati. Lucy propone una cosa sola e aspetta un «sì»; al massimo un suggerimento ogni 30 minuti, mai a schermo intero o mentre scrivi; «non chiedermelo più», «niente suggerimenti per oggi». Off by default; one proposal at a time, never acts alone.
+
+## 1.0.1
+
+**Il modello locale sui PC normali / The local model on ordinary PCs**
+- Su un portatile senza scheda video potente il modello impiegava più del tempo concesso e Lucy rispondeva «Non ho capito». Ora: istruzioni fisse riusate tra una richiesta e l'altra (cache del prompt), preparazione del modello quando apri la chat o premi Ctrl + Alt + V, al massimo 60 comandi per passo scelti in base alla richiesta, tempo d'attesa calcolato sulla velocità misurata del PC (fino a 150 s) con i secondi che passano mostrati in chat. Prompt caching, warm-up, ranked controls and adaptive time.
+- Messaggi onesti: «ci sto mettendo troppo», «il modello non risponde», «risposta che non capisco» al posto di «Non ho capito». Honest failure messages.
+- Registro del modello (`%LOCALAPPDATA%\LucyAI\brain.log`, dal menu): tempi e motivi, mai parole o contenuti dello schermo. Model log with timings only.
+- Le schede video da 1,5 GB in su vengono usate per il modello (llama.cpp mette sulla scheda la parte che ci sta). Per chi ha già il modello: menu → Componenti → Modello linguistico locale per passare alla versione per scheda video. Graphics cards from 1.5 GB are used.
+
 ## 1.0.0
 
 **Lucy diventa un’assistente a compiti / Lucy becomes a task assistant**

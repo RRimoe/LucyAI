@@ -2,6 +2,7 @@
 import base64
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import queue
@@ -170,9 +171,13 @@ def planner():
 
 def brain_status(module, cancel, ticket):
     """1.0 external brain: "brain external-failed" as soon as it fails (the desktop may start the local model
-    for the fallback and tells the user once), "brain external" when it answered. Nothing for the local model."""
+    for the fallback and tells the user once), "brain external" when it answered. Nothing for the local model.
+    1.0.1: "brain eta <seconds>" before a plan, so the desktop's watchdog waits as long as the plan may take.
+    1.1: "brain escalated" when the local model was unsure or stuck and the external brain is asked."""
     if hasattr(module, "on_status"):
         module.on_status = lambda state: None if cancel.is_set() or state == "external" else emit(ticket, "brain " + state)
+    if hasattr(module, "on_eta"):
+        module.on_eta = lambda seconds: None if cancel.is_set() else emit(ticket, "brain eta %d" % max(1, min(600, math.ceil(seconds))))
 
 
 def brain_used(module, cancel, ticket):
@@ -180,7 +185,11 @@ def brain_used(module, cancel, ticket):
         emit(ticket, "brain external")
 
 
+PLAN_REASONS = ("no-model", "timeout", "invalid", "server", "busy", "cancelled")
+
+
 def think(cancel, ticket, encoded):
+    """Replies "plan <base64 json>" or "plan-none <reason>", reason one of PLAN_REASONS."""
     module = None
     try:
         module = planner()
@@ -189,12 +198,13 @@ def think(cancel, ticket, encoded):
     except Exception:
         result = None
     if cancel.is_set():
-        return
+        return  # The desktop moved on: it ignores this ticket ("cancelled" is its own name for it).
     brain_used(module, cancel, ticket)
     if result:
         emit(ticket, "plan " + base64.b64encode(json.dumps(result).encode()).decode())
     else:
-        emit(ticket, "plan-none")
+        reason = getattr(module, "last_reason", None)
+        emit(ticket, "plan-none " + (reason if reason in PLAN_REASONS else "invalid"))
 
 
 COMPOSE_REASONS = ("no-model", "invalid", "timeout", "refused")
@@ -228,6 +238,15 @@ def compose_once():
         compose(threading.Event(), fields[0], fields[2])
     elif fields:
         emit(fields[0], "compose-none invalid")
+
+
+def warm_once(lang):
+    """`worker.py --warm it|en`: loads the local model and caches the mission instructions, then exits.
+    The desktop runs it in its own process when the user is about to ask (chat opened, Ctrl+Alt+V)."""
+    try:
+        planner().warm("en" if lang == "en" else "it")
+    except Exception:
+        pass
 
 
 def ocr_module():
@@ -359,5 +378,7 @@ if __name__ == "__main__":
         check()
     elif "--compose" in sys.argv:
         compose_once()
+    elif "--warm" in sys.argv:
+        warm_once(sys.argv[-1])
     else:
         serve()

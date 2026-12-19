@@ -42,6 +42,10 @@ namespace LucyAI
         internal string PrivateApps;
         // 0.7: external assistants (MCP, LucyMcp.exe) may use Lucy's tools. Off by default.
         internal bool Mcp;
+        // 1.1 sensors ("Suggerimenti" menu): each off by default; a file without these keys keeps them off.
+        internal bool SuggestDownloads, SuggestErrors, SuggestClipboard;
+        // "Silenzia per oggi": the local day (yyyy-MM-dd) on which suggestions stay quiet, or "".
+        internal string SuggestMutedOn = "";
 
         internal static string FilePath
         {
@@ -111,7 +115,18 @@ namespace LucyAI
             settings.TopRight = Flag(values, "topRight", settings.TopRight);
             settings.FirstRunDone = Flag(values, "firstRunDone", settings.FirstRunDone);
             settings.Mcp = Flag(values, "mcp", settings.Mcp);
+            settings.SuggestDownloads = Flag(values, "suggestDownloads", false);
+            settings.SuggestErrors = Flag(values, "suggestErrors", false);
+            settings.SuggestClipboard = Flag(values, "suggestClipboard", false);
+            if (values.TryGetValue("suggestMutedOn", out value) && IsDay(value)) settings.SuggestMutedOn = value;
             return settings;
+        }
+
+        internal static bool IsDay(string value)
+        {
+            DateTime day;
+            return value != null && value.Length == 10 &&
+                DateTime.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day);
         }
 
         private static bool Flag(Dictionary<string, string> values, string key, bool fallback)
@@ -131,6 +146,7 @@ namespace LucyAI
             if (!IsMode(Mode)) Mode = Guide;
             if (!LucyAI.Memory.IsMode(Memory)) Memory = LucyAI.Memory.Ram;
             PrivateApps = String.Join(", ", AppList(PrivateApps));
+            if (!IsDay(SuggestMutedOn)) SuggestMutedOn = "";
         }
 
         // Process names only (letters, digits, space, . _ -), ".exe" dropped, at most 50 of 64 characters.
@@ -163,7 +179,11 @@ namespace LucyAI
                 "  \"firstRunDone\": " + Bool(FirstRunDone) + ",\n" +
                 "  \"memory\": " + Json.Quote(Memory) + ",\n" +
                 "  \"privateApps\": " + Json.Quote(PrivateApps) + ",\n" +
-                "  \"mcp\": " + Bool(Mcp) + "\n" +
+                "  \"mcp\": " + Bool(Mcp) + ",\n" +
+                "  \"suggestDownloads\": " + Bool(SuggestDownloads) + ",\n" +
+                "  \"suggestErrors\": " + Bool(SuggestErrors) + ",\n" +
+                "  \"suggestClipboard\": " + Bool(SuggestClipboard) + ",\n" +
+                "  \"suggestMutedOn\": " + Json.Quote(SuggestMutedOn) + "\n" +
                 "}\n";
         }
 

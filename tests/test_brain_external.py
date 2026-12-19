@@ -1,10 +1,12 @@
 """Offline checks of the optional external brain (1.0): endpoint rules, key handling, fallback, fields."""
+import atexit
 import base64
 import io
 import json
 import logging
 import os
 import queue
+import shutil
 import socket
 import tempfile
 import threading
@@ -16,6 +18,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 from voice import brain, worker
+
+# brain.log and brain-speed.json go to a scratch folder, never to the real %LOCALAPPDATA%\LucyAI.
+os.environ["LOCALAPPDATA"] = tempfile.mkdtemp(prefix="lucy-test-")
+atexit.register(shutil.rmtree, os.environ["LOCALAPPDATA"], True)
 
 KEY = "sk-test-SECRET-1234567890"
 REQUEST = {
@@ -234,15 +240,50 @@ class ExternalPlanTests(ExternalBase):
         self.assertEqual(len(self.Remote.seen), 1)
 
     def test_response_format_refused_once(self):
+        # 1.1: json_schema first, then json_object, then no format at all; remembered per url and model.
+        self.Remote.replies.put((400, '{"error":"response_format json_schema is not supported"}'))
         self.Remote.replies.put((400, '{"error":"response_format json_object is not supported"}'))
         self.Remote.replies.put(ANSWER)
         self.assertEqual(brain.plan(REQUEST, self.external())["target"], "e2")
-        self.assertIn("response_format", self.Remote.seen[0]["body"])
-        self.assertNotIn("response_format", self.Remote.seen[1]["body"])
-        self.assertIn("temperature", self.Remote.seen[1]["body"])
+        self.assertEqual(self.Remote.seen[0]["body"]["response_format"]["type"], "json_schema")
+        self.assertEqual(self.Remote.seen[1]["body"]["response_format"], {"type": "json_object"})
+        self.assertNotIn("response_format", self.Remote.seen[2]["body"])
+        self.assertIn("temperature", self.Remote.seen[2]["body"])
         self.Remote.replies.put(ANSWER)  # Remembered for the next request.
         brain.plan(REQUEST, self.external())
-        self.assertNotIn("response_format", self.Remote.seen[2]["body"])
+        self.assertNotIn("response_format", self.Remote.seen[3]["body"])
+        self.assertEqual(self.Local.seen, [])
+
+    def test_schema_refused_keeps_json_object(self):
+        self.Remote.replies.put((400, '{"error":{"message":"Invalid schema for response_format \'lucy_plan\'"}}'))
+        self.Remote.replies.put(ANSWER)
+        self.assertEqual(brain.plan(REQUEST, self.external())["target"], "e2")
+        self.assertEqual(self.Remote.seen[1]["body"]["response_format"], {"type": "json_object"})
+        self.Remote.replies.put(ANSWER)
+        brain.plan(REQUEST, self.external())
+        self.assertEqual(self.Remote.seen[2]["body"]["response_format"], {"type": "json_object"})
+
+    def test_external_gets_the_schema_and_400_without_hint_steps_down(self):
+        self.Remote.replies.put((400, "bad request"))
+        self.Remote.replies.put(ANSWER)
+        self.assertEqual(brain.plan(REQUEST, self.external())["target"], "e2")
+        schema = self.Remote.seen[0]["body"]["response_format"]["json_schema"]
+        self.assertEqual((schema["name"], schema["strict"]), ("lucy_plan", True))
+        self.assertEqual(self.Remote.seen[1]["body"]["response_format"], {"type": "json_object"})
+
+    def test_temperature_400_keeps_the_schema(self):
+        self.Remote.replies.put((400, "Unsupported value: 'temperature' does not support 0"))
+        self.Remote.replies.put(ANSWER)
+        self.assertEqual(brain.plan(REQUEST, self.external())["target"], "e2")
+        body = self.Remote.seen[1]["body"]
+        self.assertNotIn("temperature", body)
+        self.assertEqual(body["response_format"]["type"], "json_schema")
+
+    def test_same_400_twice_gives_up(self):
+        self.Remote.replies.put((400, "Unsupported value: 'temperature'"))
+        self.Remote.replies.put((400, "Unsupported value: 'temperature'"))
+        self.assertIsNone(brain.plan(REQUEST, self.external(fallback=False)))
+        self.assertEqual(len(self.Remote.seen), 2)
 
     def test_reasoning_model_fields(self):
         self.Remote.replies.put((400, "Unsupported parameter: 'max_tokens'. Use 'max_completion_tokens'; "
@@ -378,7 +419,7 @@ class WorkerProtocolTests(unittest.TestCase):
             last_brain = "external"
             plan = staticmethod(lambda request: None)
         encoded = base64.b64encode(json.dumps(REQUEST).encode()).decode()
-        self.assertEqual(self.serve(f"7 think {encoded}\n", 2, Module), ["brain external", "plan-none"])
+        self.assertEqual(self.serve(f"7 think {encoded}\n", 2, Module), ["brain external", "plan-none invalid"])
 
     def test_probe_protocol_hides_everything_but_the_code(self):
         class Module:

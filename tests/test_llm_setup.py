@@ -28,7 +28,8 @@ class ProfileTests(unittest.TestCase):
 
     def test_build(self):
         self.assertEqual(llm_setup.pick_build(0, gpu=True), "cpu")
-        self.assertEqual(llm_setup.pick_build(2, gpu=True), "cpu")
+        self.assertEqual(llm_setup.pick_build(1, gpu=True), "cpu")
+        self.assertEqual(llm_setup.pick_build(2, gpu=True), "vulkan")  # 8 GB laptop with a 2 GB card
         self.assertEqual(llm_setup.pick_build(6, gpu=True), "vulkan")
         self.assertEqual(llm_setup.pick_build(6, gpu=False), "cpu")
 

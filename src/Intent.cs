@@ -164,7 +164,11 @@ namespace LucyAI
             s = Regex.Replace(s, @"^(.+?) (?:per favore|please|lucy|luci|lusi)$", "$1");
             string kind = Exact(s);
             if (kind != null) return new Intent(kind, "");
+            Intent asked = Explaining(s); // 1.1 why
+            if (asked != null) return asked;
             if (WhichApp.IsMatch(s)) return new Intent("app", "");
+            Intent suggest = Suggestions(s); // 1.1 sensors: before reminders, so no phrase about them is scheduled.
+            if (suggest != null) return suggest;
             Intent scheduled = Scheduling(s, text);
             if (scheduled != null) return scheduled;
             Intent taught = Procedural(s);
@@ -194,6 +198,116 @@ namespace LucyAI
             @"^(?:(?:in )?(?:che|quale|cosa) (?:programma|app|applicazione|finestra) (?:ho aperto|ho davanti|sto usando|uso|e aperta|e aperto|c e aperto|c e aperta|e attiva|e attivo|e questo|e questa|sono)|" +
             @"(?:what|which) (?:program|app|application|window) (?:is (?:this|open|active)|am i (?:using|in)|do i have open|have i got open))" +
             @"(?: (?:in questo momento|adesso|ora|qui|right now|now|here))?$");
+
+        // 1.1 why: "perché hai cliccato Salva?", "chi ti ha detto di farlo?", "cosa hai fatto?". Kinds: "why" and
+        // "did", Argument "hint:target" (hint: any, press, open, close, type, switch, minimize, maximize,
+        // scroll, copy, background; "did" also "before"). The answer comes from actions.log (Why.cs).
+        private static readonly Regex WhyAsk = new Regex(
+            @"^(?:perche|come mai|per quale (?:motivo|ragione)) (?:mi |me )?(?:hai|l hai|lo hai|la hai|le hai|li hai|sei|te ne sei) (?:appena |gia |poco fa |prima )?(?<v>\w+)(?: (?<t>.+))?$");
+        private static readonly Regex WhoAsk = new Regex(
+            @"^chi (?:ti ha|te l ha|te lo ha|ti aveva|te l aveva) (?:detto|chiesto|ordinato)(?: (?:di|de) (?<v>\w+))?(?: (?<t>.+))?$");
+        private static readonly Regex WhyAskEn = new Regex(
+            @"^(?:why|how come)(?: did| have| would)? you (?:just |already )?(?<v>\w+)(?: (?<t>.+))?$");
+        private static readonly Regex WhoAskEn = new Regex(
+            @"^who (?:asked|told|wanted|made) you(?: to (?<v>\w+))?(?: (?<t>.+))?$");
+        private static readonly Regex DidAsk = new Regex(
+            @"^(?:cosa|che cosa|che|cos) (?:hai|mi hai) (?:appena |gia )?fatto(?: (?<w>adesso|ora|poco fa|ultimamente|prima|finora|oggi|prima di questo|per me|di recente))?$|" +
+            @"^what (?:did you|have you) (?:just |already )?(?:do|done)(?: (?<w>now|just now|recently|before|before that|earlier|so far|today|for me|last))?$|^what was your last action$|^(?:qual e )?l ultima (?:cosa|azione) che hai fatto$");
+        private static readonly Dictionary<string, string> WhyVerbs = BuildWhyVerbs();
+
+        private static Dictionary<string, string> BuildWhyVerbs()
+        {
+            var table = new Dictionary<string, string>(StringComparer.Ordinal);
+            string[] spec = {
+                "any", "fatto fare farlo farla farle farli do done did that this it",
+                "press", "cliccato cliccare clicca premuto premere premerlo schiacciato schiacciare toccato toccare selezionato selezionare click clicked press pressed hit tap tapped push pushed select selected",
+                "open", "aperto aprire aprirlo aprirla avviato avviare lanciato lanciare open opened launch launched start started",
+                "close", "chiuso chiudere chiuderlo chiuderla close closed",
+                "type", "scritto scrivere scriverlo digitato digitare type typed write wrote written",
+                "switch", "passata passato passare cambiato cambiare andata andato switch switched went",
+                "minimize", "ridotto ridurre minimizzato minimizzare minimize minimized minimise minimised",
+                "maximize", "ingrandito ingrandire massimizzato massimizzare ripristinato maximize maximized maximise maximised restore restored",
+                "scroll", "scorso scorrere scrollato scroll scrolled",
+                "copy", "copiato copiare copy copied"
+            };
+            for (int i = 0; i < spec.Length; i += 2)
+                foreach (string word in spec[i + 1].Split(' ')) table[word] = spec[i];
+            return table;
+        }
+
+        // Words that point at "that action" rather than name one.
+        private static readonly HashSet<string> Deictic = new HashSet<string>(StringComparer.Ordinal) {
+            "cosi", "questo", "questa", "quello", "quella", "cio", "questa cosa", "quella cosa", "that", "this", "it", "so",
+            "adesso", "ora", "poco", "fa", "prima", "now", "just", "then", "earlier", "before", "there", "like", "su", "sul",
+            "sulla", "on", "the", "il", "la", "lo", "l", "tasto", "key", "pulsante", "button", "cosa", "thing", "for", "me", "mi",
+            "of", "to", "a", "in", "di", "per", "finestra", "window", "app", "programma", "program", "campo", "field", "nel", "into"
+        };
+
+        private static Intent Explaining(string s)
+        {
+            var did = DidAsk.Match(s);
+            if (did.Success)
+            {
+                string when = did.Groups["w"].Value;
+                bool before = when == "prima" || when == "before" || when == "before that" || when == "earlier" || when == "finora" ||
+                              when == "so far" || when == "oggi" || when == "today" || when == "ultimamente" || when == "di recente" ||
+                              when == "recently" || when == "prima di questo";
+                return new Intent("did", before ? "before:" : "any:");
+            }
+            foreach (var regex in new[] { WhyAsk, WhoAsk, WhyAskEn, WhoAskEn })
+            {
+                var match = regex.Match(s);
+                if (!match.Success) continue;
+                string verb = match.Groups["v"].Value, hint;
+                if (verb.Length == 0) hint = "any";
+                else if (!WhyVerbs.TryGetValue(verb, out hint)) return null; // "perché sei triste?" is not about an action.
+                var words = new List<string>();
+                foreach (string word in match.Groups["t"].Value.Split(' '))
+                    if (word.Length > 0 && !Deictic.Contains(word)) words.Add(word);
+                return new Intent("why", hint + ":" + String.Join(" ", words.ToArray()));
+            }
+            return null;
+        }
+
+        // 1.1 sensors ("Suggerimenti"): kind "suggest", Argument "on", "off", "on:<sensor>", "off:<sensor>",
+        // "today" (quiet for the rest of the day) or "never" (the sensor that just asked goes off). Every
+        // phrase names suggestions, except "non chiedermelo più", so none can clash with other requests.
+        private const string SuggestNoun = @"(?:(?:i|dei|le|gli|altri|the|any|your|more) )?(?:suggerimenti|suggerimento|consigli|suggestions|suggestion|tips)";
+        private const string SensorWord = @"(?<s>download|downloads|file scaricati|scaricati|errori ripetuti|errori|repeated errors|errors|error|appunti|clipboard)";
+        private const string SensorLink = @"(?: (?:sui|sugli|sulle|sul|per i|per gli|per le|dei|degli|delle|on|about|for)(?: the)? " + SensorWord + ")";
+        private static readonly Regex SuggestOff = new Regex(
+            @"^(?:(?:smetti|smettila|basta|finiscila)(?: di)? (?:darmi|dare|farmi|fare|propormi|mandarmi) " + SuggestNoun + SensorLink + "?|" +
+            @"(?:disattiva|spegni|togli|disabilita|ferma) " + SuggestNoun + SensorLink + "?|" +
+            @"(?:niente|basta|no) (?:piu )?(?:suggerimenti|consigli)|" +
+            @"(?:stop|disable|turn off|switch off)(?: giving me| making| sending me)? " + SuggestNoun + SensorLink + "?|" +
+            @"no more suggestions|(?:turn off|disable|switch off|stop)(?: the)? " + SensorWord + " suggestions)$");
+        private static readonly Regex SuggestOn = new Regex(
+            @"^(?:(?:attiva|riattiva|accendi|abilita|turn on|enable|switch on)(?: di nuovo| again)? " + SuggestNoun + SensorLink + "?|" +
+            @"(?:turn on|enable|switch on)(?: the)? " + SensorWord + " suggestions)$");
+        private static readonly Regex SuggestToday = new Regex(
+            @"^(?:(?:niente|nessun|basta|no) (?:suggerimenti|suggerimento|consigli)(?: per)? oggi|(?:silenzia|zittisci)(?: i)? suggerimenti(?: per)? oggi|" +
+            @"no (?:more )?suggestions(?: for)? today|(?:mute|silence|pause) suggestions(?: for)? today)$");
+        private static readonly Regex SuggestNever = new Regex(
+            @"^(?:non (?:me lo |mi )?(?:chiedermelo|chiedermi|chiedere|chiederlo)(?: mai)? piu|non me lo chiedere(?: mai)? piu|" +
+            @"don t ask(?: me)?(?: that)? again|dont ask(?: me)?(?: that)? again|never ask(?: me)?(?: that)? again|stop asking(?: me)?(?: that)?)$");
+
+        private static Intent Suggestions(string s)
+        {
+            if (SuggestNever.IsMatch(s)) return new Intent("suggest", "never");
+            if (SuggestToday.IsMatch(s)) return new Intent("suggest", "today");
+            var match = SuggestOff.Match(s);
+            if (match.Success) return new Intent("suggest", match.Groups["s"].Success ? "off:" + SensorKey(match.Groups["s"].Value) : "off");
+            match = SuggestOn.Match(s);
+            if (match.Success) return new Intent("suggest", match.Groups["s"].Success ? "on:" + SensorKey(match.Groups["s"].Value) : "on");
+            return null;
+        }
+
+        private static string SensorKey(string word)
+        {
+            if (word.Contains("scaricat") || word.StartsWith("download", StringComparison.Ordinal)) return Sensor.Downloads;
+            if (word.StartsWith("error", StringComparison.Ordinal) || word.Contains("errors")) return Sensor.Errors;
+            return Sensor.Clipboard;
+        }
 
         // 0.7 saved procedures: record, save, run, list, forget. Checked before actions, so
         // "avvia la procedura…" runs a procedure instead of opening an app.

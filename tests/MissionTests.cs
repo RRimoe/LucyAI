@@ -55,6 +55,14 @@ namespace LucyAI
             check(payload.StartsWith("{\"lang\":", StringComparison.Ordinal) && payload.EndsWith(",\"step\":2}", StringComparison.Ordinal), "payload shape");
             check(payload.Contains("\"history\":[\"highlighted tab Inserisci: user clicked it\"]"), "payload history");
             check(payload.Contains("\"goal\":\"Come faccio a creare un grafico? — lo preferisco a torta\""), "payload goal");
+            check(!mission.Stuck && !payload.Contains("stuck"), "1.1 brain: not stuck after one step");
+            var circle = new Mission("salva il file", 1, DateTime.UtcNow);
+            circle.Step = "pressed button Salva"; circle.Record("failed");
+            circle.Step = "pressed button Salva"; circle.Record("failed");
+            check(circle.Stuck && circle.Payload("", "Excel", null, 12000).EndsWith(",\"stuck\":true,\"step\":3}", StringComparison.Ordinal),
+                  "1.1 brain: the same step and outcome twice is stuck");
+            circle.Step = "pressed ctrl+s"; circle.Record("");
+            check(!circle.Stuck, "1.1 brain: a different step is not stuck");
             for (int i = 0; i < 25; i++) { mission.Step = "pressed button " + i; mission.Record("ok"); }
             check(mission.History.Count == Mission.MaxSteps && Mission.MaxSteps == 20 && mission.Expired(DateTime.UtcNow), "at most twenty steps");
             mission.Record(new string('x', 500));
