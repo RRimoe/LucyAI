@@ -36,6 +36,7 @@ import math
 import os
 import re
 import secrets
+import socket
 import ssl
 import time
 import urllib.error
@@ -626,6 +627,19 @@ def _timed_out(error):
     return isinstance(reason, TimeoutError) or "timed out" in str(reason).lower()
 
 
+def _listening(config):
+    """True when something accepts connections on the local server's port.
+
+    Windows retries a refused loopback connection for about two seconds, so a short deadline can run out
+    while connecting to a port nobody listens on: that is "server", not a slow model."""
+    try:
+        parts = urllib.parse.urlsplit(config.get("url") or "")
+        with socket.create_connection((parts.hostname or "127.0.0.1", parts.port or 80), timeout=0.3):
+            return True
+    except (OSError, ValueError):
+        return False
+
+
 def _local(config, body, deadline, timeout, info=None):
     """The local llama-server: answers 503 while it loads the model, and the port is closed for a moment
     right after Lucy starts it: both are retried until the deadline. Nothing else is retried.
@@ -637,7 +651,7 @@ def _local(config, body, deadline, timeout, info=None):
     while True:
         left = deadline - time.monotonic()
         if left <= 0:
-            info["error"] = "server" if refused else "timeout"
+            info["error"] = "server" if refused or not _listening(config) else "timeout"
             return None
         try:
             return _request(config, body, min(timeout, left))
@@ -648,14 +662,14 @@ def _local(config, body, deadline, timeout, info=None):
             refused = False
         except urllib.error.URLError as error:
             if _timed_out(error):
-                info["error"] = "timeout"
+                info["error"] = "timeout" if _listening(config) else "server"
                 return None
             if not isinstance(error.reason, ConnectionRefusedError):
                 info["error"] = "server"
                 return None
             refused = True
-        except TimeoutError:  # The server accepted the call but did not answer in time.
-            info["error"] = "timeout"
+        except TimeoutError:  # Out of time: a slow model, unless nothing listens at all.
+            info["error"] = "timeout" if _listening(config) else "server"
             return None
         except Exception:
             info["error"] = "server"

@@ -168,8 +168,12 @@ class ReasonTests(unittest.TestCase):
         with patch.object(brain, "load_config", return_value=None):
             self.assertIsNone(brain.plan(REQUEST))
         self.assertEqual(brain.last_reason, "no-model")
-        self.assertEqual(self.reason(TimeoutError()), "timeout")
-        self.assertEqual(self.reason(urllib.error.URLError(TimeoutError("timed out"))), "timeout")
+        with patch.object(brain, "_listening", return_value=True):  # A slow model on a live server.
+            self.assertEqual(self.reason(TimeoutError()), "timeout")
+            self.assertEqual(self.reason(urllib.error.URLError(TimeoutError("timed out"))), "timeout")
+        with patch.object(brain, "_listening", return_value=False):  # Windows: connecting to a closed port times out.
+            self.assertEqual(self.reason(TimeoutError()), "server")
+            self.assertEqual(self.reason(urllib.error.URLError(TimeoutError("timed out"))), "server")
         self.assertEqual(self.reason(urllib.error.HTTPError("u", 500, "x", {}, io.BytesIO())), "server")
         self.assertEqual(self.reason(urllib.error.HTTPError("u", 429, "x", {}, io.BytesIO())), "busy")
         self.assertEqual(self.reason("not json", "still not json"), "invalid")
