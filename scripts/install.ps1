@@ -74,7 +74,7 @@ $OcrReady = Join-Path $Root 'models\ocr-ready'
 # Only to compile from sources: release ZIPs ship a prebuilt bin\LucyAI.exe.
 $DotnetDir = Join-Path $Root 'tools\dotnet'
 $DotnetChannel = '10.0'
-$BuildFiles = @('build.cmd', 'LucyAI.csproj', 'Directory.Build.props')
+$BuildFiles = @('build.cmd', 'LucyAI.csproj', 'Directory.Build.props', 'mcp\LucyMcp.csproj', 'mcp\Bridge.cs', 'mcp\Tools.cs', 'mcp\AssemblyInfo.cs')
 if ($Vision) { $Llm = [switch]$true }
 
 $script:StepIndex = 0
@@ -308,7 +308,7 @@ function Get-Dotnet {
 function Install-Desktop {
     $stampFile = Join-Path $Root 'bin\LucyAI.stamp'
     $stamp = Get-SourceStamp
-    if ((Test-Path -LiteralPath $Exe) -and (Test-Path -LiteralPath $stampFile)) {
+    if ((Test-Path -LiteralPath $Exe) -and (Test-Path -LiteralPath (Join-Path $Root 'bin\LucyMcp.exe')) -and (Test-Path -LiteralPath $stampFile)) {
         if ((Get-Content -LiteralPath $stampFile -Raw).Trim() -eq $stamp) {
             Write-Info 'bin\LucyAI.exe is up to date.' "bin\LucyAI.exe e' aggiornato."
             return

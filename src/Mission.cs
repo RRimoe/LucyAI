@@ -23,6 +23,9 @@ namespace LucyAI
         internal uint Pid;              // The app the mission belongs to: its dialogs keep it alive.
         internal DateTime Started;
         internal string Step = "";      // The step in progress, recorded when it ends.
+        internal string StepControl = ""; // Its control name, kept for a saved procedure (0.7).
+        internal readonly List<string> Controls = new List<string>();
+        internal string App = "";
 
         internal Mission(string goal, uint pid, DateTime now)
         {
@@ -58,6 +61,7 @@ namespace LucyAI
                     plain = plain.Substring(lead.Length);
                 }
             Step = ""; // The step in progress is dropped: the plan changes.
+            StepControl = "";
             if (extra.Length == 0) return;
             Goal = Clip(Goal + " — " + extra, 300);
         }
@@ -66,9 +70,18 @@ namespace LucyAI
         {
             string line = Target.Clean((Step.Length > 0 ? Step + ": " : "") + outcome);
             Step = "";
+            if (StepControl.Length > 0 && Controls.Count < Procedures.MaxSteps) Controls.Add(StepControl);
+            StepControl = "";
             if (line.Length == 0) return;
             History.Add(Clip(line, MaxHistory));
             while (History.Count > MaxSteps) History.RemoveAt(0);
+        }
+
+        // The step about to happen: what the model is told afterwards, and the control a procedure keeps.
+        internal void Begin(string verb, Element element)
+        {
+            Step = Describe(verb, element);
+            StepControl = element == null ? "" : Procedures.CleanName(element.Name, Procedures.MaxStep);
         }
 
         // Describes a step for the model in plain English, like "highlighted tab Inserisci".

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- bin\LucyMcp.exe: the MCP server (stdio) that assistants start. It only forwards tool calls to the
+       running LucyAI.exe over a per-user local pipe; Lucy decides and asks the user. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>LucyMcp</AssemblyName>
+    <RootNamespace>LucyAI</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="$(MSBuildThisFileDirectory)..\src\*.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\src\MiniJson.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\src\McpPipe.cs" />
+    <Compile Include="*.cs" />
+    <EmbeddedResource Remove="$(MSBuildThisFileDirectory)..\src\Lucy.xaml" />
+  </ItemGroup>
+</Project>

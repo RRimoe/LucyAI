@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, a little desktop cat"></p>
 
-# LucyAI · 0.6.0
+# LucyAI · 0.7.0
 
 **English** · [Italiano](README.it.md)
 
@@ -56,6 +56,8 @@ Right-click Lucy near the clock and open **Lingua / Language** to switch languag
 | Install optional parts | Tray → **Add-ons / Componenti** |
 | Several actions in one go | “Open Notepad and maximize” · “Click Insert, then click Chart” |
 | A task step by step (local model) | “How do I create a chart?” · “You do it” · “Wait” · “Continue” |
+| Teach and replay a procedure | “Record a procedure” · “Save the procedure as …” · “Run the procedure …” · “What procedures do you know?” |
+| Let other assistants use Lucy | Tray → **MCP** (off by default) |
 | Quit | Tray → Quit |
 
 If a shortcut is occupied, use the tray’s delayed actions and switch back to the app within three seconds. The tray also offers a voice preview, mute, an alternate voice and the top-right position. **Interrupt by speaking** is off by default. With it enabled, Lucy listens during replies to voice requests. Use headphones to prevent feedback. Say “Stop” or ask another supported question. The yellow indicator means microphone input is active.
@@ -80,6 +82,20 @@ Many things take more than one click. **Without any model**, say two to four act
 - “Wait” stops and keeps the task; “Continue” goes on.
 - A correction, such as “Actually, I want a pie chart”, updates the goal and plans again.
 - Ctrl + Alt + X, “Stop” or switching to another app ends the task. A task stops by itself after 8 steps or 5 minutes.
+
+### Saved procedures
+
+Teach Lucy something you do often. Say “Record a procedure”, then click the steps yourself, one at a time, in the same app: Lucy notes the name of each control you click. Say “Save the procedure as monthly report”. You can also save a task you just finished with her. Later, “Run the procedure monthly report” replays it step by step with your mode: in Guide me mode she highlights each step and waits for your click, in Act mode she presses them with the usual safety rules. “What procedures do you know?” lists them, “Forget the procedure …” deletes one. Procedures keep only app and control names, in `%APPDATA%\LucyAI\procedures.json`.
+
+### External assistants (MCP)
+
+Lucy can be a tool for other AI assistants, local or in the cloud, through the [Model Context Protocol](https://modelcontextprotocol.io). It is **off by default**. In the tray choose **MCP → External assistants (MCP)**, then **Copy the assistant configuration** and paste it into your assistant's MCP settings (for example Claude Desktop's `claude_desktop_config.json`):
+
+```json
+{ "mcpServers": { "lucy": { "command": "C:\\path\\to\\LucyAI\\bin\\LucyMcp.exe" } } }
+```
+
+The assistant then gets ten tools: `lucy_status`, `read_window`, `highlight_control`, `press_control`, `window_action`, `open_app`, `switch_window`, `say`, `list_procedures` and `run_procedure`. Lucy stays in charge: every call follows **your** mode (Observe refuses, Guide me only highlights and waits for your click, Act presses), sensitive actions wait for **your** spoken yes, private apps are not read, the bubble shows “External assistant” whenever one is working, and Ctrl + Alt + X stops it. The assistant receives app and control names of the window in front, never field contents, documents or passwords; whether those names leave your PC depends on the assistant you connect. `LucyMcp.exe` talks to Lucy over a local pipe that only your Windows user can open.
 
 ### Read and see
 
@@ -109,10 +125,11 @@ Lucy keeps a short timeline of what happened on the desktop: which app or window
 | [Reading and memory](src/Ocr.cs) | On-demand OCR, local vision and the [temporal memory](src/Memory.cs) |
 | [Speech bridge](src/Voice.cs) | Bilingual command routing and cancellation |
 | [Worker](voice/worker.py) · Python | [Silero VAD](https://github.com/snakers4/silero-vad), [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M) via [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx), optional [local planner](voice/brain.py) |
+| [MCP server](mcp/Bridge.cs) · C# | `LucyMcp.exe`: stdio MCP (2024-11-05 to 2026-07-28) forwarding to Lucy over a per-user pipe ([host](src/McpHost.cs)) |
 | [Installer](scripts/install.ps1) · PowerShell 5.1 | Private Python with uv, models, optional parts, shortcuts |
 
 The desktop app is written in current C# and built with the [.NET SDK](https://dot.net) 8 or later (`build.cmd`, or `dotnet build LucyAI.csproj -c Release`). It targets .NET Framework 4.8, which ships with Windows 10 and 11, so users install no runtime. Release ZIPs contain the prebuilt `bin\LucyAI.exe`; for a source copy without it, the installer downloads a private .NET SDK into `tools\dotnet` to compile it.
 
 Run `build.cmd test` in an interactive Windows session and `python -m unittest discover -s tests` for device-free speech and installer tests. The voice installer tests synthesis, detection and transcription in memory. Verify actual microphones, speakers, mixed-DPI displays and third-party apps manually. [Windows CI](.github/workflows/windows.yml) runs both on every push, plus the full install with models through manual dispatch or the commit marker `[models]`. Pushing a `v*` tag publishes a release ZIP with [release.yml](.github/workflows/release.yml).
 
-LucyAI is released under the [MIT License](LICENSE). Model weights are downloaded separately and keep their own licenses (Silero VAD MIT, Parakeet CC-BY-4.0, Kokoro Apache-2.0, Qwen Apache-2.0). The next milestone, 0.7, makes Lucy an MCP server, so any local or cloud assistant can use her tools with the same safety rules, and adds saved procedures.
+LucyAI is released under the [MIT License](LICENSE). Model weights are downloaded separately and keep their own licenses (Silero VAD MIT, Parakeet CC-BY-4.0, Kokoro Apache-2.0, Qwen Apache-2.0). The next milestone is 1.0: a signed installer, automatic hardware setup and model management.

@@ -39,6 +39,8 @@ namespace LucyAI
         internal string Memory;
         // Extra process names memory never records, comma-separated ("keepassxc, mybank").
         internal string PrivateApps;
+        // 0.7: external assistants (MCP, LucyMcp.exe) may use Lucy's tools. Off by default.
+        internal bool Mcp;
 
         internal static string FilePath
         {
@@ -107,6 +109,7 @@ namespace LucyAI
             settings.Duplex = Flag(values, "duplex", settings.Duplex);
             settings.TopRight = Flag(values, "topRight", settings.TopRight);
             settings.FirstRunDone = Flag(values, "firstRunDone", settings.FirstRunDone);
+            settings.Mcp = Flag(values, "mcp", settings.Mcp);
             return settings;
         }
 
@@ -158,7 +161,8 @@ namespace LucyAI
                 "  \"mode\": " + Json.Quote(Mode) + ",\n" +
                 "  \"firstRunDone\": " + Bool(FirstRunDone) + ",\n" +
                 "  \"memory\": " + Json.Quote(Memory) + ",\n" +
-                "  \"privateApps\": " + Json.Quote(PrivateApps) + "\n" +
+                "  \"privateApps\": " + Json.Quote(PrivateApps) + ",\n" +
+                "  \"mcp\": " + Bool(Mcp) + "\n" +
                 "}\n";
         }
 
