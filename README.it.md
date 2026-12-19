@@ -5,7 +5,7 @@
 <p align="center"><b>L’assistente AI per Windows a cui parli, scrivi e affidi compiti, con il cervello sul tuo PC.</b><br>
 Controllo del computer a voce e in chat, lavori in background, promemoria e server MCP. Open source, MIT.</p>
 
-<p align="center"><a href="README.md">English</a> · <b>Italiano</b> · versione 1.0.0</p>
+<p align="center"><a href="README.md">English</a> · <b>Italiano</b> · versione 1.0.1</p>
 
 ---
 

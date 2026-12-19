@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1
+
+**Il modello locale sui PC normali / The local model on ordinary PCs**
+- Su un portatile senza scheda video potente il modello impiegava più del tempo concesso e Lucy rispondeva «Non ho capito». Ora: istruzioni fisse riusate tra una richiesta e l'altra (cache del prompt), preparazione del modello quando apri la chat o premi Ctrl + Alt + V, al massimo 60 comandi per passo scelti in base alla richiesta, tempo d'attesa calcolato sulla velocità misurata del PC (fino a 150 s) con i secondi che passano mostrati in chat. Prompt caching, warm-up, ranked controls and adaptive time.
+- Messaggi onesti: «ci sto mettendo troppo», «il modello non risponde», «risposta che non capisco» al posto di «Non ho capito». Honest failure messages.
+- Registro del modello (`%LOCALAPPDATA%\LucyAI\brain.log`, dal menu): tempi e motivi, mai parole o contenuti dello schermo. Model log with timings only.
+- Le schede video da 1,5 GB in su vengono usate per il modello (llama.cpp mette sulla scheda la parte che ci sta). Per chi ha già il modello: menu → Componenti → Modello linguistico locale per passare alla versione per scheda video. Graphics cards from 1.5 GB are used.
+
 ## 1.0.0
 
 **Lucy diventa un’assistente a compiti / Lucy becomes a task assistant**

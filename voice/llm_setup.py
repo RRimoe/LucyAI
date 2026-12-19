@@ -96,7 +96,9 @@ STANDARD_RAM_GB = 14
 STANDARD_VRAM_GB = 6
 PERFORMANCE_RAM_GB = 14
 PERFORMANCE_VRAM_GB = 8
-GPU_VRAM_GB = 4
+# llama-server fits as many layers as the card holds by itself (-ngl auto, --fit on are its defaults), so even a
+# 2 GB card takes most of the 2B model and processes the prompt several times faster than the CPU alone.
+GPU_VRAM_GB = 1.5
 PORTS = range(8080, 8090)
 
 
@@ -113,7 +115,7 @@ def pick_profile(ram_gb, vram_gb=0):
 
 
 def pick_build(vram_gb, gpu=True):
-    """Vulkan only for a graphics card with real memory of its own; the CPU build works everywhere."""
+    """Vulkan for a graphics card with at least 1.5 GB of its own memory; the CPU build works everywhere."""
     return "vulkan" if gpu and float(vram_gb or 0) >= GPU_VRAM_GB else "cpu"
 
 

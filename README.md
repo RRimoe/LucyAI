@@ -5,7 +5,7 @@
 <p align="center"><b>A local-first AI desktop assistant for Windows that you talk to, write to and give tasks to.</b><br>
 Voice and chat computer control, background work, reminders and an MCP server. Open source, MIT.</p>
 
-<p align="center"><b>English</b> · <a href="README.it.md">Italiano</a> · version 1.0.0</p>
+<p align="center"><b>English</b> · <a href="README.it.md">Italiano</a> · version 1.0.1</p>
 
 ---
 
