@@ -91,6 +91,7 @@ namespace LucyAI
             VisionTests.Run(Check);
             MissionTests.Run(Check);
             McpTests.Run(Check);
+            ChatTests.Run(Check);
 
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var hud = new Overlay();
@@ -107,6 +108,7 @@ namespace LucyAI
             hud.Clear();
             hud.Update("", true);
             hud.Close();
+            ChatTests.Smoke(Check);
             using (var desktop = new Program())
             {
                 // A real, local UIA provider. Pump messages on the UI thread while
