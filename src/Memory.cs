@@ -377,6 +377,9 @@ namespace LucyAI
             return words;
         }
 
+        // 1.0 scheduled tasks build their clock patterns from the same words.
+        internal static ICollection<string> NumberWords { get { return Words.Keys; } }
+
         // "5", "cinque", "venticinque", "twenty five", "un paio di", "a couple of".
         internal static int Number(string text)
         {
