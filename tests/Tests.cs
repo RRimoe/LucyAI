@@ -94,6 +94,7 @@ namespace LucyAI
             HandsTests.Run(Check);
             TasksTests.Run(Check);
             ChatTests.Run(Check);
+            BackgroundTests.Run(Check);
 
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var hud = new Overlay();

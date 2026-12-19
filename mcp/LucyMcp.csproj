@@ -10,6 +10,7 @@
     <Compile Remove="$(MSBuildThisFileDirectory)..\src\*.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\src\MiniJson.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)..\src\McpPipe.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\src\Sheets.cs" />
     <Compile Include="*.cs" />
     <EmbeddedResource Remove="$(MSBuildThisFileDirectory)..\src\Lucy.xaml" />
   </ItemGroup>

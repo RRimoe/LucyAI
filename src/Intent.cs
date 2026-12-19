@@ -169,6 +169,8 @@ namespace LucyAI
             if (scheduled != null) return scheduled;
             Intent taught = Procedural(s);
             if (taught != null) return taught;
+            Intent job = Background(s, text);
+            if (job != null) return job;
             Intent recall = Recall(s);
             if (recall != null) return recall;
             foreach (var list in Lists)
@@ -249,6 +251,33 @@ namespace LucyAI
             if (match.Success) return new Intent("forget-task", match.Groups["t"].Value);
             if (Tasks.Incomplete(s) || Tasks.Parse(text, DateTime.Now) != null) return new Intent("schedule", text);
             return null;
+        }
+
+        // 1.0 background jobs (Background.cs): a mail draft or a table in a file, made while the user keeps
+        // working. They need a document noun, so "scrivi Ciao" still types and "scrivi: una mail" (colon or
+        // quotes) is dictation. Kinds: "draft" and "sheet" (Argument = the original words), "jobs" (what
+        // is running), "cancel-jobs".
+        private static readonly Regex JobStatus = new Regex(
+            @"^(?:(?:cosa|che cosa|che) stai facendo|a che punto sei|a che punto (?:e|sei con) (?:il|la|lo) (?:lavoro|bozza|mail|email|tabella|file)|" +
+            @"(?:quali|che) lavori (?:hai|stai facendo|ci sono)(?: in corso| in background)?|(?:hai|ci sono) lavori in (?:corso|background)|" +
+            @"lavori in (?:corso|background)|stato (?:dei|del) lavor[io](?: in background)?|" +
+            @"what are you (?:doing|working on)|how far (?:along )?are you|are you done(?: yet)?|(?:background )?(?:job|jobs) status|" +
+            @"status of (?:the |my )?(?:background )?(?:job|jobs|work)|what (?:jobs|background jobs) are running)$");
+        private static readonly Regex JobCancel = new Regex(
+            @"^(?:annulla|ferma|interrompi|cancella|smetti|stop|cancel|abort)(?: (?:il|i|la|le|tutti i|the|all|all the|my))? " +
+            @"(?:lavoro|lavori|compito in background|lavoro in background|lavori in background|bozza|tabella|job|jobs|background job|background jobs|background work|background task|background tasks)" +
+            @"(?: (?:in background|in corso|in the background))?$");
+
+        private static Intent Background(string s, string text)
+        {
+            if (JobStatus.IsMatch(s)) return new Intent("jobs", "");
+            if (JobCancel.IsMatch(s)) return new Intent("cancel-jobs", "");
+            string kind = Requests.Kind(s);
+            if (kind == null) return null;
+            // The dictation rule: "scrivi mail…", "scrivi ciao nel file…" (no article) or "scrivi: una mail…" type the words.
+            if (Regex.IsMatch(text ?? "", @"^\W*(?:(?:ehi |ciao |hey |ok )?(?:lucy|luci)\W+)?(?:scrivi|digita|type|write)\s*[:«""“‘']", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant) ||
+                Regex.IsMatch(s, @"^(?:scrivi|digita|type|write) (?!(?:una|un|uno|la|le|a|an|the|me|mi) )")) return null;
+            return new Intent(kind, text);
         }
 
         // 0.6: "come faccio a…" / "how do I…" asks for a procedure, possibly in several steps.
