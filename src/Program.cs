@@ -56,6 +56,7 @@ namespace LucyAI
         private readonly DispatcherTimer stepTimer = new DispatcherTimer();
         private bool ponderingMission;
         private Element guided;
+        private Plan told; // 1.0: what Guide me last told the user to type, press or open ("fallo tu" does it).
         // 0.7: saved procedures, teaching by showing, and external assistants over MCP.
         private Mission lastMission;
         private List<string> recording;
@@ -324,7 +325,14 @@ namespace LucyAI
             DropPending(); // A confirmation belongs to the window it was asked in.
             // A task survives its own dialogs and windows, not a switch to another app.
             // Compound commands may open or switch apps on purpose, so only model-led tasks are bound.
-            if (mission != null && mission.Queue == null && Desktop.ProcessId(hwnd) != mission.Pid) EndMission(null);
+            // 1.0: the app the task itself opened or switched to takes it over; while it is still starting,
+            // other windows coming and going do not end the task.
+            if (mission != null && mission.Queue == null && Desktop.ProcessId(hwnd) != mission.Pid)
+            {
+                uint pid = Desktop.ProcessId(hwnd);
+                if (mission.Accepts(pid, Desktop.AppName(hwnd), Desktop.Title(hwnd), DateTime.UtcNow)) mission.Rebind(pid, Desktop.AppName(hwnd));
+                else if (!mission.Waiting(DateTime.UtcNow)) EndMission(null);
+            }
             seen = null;
             voice.Stop();
             session.Focus(hwnd);
@@ -421,6 +429,7 @@ namespace LucyAI
         {
             executor.Abort();
             DropPending();
+            told = null;
             EndMission(null);
             StopRecording();
             Quiet();
@@ -570,12 +579,21 @@ namespace LucyAI
                 case "continue":
                     if (mission == null) { Reply(Lang.T("Non c’è un compito in corso. Chiedimi pure.", "There’s no task in progress. Just ask.")); return; }
                     StopGuide();
+                    told = null;
+                    if (mission.Step.Length > 0) mission.Record("user said continue");
                     NextStep();
                     return;
             }
             StopGuide();
+            told = null; // A new request: the last instruction is no longer what "fallo tu" means.
             var chain = Intent.Split(heard);
             if (chain != null) { StartCompound(chain, heard); return; }
+            // 1.0: "apri Excel e crea una tabella…": open first, then the model plans the rest in the new app.
+            if (voice.Planner && (intent.Kind == "open" || intent.Kind == "switch"))
+            {
+                var lead = Intent.Lead(heard, AppNames());
+                if (lead != null) { StartLed(lead, heard); return; }
+            }
             // A correction while a model-led task runs: "aspetta, lo preferisco a torta".
             if (mission != null && mission.Queue == null && voice.Planner && (intent.Kind == "unknown" || intent.Kind == "guide"))
             {
@@ -593,11 +611,11 @@ namespace LucyAI
                 case "hello": Reply(Lang.T("Ciao, ti sento! Sono Lucy.", "Hi, I can hear you! I’m Lucy.")); return;
                 case "help":
                     Reply(Lang.T("Chiedimi che tasto è, dove sei, oppure dov’è un comando: per esempio «dov’è Salva?». Ti mostro dove cliccare. " +
-                                 "In modalità Agisci posso anche premere un pulsante, aprire un’app, cambiare finestra o scorrere: per esempio «clicca Salva» o «apri Calcolatrice». " +
+                                 "In modalità Agisci posso anche premere un pulsante, aprire un’app, cambiare finestra, scorrere, scrivere o premere tasti: per esempio «clicca Salva», «apri Calcolatrice», «scrivi Ciao» o «premi invio». " +
                                  "Posso leggere un testo con «leggi qui» e ricordare cosa è successo: «cosa diceva l’errore?». " +
                                  "Se non puoi parlare, scrivimi con Ctrl + Alt + C. Ctrl + Alt + X mi ferma sempre.",
                                  "Ask me what button this is, where you are, or where a command is, like “where is Save?”. I’ll show you where to click. " +
-                                 "In Act mode I can also press a button, open an app, switch windows or scroll, like “click Save” or “open Notepad”. " +
+                                 "In Act mode I can also press a button, open an app, switch windows, scroll, type or press keys, like “click Save”, “open Notepad”, “type Hello” or “press enter”. " +
                                  "I can read text with “read this text” and remember what happened: “what did the error say?”. " +
                                  "If you can’t speak, write to me with Ctrl + Alt + C. Ctrl + Alt + X always stops me."));
                     return;
@@ -671,6 +689,26 @@ namespace LucyAI
             NextStep();
         }
 
+        // 1.0: a model-led task whose first step opens or switches to an app (Intent.Lead).
+        private void StartLed(Intent lead, string heard)
+        {
+            EndMission(null);
+            Verb verb;
+            if (!Actions.FromIntent(lead, out verb)) return;
+            if (mode == Mode.Observe) { Reply(Actions.Describe(Gate.Describe, verb, lead.Argument)); return; }
+            mission = new Mission(heard, Desktop.ProcessId(session.Window), DateTime.UtcNow) { MayAct = true, App = app };
+            Request(verb, lead.Argument);
+        }
+
+        // Start Menu apps and open windows: names "apri … e …" may belong to ("Bianco e nero").
+        private static List<string> AppNames()
+        {
+            var names = new List<string>();
+            foreach (var shortcut in Shortcuts.List()) names.Add(shortcut.Name);
+            foreach (var window in TopWindows.Visible()) { names.Add(window.Process); names.Add(TopWindows.TitleApp(window.Title)); }
+            return names;
+        }
+
         // Called when a step ended (the user's click, an action's report) or on "continua".
         private void NextStep()
         {
@@ -681,6 +719,20 @@ namespace LucyAI
             {
                 EndMission(Lang.T("Mi fermo qui: il compito era troppo lungo. Chiedimi il passo successivo.", "I’ll stop here: that task was too long. Ask me for the next step."));
                 return;
+            }
+            // 1.0: after "apri Excel" the next step waits for Excel to come to the front.
+            if (current.ExpectApp != null)
+            {
+                IntPtr front = session.Window;
+                uint pid = Desktop.ProcessId(front);
+                if (current.Accepts(pid, Desktop.AppName(front), Desktop.Title(front), DateTime.UtcNow)) current.Rebind(pid, Desktop.AppName(front));
+                else if (current.Missed(DateTime.UtcNow))
+                {
+                    EndMission(Lang.T("Non vedo ancora «", "I still don’t see “") + current.ExpectApp +
+                               Lang.T("», quindi mi fermo. Quando è aperta, chiedimelo di nuovo.", "”, so I’ll stop. Ask me again once it’s open."));
+                    return;
+                }
+                else { stepTimer.Start(); return; } // Still starting: look again in a moment.
             }
             if (current.Queue != null)
             {
@@ -723,6 +775,7 @@ namespace LucyAI
             if (mission == null) return;
             mission.Record(outcome);
             stepTimer.Stop();
+            stepTimer.Interval = TimeSpan.FromMilliseconds(900);
             stepTimer.Start();
         }
 
@@ -981,9 +1034,19 @@ namespace LucyAI
         {
             if (mode == Mode.Observe) { Reply(Lang.T("In modalità Osserva non tocco nulla.", "In Observe mode I don’t touch anything.")); return; }
             var target = guided;
-            if (mission == null && target == null) { Reply(Lang.T("Non c’è niente da finire. Dimmi cosa vuoi fare.", "There’s nothing to finish. Tell me what you’d like to do.")); return; }
+            var instruction = told;
+            told = null; // Done at most once.
+            if (mission == null && target == null && instruction == null) { Reply(Lang.T("Non c’è niente da finire. Dimmi cosa vuoi fare.", "There’s nothing to finish. Tell me what you’d like to do.")); return; }
             if (mission != null) { mission.Hands = true; mission.MayAct = true; }
             StopGuide();
+            if (instruction != null && instruction.Window == session.Window)
+            {
+                // What Guide me told the user to type, press or open: Lucy does it herself.
+                if (mission != null) mission.Step = "";
+                if ((instruction.Verb == Verb.Open || instruction.Verb == Verb.Switch) && !Prepare(instruction)) return;
+                Propose(instruction, Lang.T("Va bene, ci penso io.", "Okay, I’ll do it."), Mode.Act);
+                return;
+            }
             if (target != null && seen != null && seen.Window == session.Window)
             {
                 // Without a task, "fallo tu" presses just the control Lucy was pointing at.
@@ -1118,28 +1181,41 @@ namespace LucyAI
         }
 
         // Window and system actions: resolve the target only when Lucy may really act.
+        // spoken: the app or window name; for Type the text (case kept), for Keys an entry of Keys.Allowed.
         private void Request(Verb verb, string spoken)
         {
             var plan = NewPlan(verb, spoken);
-            if (mode != Mode.Act) { Propose(plan, null); return; }
+            if (verb == Verb.Type) { plan.Text = spoken; plan.Label = Typing.Label(spoken); }
+            else if (verb == Verb.Keys) { plan.Keys = spoken; plan.Label = Keys.Say(spoken); }
+            // A task the user handed over ("fallo tu") goes on as in Act mode, never in Observe mode.
+            Mode effective = mission != null && mission.Hands && mode != Mode.Observe ? Mode.Act : mode;
+            if (effective != Mode.Act) { Propose(plan, null, effective); return; }
+            if (!Prepare(plan)) return;
+            Propose(plan, null, effective);
+        }
+
+        // Act mode: resolve the Start Menu shortcut or the window to switch to. false: not found (said).
+        private bool Prepare(Plan plan)
+        {
             List<string> ambiguous;
-            if (verb == Verb.Open)
+            string spoken = plan.Label;
+            if (plan.Verb == Verb.Open)
             {
                 var shortcut = Shortcuts.Find(Shortcuts.List(), spoken, out ambiguous);
-                if (shortcut == null) { NotFound(ambiguous, Lang.T("Non trovo «", "I can’t find “") + spoken + Lang.T("» nel menu Start.", "” in the Start menu.")); return; }
+                if (shortcut == null) { NotFound(ambiguous, Lang.T("Non trovo «", "I can’t find “") + spoken + Lang.T("» nel menu Start.", "” in the Start menu.")); return false; }
                 plan.Label = shortcut.Name;
                 plan.Launch = shortcut.Launch;
             }
-            else if (verb == Verb.Switch)
+            else if (plan.Verb == Verb.Switch)
             {
                 var window = TopWindows.Find(TopWindows.Visible(), spoken, out ambiguous);
-                if (window == null) { NotFound(ambiguous, Lang.T("Non vedo una finestra di «", "I don’t see a “") + spoken + Lang.T("».", "” window.")); return; }
+                if (window == null) { NotFound(ambiguous, Lang.T("Non vedo una finestra di «", "I don’t see a “") + spoken + Lang.T("».", "” window.")); return false; }
                 plan.Label = TopWindows.TitleApp(window.Title);
                 plan.Destination = window.Handle;
                 plan.DestinationPid = window.Pid;
             }
-            else plan.Label = "";
-            Propose(plan, null);
+            else if (plan.Verb != Verb.Type && plan.Verb != Verb.Keys) plan.Label = "";
+            return true;
         }
 
         private void NotFound(List<string> ambiguous, string missing)
@@ -1185,7 +1261,12 @@ namespace LucyAI
                     if (mission != null && mission.Step.Length == 0) mission.Begin("highlighted", plan.Element);
                     StartGuide(plan.Element, lead);
                     return;
+                case Gate.Tell:
+                    Tell(plan);
+                    return;
                 case Gate.Describe: case Gate.AskAct:
+                    // In a task, Guide me tells the user which app to open and waits for it.
+                    if (gate == Gate.AskAct && mission != null && (plan.Verb == Verb.Open || plan.Verb == Verb.Switch)) { Tell(plan); return; }
                     EndMission(null); // Nothing will happen, so a chain of steps stops here.
                     Reply(Actions.Describe(gate, plan.Verb, plan.Label));
                     return;
@@ -1199,6 +1280,47 @@ namespace LucyAI
                     return;
                 default: Execute(plan, lead); return;
             }
+        }
+
+        // 1.0 Guide me: Lucy says what to type, press or open, and the user does it. In a task the user
+        // then says "continua"; "fallo tu" lets Lucy do it (TakeOver).
+        private void Tell(Plan plan)
+        {
+            told = plan;
+            if (plan.Verb == Verb.Open && plan.Launch.Length == 0)
+            {
+                // Say the app as the Start menu writes it ("Excel", not "excel").
+                List<string> ambiguous;
+                var shortcut = Shortcuts.Find(Shortcuts.List(), plan.Label, out ambiguous);
+                if (shortcut != null) plan.Label = shortcut.Name;
+            }
+            if (mission != null)
+            {
+                if (mission.Step.Length == 0) mission.Step = Handed(plan, true);
+                if (plan.Verb == Verb.Open || plan.Verb == Verb.Switch) mission.Expect(plan.Label, 0, DateTime.UtcNow.AddSeconds(90));
+            }
+            string words = plan.Verb == Verb.Type && plan.Element != null ?
+                Lang.T("Clicca nel campo «", "Click in the “") + plan.Element.Name + Lang.T("» e ", "” field and ") + Typing.Instruction(plan.Text) + "." :
+                Typing.Tell(HandKind(plan), plan.Text, plan.Keys, plan.Label);
+            Reply(words + (mission != null ? Lang.T(" Poi dimmi «continua», oppure «fallo tu».", " Then say “continue”, or “you do it”.")
+                                            : Lang.T(" Se preferisci lo faccio io: dimmi «fallo tu».", " If you like, I’ll do it: say “you do it”.")));
+        }
+
+        private static string HandKind(Plan plan)
+        {
+            return plan.Verb == Verb.Type ? "type" : plan.Verb == Verb.Keys ? "keys" : plan.Verb == Verb.Open ? "open" : "switch";
+        }
+
+        // The mission history line for typing, keys, open and switch (Typing.History).
+        private static string Handed(Plan plan, bool told)
+        {
+            return Typing.History(HandKind(plan), plan.Text, plan.Keys, plan.Label,
+                plan.Element == null ? null : plan.Element.Kind, plan.Element == null ? null : plan.Element.Name, told);
+        }
+
+        private static bool Hand(Verb verb)
+        {
+            return verb == Verb.Type || verb == Verb.Keys || verb == Verb.Open || verb == Verb.Switch;
         }
 
         private void Confirm()
@@ -1217,15 +1339,26 @@ namespace LucyAI
                 String.IsNullOrEmpty(lead) ? Lang.T("Ci penso io…", "On it…") : lead,
                 canStop ? Lang.T("Ctrl + Alt + X    ·    Ferma", "Ctrl + Alt + X    ·    Stop") : Lang.T("Ferma dal menu", "Stop from the tray"), 5);
             var task = mission;
+            // 1.0: a task follows the app it opens or switches to (set before the window changes), and
+            // its next step waits for that app, so "apri Blocco note e scrivi ciao" never types elsewhere.
+            if (task != null && (plan.Verb == Verb.Open || plan.Verb == Verb.Switch))
+                task.Expect(plan.Label, plan.Verb == Verb.Switch ? plan.DestinationPid : 0,
+                            DateTime.UtcNow.AddSeconds(plan.Verb == Verb.Open ? 30 : 10));
             // The chat box must not sit over what Lucy is about to press.
             bool chatShown = chat.IsVisible;
             if (chatShown) chat.Hide();
             executor.Run(plan, delegate(string report) {
                 if (disposed) return;
+                string outcome = executor.Outcome ?? "";
                 if (chatShown) chat.ShowQuietly();
                 seen = null; // The action probably changed the window.
                 Reply(report);
-                if (task != null && task == mission) StepDone(report);
+                if (task == null || task != mission) return;
+                // The user's hands win: a step that was stopped or refused ends the task.
+                if (outcome.StartsWith("aborted", StringComparison.Ordinal) || outcome.StartsWith("refused", StringComparison.Ordinal)) { EndMission(null); return; }
+                if (!Hand(plan.Verb)) { StepDone(report); return; }
+                if (task.Step.Length == 0) task.Step = Handed(plan, false);
+                StepDone(outcome == "done" ? "" : outcome);
             });
         }
 
@@ -1368,6 +1501,7 @@ namespace LucyAI
             // In a task, an answer is a question or a hint: the task waits for the user's next words.
             if (action == "answer") { Reply(say); return; }
             if (action == "done") { EndMission(null); Reply(say); return; }
+            if (action == "type" || action == "keys" || action == "open" || action == "wait") { HandPlan(action, plan, say, snapshot, step); return; }
             Element element = null;
             if ((action == "highlight" || action == "invoke") && snapshot != null && snapshot.Window == session.Window &&
                 plan.TryGetValue("target", out target)) element = snapshot.Find(target);
@@ -1386,6 +1520,50 @@ namespace LucyAI
             }
             if (step) mission.Begin("highlighted", element);
             StartGuide(element, say);
+        }
+
+        // 1.0 hands from the model: type, keys, open, wait. The same gates as spoken commands: Observe
+        // only describes, Guide me tells the user what to do, Act (or a task handed over) does it.
+        private void HandPlan(string action, Dictionary<string, string> plan, string say, Snapshot snapshot, bool step)
+        {
+            if (action == "wait")
+            {
+                if (!step) { Reply(say); return; }
+                // The app is still loading: look again in about a second and a half.
+                mission.Step = "waited";
+                mission.Record("");
+                overlay.Message("LUCY", app, say, Lang.T("Aspetto un attimo…", "Waiting a moment…"), 2);
+                stepTimer.Stop();
+                stepTimer.Interval = TimeSpan.FromMilliseconds(1500);
+                stepTimer.Start();
+                return;
+            }
+            Plan hand = null;
+            string value, target;
+            if (action == "type" && plan.TryGetValue("text", out value) && value.Length > 0 && value.Length <= Typing.MaxText)
+            {
+                hand = NewPlan(Verb.Type, Typing.Label(value));
+                hand.Text = value;
+                if (plan.TryGetValue("target", out target))
+                {
+                    var field = snapshot != null && snapshot.Window == session.Window ? snapshot.Find(target) : null;
+                    hand.Element = field;
+                    if (field == null || field.Kind != "edit") hand = null; // Only a listed text field.
+                }
+            }
+            else if (action == "keys" && plan.TryGetValue("keys", out value) && Keys.Exact(value) != null)
+            {
+                hand = NewPlan(Verb.Keys, Keys.Say(Keys.Exact(value)));
+                hand.Keys = Keys.Exact(value);
+            }
+            else if (action == "open" && plan.TryGetValue("app", out value) && Target.Clean(value).Length > 0 && value.Length <= Typing.MaxApp)
+                hand = NewPlan(Verb.Open, Target.Clean(value));
+            if (hand == null) { if (step) EndMission(null); Reply(NotUnderstood()); return; }
+            // Like "invoke": only an action request in Act mode, or a task handed over, lets the model act.
+            bool hands = step && mission.Hands && mode != Mode.Observe;
+            Mode effective = hands ? Mode.Act : mode == Mode.Act && !ponderingAct ? Mode.Guide : mode;
+            if (effective == Mode.Act && !Prepare(hand)) return;
+            Propose(hand, say, effective);
         }
 
         // Guide me: highlight, explain, then wait for the user's own click. Lucy never clicks.

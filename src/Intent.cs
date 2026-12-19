@@ -77,6 +77,7 @@ namespace LucyAI
 
         // Actions with a spoken target. Group "t" is the control, app or window name.
         private static readonly Regex Click = new Regex(@"^(?:clicca|clicchi|clic|cliccami|fai clic|fai click|premi|premimi|schiaccia|tocca|click|press|tap|hit)(?: (?:su|sul|sulla|sullo|sui|sugli|on))? (?<t>.+)$");
+        private static readonly Regex Press = new Regex(@"^(?:premi|premimi|schiaccia|pigia|usa|press|hit|push|tap|use)(?: (?:su|sul|on))? (?<t>.+)$");
         private static readonly Regex Open = new Regex(@"^(?:apri|aprimi|avvia|lancia|open|launch|start)(?: (?:l app|l applicazione|il programma|the app|the program|app))? (?<t>.+)$");
         private static readonly Regex Switch = new Regex(@"^(?:passa a|passa ad|passa al|passa alla|vai a|vai ad|vai al|vai alla|vai su|torna a|torna su|switch to|switch over to|go to|change to|bring up) (?<t>.+)$");
         // Words that mean "a control inside this window", so "apri il menu File" clicks rather than launches.
@@ -170,6 +171,8 @@ namespace LucyAI
             if (recall != null) return recall;
             foreach (var list in Lists)
                 if (list.IsMatch(s)) return new Intent("list", "");
+            Intent typed = Dictation(text, s);
+            if (typed != null) return typed;
             Intent action = Act(s);
             if (action != null) return action;
             foreach (var guide in Guides)
@@ -226,7 +229,10 @@ namespace LucyAI
         // Split only when every part is on its own an action Lucy knows (open, switch, click, window
         // and system commands), so names such as "Bianco e nero" stay whole. At most four parts.
         private static readonly Regex Joint = new Regex(@" (?:e poi|e dopo|poi|dopo|e quindi|quindi|and then|then|e|ed|and) ");
-        private static readonly HashSet<string> Chainable = new HashSet<string>(StringComparer.Ordinal) { "open", "switch", "click", "do" };
+        private static readonly HashSet<string> Chainable = new HashSet<string>(StringComparer.Ordinal) { "open", "switch", "click", "do", "type", "keys" };
+        // The same joints on the words as written, so typed text keeps its case: "scrivi Ciao e premi invio".
+        private static readonly Regex RawJoint = new Regex(@"[\s,;]+(?:e poi|e dopo|poi|dopo|e quindi|quindi|and then|then|e|ed|and)[\s,]+",
+                                                           RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         internal static List<Intent> Split(string text)
         {
@@ -235,13 +241,84 @@ namespace LucyAI
             var parts = Joint.Split(s);
             if (parts.Length < 2 || parts.Length > 4) return null;
             var intents = new List<Intent>();
-            foreach (string part in parts)
+            string[] raw = null;
+            for (int i = 0; i < parts.Length; i++)
             {
-                var intent = Parse(part);
+                var intent = Parse(parts[i]);
                 if (!Chainable.Contains(intent.Kind)) return null;
+                if (intent.Kind == "type")
+                {
+                    if (raw == null) raw = RawJoint.Split(text.Trim());
+                    if (raw.Length != parts.Length) return null;
+                    intent = Parse(raw[i]);
+                    if (intent.Kind != "type") return null;
+                }
                 intents.Add(intent);
             }
             return intents;
+        }
+
+        // 1.0: "apri Excel e crea una tabella…": the request starts by opening (or switching to) an app
+        // and goes on with something only the model can plan. Returns that first step, or null.
+        // names: apps the user may mean, so "apri Bianco e nero" stays one name.
+        internal static Intent Lead(string text, IList<string> names)
+        {
+            if (String.IsNullOrEmpty(text)) return null;
+            // "Lucy, apri…" or "apri Bianco e nero, poi…": try each joint until the words before it open an app.
+            foreach (Match joint in LeadJoint.Matches(text))
+            {
+                string tail = Normalize(text.Substring(joint.Index + joint.Length));
+                if (tail.Length == 0) return null;
+                var intent = Parse(text.Substring(0, joint.Index));
+                if (intent.Kind != "open" && intent.Kind != "switch") continue;
+                string word = Normalize(joint.Value);
+                string phrase = " " + intent.Argument + (word.Length > 0 ? " " + word : "") + " " + tail.Split(' ')[0] + " ";
+                bool named = false;
+                if (names != null)
+                    foreach (string name in names)
+                        if ((" " + Normalize(name) + " ").Contains(phrase)) named = true;
+                if (!named) return intent;
+            }
+            return null;
+        }
+
+        // The first comma or joint word: "apri Excel, crea…", "apri Excel e crea…".
+        private static readonly Regex LeadJoint = new Regex(@"\s*[,;:]\s*(?:(?:e poi|e dopo|poi|dopo|e quindi|quindi|and then|then|e|ed|and)\s+)?|\s+(?:e poi|e dopo|poi|dopo|e quindi|quindi|and then|then|e|ed|and)\s+",
+                                                            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        // 1.0 typing: "scrivi Ciao Mondo", "digita: 12,50", "type «Hello»". The text keeps its case, so it
+        // comes from the words as written. "scrivi una mail a Mario" is a task, not dictation: an article
+        // right after the verb (unless the text is quoted or follows a colon) leaves it to the model.
+        private static readonly Regex Dictate = new Regex(@"^(?:scrivi|digita|type|write) (?<t>.+)$");
+        private static readonly Regex RawDictate = new Regex(@"\b(?:scrivi|digita|type|write)\b(?<colon>\s*:)?\s*(?<t>.*)$",
+                                                             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline);
+        private static readonly HashSet<string> Articles = new HashSet<string>(StringComparer.Ordinal) {
+            "un", "una", "uno", "il", "lo", "la", "i", "gli", "le", "l", "del", "della", "dello", "dei", "degli", "delle",
+            "a", "an", "the", "some", "me", "mi", "ci", "al", "alla", "ai", "allo", "agli", "alle", "to", "qualcosa", "something"
+        };
+
+        private static Intent Dictation(string raw, string s)
+        {
+            var match = Dictate.Match(s);
+            if (!match.Success || raw == null) return null;
+            var written = RawDictate.Match(raw);
+            if (!written.Success) return null;
+            string text = written.Groups["t"].Value.Trim();
+            text = Regex.Replace(text, @"[\s,]+(?:per favore|please|lucy)[\s.!]*$", "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            bool quoted = false;
+            foreach (string pair in new[] { "«»", "\"\"", "“”", "''", "‘’" })
+                if (text.Length >= 2 && text[0] == pair[0] && text[text.Length - 1] == pair[1])
+                {
+                    text = text.Substring(1, text.Length - 2);
+                    quoted = true;
+                    break;
+                }
+            // Speech recognizers end every sentence with a full stop.
+            if (!quoted && text.EndsWith(".", StringComparison.Ordinal) && !text.EndsWith("..", StringComparison.Ordinal))
+                text = text.Substring(0, text.Length - 1).TrimEnd();
+            if (text.Length == 0 || text.Length > Typing.MaxText) return null;
+            if (!quoted && !written.Groups["colon"].Success && Articles.Contains(match.Groups["t"].Value.Split(' ')[0])) return null;
+            return new Intent("type", text);
         }
 
         private static Intent Act(string s)
@@ -252,6 +329,13 @@ namespace LucyAI
                     string[] spec = CommandSpec[2 * i].Split(':');
                     return new Intent(spec[0], spec[1]);
                 }
+            // 1.0: "premi invio", "press ctrl+s". Only a combination of the allowlist; "premi OK" still clicks.
+            var press = Press.Match(s);
+            if (press.Success)
+            {
+                string combo = Keys.Spoken(press.Groups["t"].Value);
+                if (combo != null) return new Intent("keys", combo);
+            }
             var match = Click.Match(s);
             string kind = "click";
             if (!match.Success) { match = Open.Match(s); kind = "open"; }

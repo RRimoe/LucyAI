@@ -82,8 +82,9 @@ namespace LucyAI
                 foreach (bool sensitive in new[] { false, true })
                 {
                     check(Actions.Decide(Mode.Observe, each, sensitive) == Gate.Describe, "observe never acts: " + each);
-                    check(Actions.Decide(Mode.Guide, each, sensitive) == (each == Verb.Invoke ? Gate.Highlight : Gate.AskAct),
-                        "guide highlights or explains: " + each);
+                    check(Actions.Decide(Mode.Guide, each, sensitive) == (each == Verb.Invoke ? Gate.Highlight :
+                                                                           each == Verb.Type || each == Verb.Keys ? Gate.Tell : Gate.AskAct),
+                        "guide highlights, tells what to type or explains: " + each);
                     check(Actions.Decide(Mode.Act, each, sensitive) == (sensitive ? Gate.Confirm : Gate.Execute),
                         "act executes, confirming sensitive: " + each);
                 }

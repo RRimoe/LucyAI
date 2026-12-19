@@ -42,7 +42,8 @@ namespace LucyAI
 
             var mission = new Mission("Come faccio a creare un grafico?", 42, new DateTime(2026, 12, 19, 6, 0, 0, DateTimeKind.Utc));
             check(mission.Number == 1 && !mission.Expired(new DateTime(2026, 12, 19, 6, 4, 0, DateTimeKind.Utc)), "new mission");
-            check(mission.Expired(new DateTime(2026, 12, 19, 6, 6, 0, DateTimeKind.Utc)), "mission expires after five minutes");
+            check(!mission.Expired(new DateTime(2026, 12, 19, 6, 9, 0, DateTimeKind.Utc)) &&
+                  mission.Expired(new DateTime(2026, 12, 19, 6, 11, 0, DateTimeKind.Utc)), "mission expires after ten minutes");
             var tab = new Element { Id = "e3", Kind = "tab", Name = "Inserisci", Type = ControlType.TabItem, Enabled = true, Bounds = new Rect(1, 1, 5, 5) };
             mission.Step = Mission.Describe("highlighted", tab);
             mission.Record("user clicked it");
@@ -54,8 +55,8 @@ namespace LucyAI
             check(payload.StartsWith("{\"lang\":", StringComparison.Ordinal) && payload.EndsWith(",\"step\":2}", StringComparison.Ordinal), "payload shape");
             check(payload.Contains("\"history\":[\"highlighted tab Inserisci: user clicked it\"]"), "payload history");
             check(payload.Contains("\"goal\":\"Come faccio a creare un grafico? — lo preferisco a torta\""), "payload goal");
-            for (int i = 0; i < 10; i++) { mission.Step = "pressed button " + i; mission.Record("ok"); }
-            check(mission.History.Count == Mission.MaxSteps && mission.Expired(DateTime.UtcNow), "at most eight steps");
+            for (int i = 0; i < 25; i++) { mission.Step = "pressed button " + i; mission.Record("ok"); }
+            check(mission.History.Count == Mission.MaxSteps && Mission.MaxSteps == 20 && mission.Expired(DateTime.UtcNow), "at most twenty steps");
             mission.Record(new string('x', 500));
             check(mission.History[mission.History.Count - 1].Length == Mission.MaxHistory, "history entries are bounded");
         }
