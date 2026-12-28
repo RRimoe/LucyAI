@@ -13,6 +13,9 @@ namespace LucyAI
 
         internal static void Run(Action<bool, string> check)
         {
+#if LUCY_NATIVE
+            NativeTests.Run(check);
+#endif
             foreach (var row in Corpus().Where(r => r[0] == "rules"))
             {
                 check(Route(row[2], true) == row[1], "decision: " + row[2]);
@@ -110,12 +113,12 @@ namespace LucyAI
 
         private static string[][] Corpus()
         {
-            var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "tests", "corpus", "decision.tsv");
+            var path = Path.Combine(Directory.GetCurrentDirectory(), "tests", "corpus", "decision.tsv");
             return File.ReadAllLines(path).Where(l => !l.StartsWith("#") && l.Length > 0)
                 .Select(l => l.Split('\t')).ToArray();
         }
 
-        // From the repository root: bin\Tests.exe --decision [path to Python]. No desktop actions.
+        // From the repository root: bin\Tests.exe --decision [path to worker executable]. No desktop actions.
         internal static void Measure(string[] args)
         {
             var rows = Corpus();

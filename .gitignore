@@ -17,3 +17,4 @@ __pycache__/
 /.python/
 /.uv-cache/
 /mcp/obj/
+/native/target/

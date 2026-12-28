@@ -1,0 +1,108 @@
+#if LUCY_NATIVE
+using System;
+using System.Linq;
+using System.Speech.Recognition;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace LucyAI
+{
+    internal sealed partial class Voice
+    {
+        private SpeechRecognitionEngine recognizer;
+        private CancellationTokenSource inference;
+
+        private static RecognizerInfo Recognizer()
+        {
+            try
+            {
+                string language = Lang.T("it", "en");
+                return SpeechRecognitionEngine.InstalledRecognizers()
+                    .FirstOrDefault(r => r.Culture.TwoLetterISOLanguageName == language);
+            }
+            catch (Exception) { return null; }
+        }
+
+        internal bool Ready { get { return Recognizer() != null; } }
+        internal bool Planner { get { return NativeBrain.Configured; } }
+
+        private void CancelNative()
+        {
+            var old = recognizer;
+            recognizer = null;
+            if (old != null)
+            {
+                try { old.RecognizeAsyncCancel(); } catch (InvalidOperationException) { }
+                old.Dispose();
+            }
+            if (inference != null)
+            {
+                inference.Cancel();
+                inference.Dispose();
+                inference = null;
+            }
+        }
+
+        private long BeginNative(int seconds)
+        {
+            Stop();
+            Active = true;
+            watchdog.Interval = TimeSpan.FromSeconds(seconds);
+            watchdog.Start();
+            return ticket;
+        }
+
+        private void CompleteNative(long id, string message)
+        {
+            if (disposed || !Active || id != ticket) return;
+            Stop();
+            receive(message);
+        }
+
+        internal void Listen()
+        {
+            long id = BeginNative(20);
+            try
+            {
+                recognizer = new SpeechRecognitionEngine(Recognizer());
+                recognizer.LoadGrammar(new DictationGrammar());
+                recognizer.InitialSilenceTimeout = TimeSpan.FromSeconds(8);
+                recognizer.SetInputToDefaultAudioDevice();
+                recognizer.RecognizeCompleted += (sender, e) => {
+                    string result = e.Error != null ? "error microphone" :
+                        e.Cancelled || e.Result == null || !(e.Result.Confidence >= 0.75f) ? "silence" :
+                        "text " + NativeBrain.Encode(e.Result.Text);
+                    ui.BeginInvoke(new Action(() => CompleteNative(id, result)));
+                };
+                recognizer.RecognizeAsync(RecognizeMode.Single);
+                receive("listening");
+            }
+            catch (Exception) { CompleteNative(id, "error microphone"); }
+        }
+
+        internal void Think(string request)
+        {
+            long id = BeginNative(ThinkSeconds);
+            inference = new CancellationTokenSource(TimeSpan.FromSeconds(ThinkSeconds - 1));
+            var token = inference.Token;
+            Task.Run(() => NativeBrain.Reply(request, false, token)).ContinueWith(task =>
+                ui.BeginInvoke(new Action(() => CompleteNative(id, task.Status == TaskStatus.RanToCompletion ?
+                    task.Result : "plan-none invalid"))), TaskScheduler.Default);
+        }
+
+        internal static Task<string> ComposeAsync(string request)
+        {
+            return Task.Run(() => {
+                using (var limit = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
+                    return NativeBrain.Reply(request, true, limit.Token);
+            });
+        }
+
+        // Native preview uses Windows OCR and a text-only local model. No external providers.
+        internal void Read(string png, string lang) { receive("ocr-none"); }
+        internal void See(string png, string lang, string question) { receive("seen-none"); }
+        internal void Probe(string url, string model, string key) { receive("probe-none invalid"); }
+        internal static void Warm(string lang) { }
+    }
+}
+#endif

@@ -60,19 +60,41 @@ namespace LucyAI
     // voice worker, a late reply has no path to Heard, the planner or an executor.
     internal sealed class OnnxDecisionEngine : IDecisionEngine
     {
-        private readonly string root, python;
+        private readonly string root, executable;
         private Process worker;
-        internal OnnxDecisionEngine(string root, string python)
+        internal OnnxDecisionEngine(string root, string executable)
         {
             this.root = root;
-            this.python = python;
+            this.executable = executable;
+        }
+
+        internal static string Executable(string root)
+        {
+#if LUCY_NATIVE
+            return Path.Combine(root, "bin", "lucy-decision.exe");
+#else
+            return Path.Combine(root, ".voice", "Scripts", "python.exe");
+#endif
         }
 
         internal static bool Installed(string root)
         {
-            return File.Exists(Path.Combine(root, "models", "decision", "ready")) &&
-                   File.Exists(Path.Combine(root, ".voice", "Scripts", "python.exe"));
+            string models = Path.Combine(root, "models", "decision");
+            return File.Exists(Executable(root)) &&
+#if LUCY_NATIVE
+                   File.Exists(Path.Combine(root, "bin", "onnxruntime.dll")) &&
+                   File.Exists(Path.Combine(models, "model_quantized.onnx")) &&
+                   File.Exists(Path.Combine(models, "tokenizer.json"));
+#else
+                   File.Exists(Path.Combine(models, "ready"));
+#endif
         }
+
+#if LUCY_NATIVE
+        private const string Arguments = "";
+#else
+        private const string Arguments = "-I -u voice/decision.py";
+#endif
 
         public DecisionResult Decide(string text, Capability[] allowed, CancellationToken cancel)
         {
@@ -83,7 +105,7 @@ namespace LucyAI
                 if (worker == null || worker.HasExited)
                 {
                     Dispose();
-                    worker = Process.Start(new ProcessStartInfo(python, "-I -u voice/decision.py") {
+                    worker = Process.Start(new ProcessStartInfo(executable, Arguments) {
                         WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
                         RedirectStandardInput = true, RedirectStandardOutput = true
                     });
