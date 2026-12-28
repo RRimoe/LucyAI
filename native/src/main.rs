@@ -23,6 +23,9 @@ struct Request {
 }
 
 fn parse(line: &[u8]) -> Result<Request> {
+    // .NET Framework can prefix redirected stdin with the UTF-8 preamble
+    // when the parent console uses code page 65001. Keep base64 strict.
+    let line = line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line);
     let req: Request = serde_json::from_slice(&STANDARD.decode(line)?)?;
     if req.text.trim().is_empty()
         || req.text.chars().count() > 160
@@ -227,6 +230,17 @@ mod tests {
             let json = format!(r#"{{"text":"help","options":{options}}}"#);
             assert!(parse(STANDARD.encode(json).as_bytes()).is_err());
         }
+    }
+    #[test]
+    fn windows_utf8_preamble_and_crlf() {
+        let good = STANDARD.encode(r#"{"text":"aiuto","options":[["help","aiuto","help"]]}"#);
+        let input = format!("\u{feff}{good}\r\n{good}\r\n");
+        let mut out = vec![];
+        serve(input.as_bytes(), &mut out, |q| {
+            Ok(vec![(q.options[0][0].clone(), 1.)])
+        })
+        .unwrap();
+        assert_eq!(out, b"[[\"help\",1.0]]\n[[\"help\",1.0]]\n");
     }
     #[test]
     fn oversized_and_malformed_lines_do_not_desynchronize() {
