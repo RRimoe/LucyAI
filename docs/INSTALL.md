@@ -31,7 +31,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 [switche
 | Switch | Effect |
 | --- | --- |
 | `-SkipVoice` | Desktop app, shortcuts and launch only |
-| `-Decision` | Optional [local decision encoder](DECISION.md) via `Install.cmd decision`. Installs voice first if needed. Requires uv and Windows x64. |
+| `-Decision` | Optional [local decision encoder](DECISION.md) via `Install.cmd decision`. Installs voice first if needed. Requires Windows x64. |
+| `-PrivatePip` | `Install.cmd decision pip` resumes using pip inside the existing private 3.12 x64 environment. No uv, no replacement of the venv. |
 | `-VoiceOnly` | Speech only (what `Installa.cmd voce` / `Install.cmd voice` and the tray menu run) |
 | `-Test` | Non-interactive: no shortcuts, no launch, stop at the first error (`Install.cmd test`) |
 | `-NoShortcuts`, `-NoLaunch` | Skip one of the last two steps |
@@ -85,6 +86,10 @@ Installa.cmd
 ```
 
 Option B, models only: put the files `silero_vad.onnx`, `sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2`, `kokoro-v1.0.onnx` and `voices-v1.0.bin` (from the URLs in `voice\install.py`) into `models\`. The installer verifies their SHA-256 and does not download them again.
+
+## Resume an interrupted package install
+
+If the existing private Python runs but uv fails when installing speech packages, close Lucy. Where software installation is permitted, run `Install.cmd decision pip` in the same folder. Use `Install.cmd pip` for the desktop and voice. This explicit option verifies the existing environment, initializes pip with ensurepip if needed, and installs binary wheels with the pinned hashes. The tokenizer stays under `tools\decision`. Packages already present are retained. The normal uv path is unchanged for new installs. If Windows blocks Python or the package manager, ask your administrator to check the event.
 
 ## Using your own Python
 
@@ -174,7 +179,9 @@ Lucy starts `llama-server` hidden, on `127.0.0.1` only, when a request needs it 
 
 ### Classificatore facoltativo
 
-Con `Installa.cmd decision` scarichi circa 138 MB oltre alla voce, che viene installata prima se manca. La voce usa il suo Python privato. Il comando usa uv, verifica gli hash e prova il modello. Attiva la prova separatamente da **Cervello → Decision Engine**. [Istruzioni e limiti](DECISION.md).
+Con `Installa.cmd decision` scarichi circa 138 MB oltre alla voce, che viene installata prima se manca. La voce usa il suo Python privato. Il percorso predefinito usa uv, verifica gli hash e prova il modello. Attiva la prova separatamente da **Cervello → Decision Engine**. [Istruzioni e limiti](DECISION.md).
+
+Se Python privato 3.12 x64 e `.voice` sono già presenti ma uv non parte al momento di installare i pacchetti, chiudi Lucy. Su un PC autorizzato esegui `Installa.cmd decision pip` nella stessa cartella per riprendere con pip. Usa `Installa.cmd pip` per installare anche il desktop. Questa opzione mantiene i controlli degli hash, conserva l'ambiente e si ferma se Python non corrisponde. Se Windows blocca anche Python o pip, chiedi una verifica all'amministratore.
 
 ### Modello locale facoltativo
 
