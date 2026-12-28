@@ -33,41 +33,43 @@ def answer(value):
 
 
 def questions(request, mission):
+    """Named variants, each sent alone, so accuracy and time can be compared one question at a time."""
     controls = {e["id"]: '%s "%s"' % (e["role"], e["name"]) for e in request["elements"]}
     listed = "\n".join("- " + c for c in controls.values()) or "(none, the window is empty)"
+    choice = lambda text, criteria: {"type": "choice", "instructions": text, "criteria": criteria}
+    noul = lambda text: {"type": "noul", "instructions": text}
     if not mission:
         state = "Application: %s\nUser request: %s\nControls in the window:\n%s" % (request["app"], request["text"], listed)
-        which = "Which control does what the user asks, or is the menu, tab or section where it is usually found?"
-        return state, {
-            "control": {"type": "choice", "instructions": which, "criteria": dict(controls, none="no control here can lead to it")},
-            "related": {"type": "noul", "instructions": "The user request is about something that can be done with one of these controls."},
-        }, None
-    history = "\n".join("- " + h for h in request["history"]) or "(nothing yet)"
-    state = "Application now open: %s\nGoal: %s\nSteps already done:\n%s\nFocused control: %s\nControls in the window:\n%s" % (
-        request["app"], request["goal"], history, request.get("focused") or "(none)", listed)
-    if request.get("stuck"):
-        state += "\nThe last steps were repeated and changed nothing."
-    actions = {
-        "open": "open or switch to another application, because the goal needs an application that is not the one open now",
-        "type": "type the text that the goal asks to write",
-        "press": "press one of the controls in the window",
-        "keys": "press a keyboard shortcut, such as save, select all, copy, undo or bold",
-        "ask": "ask the user, because something needed is missing, private, or impossible here",
-        "done": "nothing: the steps already done complete the goal",
+        bare = "Application: %s\nUser request: %s" % (request["app"], request["text"])
+        direct = "Which control does this directly? If none does it directly, which menu, tab or section leads to it?"
+        return [
+            ("direct", state, choice(direct, dict(controls, none="nothing listed is related to the request"))),
+            ("bare", bare, choice(direct, dict(controls, none="nothing listed is related to the request"))),
+            ("names", bare, choice(direct, dict({v: None for v in controls.values()}, none="nothing listed is related to the request"))),
+        ]
+    # What the goal needs does not depend on the steps done: Lucy compares the two in code.
+    goal = "Application: %s\nGoal: %s" % (request["app"], request["goal"])
+    screen = goal + "\nFocused control: %s\nControls in the window:\n%s" % (request.get("focused") or "(none)", listed)
+    history = "\n".join("- " + (h + " (%s)" % KEYS[h.split()[1].rstrip(":")] if h.startswith("pressed ctrl") else h) for h in request["history"]) or "(nothing yet)"
+    kinds = {
+        "write": "write words, numbers or a search in the document or field",
+        "command": "use a command of the application: a button, a menu, a section or a shortcut",
+        "ask": "it cannot be done here: a password, a private detail or a decision of the user is missing",
     }
-    staged = {
-        "done": {"type": "noul", "instructions": "The steps already done complete the whole goal. Nothing is left to do."},
-        "otherapp": {"type": "noul", "instructions": "The goal needs an application different from the one open now."},
-        "action": {"type": "choice", "instructions": "What is the next step towards the goal?", "criteria": actions},
-        "key": {"type": "choice", "instructions": "Which keyboard shortcut carries out the goal?", "criteria": dict(KEYS, none="no shortcut does this")},
-    }
-    if controls:
-        staged["control"] = {"type": "choice", "instructions": "Which control should be pressed next to reach the goal?",
-                             "criteria": dict(controls, none="no control here helps")}
-    flat = {k: v for k, v in actions.items() if k not in ("press", "keys")}
-    flat.update({k: "press the shortcut: " + v for k, v in KEYS.items()})
-    flat.update({k: "press the " + v for k, v in controls.items()})
-    return state, staged, {"next": {"type": "choice", "instructions": "What is the single next step towards the goal?", "criteria": flat}}
+    where = dict(kinds, open="first open another application, because the goal names or needs one that is not this one")
+    return [
+        ("kind", goal, choice("What does the goal need?", kinds)),
+        ("kindscreen", screen, choice("What does the goal need?", kinds)),
+        ("where", goal, choice("What does the goal need first?", where)),
+        ("wherescreen", screen, choice("What does the goal need first?", where)),
+        ("key", goal, choice("Which keyboard shortcut carries out the goal?", dict(KEYS, none="no shortcut does this"))),
+    ] + ([("control", goal, choice("Which control carries out the goal? If none does it directly, which menu, tab or section leads to it?",
+                                   dict(controls, none="nothing listed helps with the goal")))] if controls else []) + [
+        ("status", goal + "\nSteps already done:\n" + history, choice("What is the state of the goal?", {
+            "finished": "the steps already done achieved the goal", "unfinished": "the main step is still missing",
+            "failed": "the last steps changed nothing"})),
+        ("finished", goal + "\nSteps already done:\n" + history, noul("One of the steps already done is the action that the goal asks for, and it worked.")),
+    ]
 
 
 def main():
@@ -75,16 +77,12 @@ def main():
     post({"state": "warm up", "questions": {"q": {"type": "noul", "instructions": "Is this a test?"}}})
     times = {}
     for index, case in enumerate(cases):
-        mission = case["kind"] == "mission"
-        state, first, second = questions(case["request"], mission)
-        out, seconds = post({"state": state, "questions": first})
-        times.setdefault(case["kind"] + " staged", []).append(seconds)
-        row = {"i": index, "s": round(seconds, 2), "a": {k: answer(v) for k, v in out.items()}}
-        if second:
-            out, seconds = post({"state": state, "questions": second})
-            times.setdefault("mission flat", []).append(seconds)
-            row["a"].update({k: answer(v) for k, v in out.items()})
-        print("ROW", label, json.dumps(row, separators=(",", ":")), flush=True)
+        row = {"i": index, "a": {}}
+        for name, state, question in questions(case["request"], case["kind"] == "mission"):
+            out, seconds = post({"state": state, "questions": {name: question}})
+            times.setdefault(name, []).append(seconds)
+            row["a"][name] = answer(out[name])
+        print("ROW", label, json.dumps(row, separators=(",", ":"), ensure_ascii=False), flush=True)
     for name, values in times.items():
         values.sort()
         print("TIME %s %s p50=%.2f p95=%.2f n=%d" % (label, name, values[len(values) // 2], values[len(values) * 95 // 100], len(values)))
