@@ -25,7 +25,7 @@ Il modello propone un passo solo quando regole e nomi dei comandi non bastano. M
 | Tipo di risposta corretto, richiesta singola | 56 su 61 |
 | Comando indicato corretto, quando ne indica uno | 49 su 52 |
 | Tipo di passo corretto nei compiti | 24 su 33 |
-| Pressione proposta quando non era attesa | 1 su 57 |
+| Pressione proposta quando non era attesa | 1 su 56 |
 | Tempo per risposta | 3,7 s mediana, 5,8 s al 95° percentile |
 
 Il corpus è sintetico e il PC di prova non è un portatile da 8 GB: su hardware reale i tempi saranno diversi. Limite noto: il modello spesso non riconosce quando un compito è finito e può proporre un passo in più. Per i compiti in più passaggi è consigliato **Guidami**.
