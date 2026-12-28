@@ -44,6 +44,8 @@ namespace LucyAI
         internal bool Mcp;
         // 1.2 files: terminal commands (tray → Modalità → Comandi del terminale). Off by default.
         internal bool Terminal;
+        // Only a deliberate selection of "shadow" starts the optional encoder.
+        internal string DecisionMode = "rules";
         // 1.1 sensors ("Suggerimenti" menu): each off by default; a file without these keys keeps them off.
         internal bool SuggestDownloads, SuggestErrors, SuggestClipboard;
         // "Silenzia per oggi": the local day (yyyy-MM-dd) on which suggestions stay quiet, or "".
@@ -120,6 +122,8 @@ namespace LucyAI
             settings.TopRight = Flag(values, "topRight", settings.TopRight);
             settings.FirstRunDone = Flag(values, "firstRunDone", settings.FirstRunDone);
             settings.Mcp = Flag(values, "mcp", settings.Mcp);
+            if (values.TryGetValue("decisionMode", out value) && (value == "off" || value == "shadow"))
+                settings.DecisionMode = value;
             settings.Terminal = Flag(values, "terminal", false); // 1.2 files
             settings.SuggestDownloads = Flag(values, "suggestDownloads", false);
             settings.SuggestErrors = Flag(values, "suggestErrors", false);
@@ -189,6 +193,7 @@ namespace LucyAI
                 "  \"memory\": " + Json.Quote(Memory) + ",\n" +
                 "  \"privateApps\": " + Json.Quote(PrivateApps) + ",\n" +
                 "  \"mcp\": " + Bool(Mcp) + ",\n" +
+                "  \"decisionMode\": " + Json.Quote(DecisionMode) + ",\n" +
                 "  \"terminal\": " + Bool(Terminal) + ",\n" + // 1.2 files
                 "  \"suggestDownloads\": " + Bool(SuggestDownloads) + ",\n" +
                 "  \"suggestErrors\": " + Bool(SuggestErrors) + ",\n" +

@@ -32,6 +32,7 @@ param(
     [switch]$SkipVoice,
     # Speech only ("Installa.cmd voce", tray menu).
     [switch]$VoiceOnly,
+    [switch]$Decision,
     # Non-interactive check: no shortcuts, no launch, stop at the first error.
     [switch]$Test,
     [switch]$NoShortcuts,
@@ -611,6 +612,23 @@ function Invoke-Install {
     Write-Step 'Checking Windows' 'Controllo Windows'
     Test-System
     Initialize-Network
+
+    if ($Decision) {
+        Write-Step 'Local decision encoder' 'Motore decisionale locale'
+        if (-not (Test-Path -LiteralPath $VenvPython) -or -not (Test-Path -LiteralPath (Join-Path $Root 'models\ready'))) {
+            Install-Voice
+        }
+        $uv = @(Install-Uv)[-1]
+        Set-UvEnvironment
+        # Keep the optional local tokenizer separate: voice/ocr sync must not remove it.
+        Assert-Tool $uv @('pip', 'install', '--python', $VenvPython, '--target', (Join-Path $Root 'tools\decision'),
+            '--no-deps', '--require-hashes', '--only-binary', ':all:', '-r', (Join-Path $Root 'voice\requirements-decision-windows.lock')) `
+            'Tokenizer installation failed.' 'Installazione del tokenizer non riuscita.'
+        Assert-Tool $VenvPython @('-I', (Join-Path $Root 'voice\decision.py'), '--install') `
+            'Decision encoder setup failed.' 'Installazione del motore decisionale non riuscita.'
+        Write-Info 'Ready. Choose Brain > Decision Engine > Rules + ONNX.' 'Pronto. Scegli Cervello > Decision Engine > Regole + ONNX.'
+        return 0
+    }
 
     if ($Llm) {
         Write-Step 'Optional local model' 'Modello locale facoltativo'

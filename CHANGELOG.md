@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+
+- Aiuto dinamico, ora e modalità in chat anche senza finestre. Chiarimenti per alcuni comandi incompleti o ambigui. Il parser classico resta selezionabile.
+- Optional CPU-only multilingual ONNX shadow ranking via `Install.cmd decision`. Predictions never grant permission or execute. See the [reproducible comparison](docs/DECISION.md) for phase 1 of #9.
+
 ## 1.2.0
 
 **File e terminale / Files and terminal**

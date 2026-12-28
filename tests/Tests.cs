@@ -19,8 +19,20 @@ namespace LucyAI
         }
 
         [STAThread]
-        public static void Main()
+        public static void Main(string[] args)
         {
+            if (args.Length != 0 && args[0] == "--decision")
+            {
+                DecisionTests.Run(Check);
+                DecisionTests.Measure(args);
+                return;
+            }
+            DesktopChecks();
+        }
+
+        private static void DesktopChecks()
+        {
+            DecisionTests.Run(Check);
             var a = new IntPtr(7);
             var b = new IntPtr(8);
             var state = new Session();

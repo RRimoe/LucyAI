@@ -2,6 +2,7 @@
 rem LucyAI: one-click install. Logic in scripts\install.ps1.
 rem   Installa.cmd           install or update everything (also resumes an interrupted install)
 rem   Installa.cmd voce      offline speech only          (voice)
+rem   Installa.cmd decision  optional local decision encoder (about 138 MB after voice)
 rem   Installa.cmd ocr       optional OCR fallback        (about 85 MB)
 rem   Installa.cmd modello   optional local language model (model, 1.3 to 6 GB)
 rem   Installa.cmd visione   optional local vision        (vision, model plus 0.7 to 0.9 GB)
@@ -22,6 +23,7 @@ for %%a in (%*) do (
   if /i "%%~a"=="test" (set "mode=-Test" & set "quiet=1")
   if /i "%%~a"=="voce" set "part=-VoiceOnly"
   if /i "%%~a"=="voice" set "part=-VoiceOnly"
+  if /i "%%~a"=="decision" set "part=-Decision"
   if /i "%%~a"=="ocr" set "part=-Ocr"
   if /i "%%~a"=="modello" set "part=-Llm"
   if /i "%%~a"=="model" set "part=-Llm"

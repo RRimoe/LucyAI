@@ -5,7 +5,7 @@
 <p align="center"><b>L’assistente AI per Windows a cui parli, scrivi e affidi compiti, con il cervello sul tuo PC.</b><br>
 Controllo del computer a voce e in chat, lavori in background, promemoria e server MCP. Open source, MIT.</p>
 
-<p align="center"><a href="README.md">English</a> · <b>Italiano</b> · versione 1.2.0</p>
+<p align="center"><a href="README.md">English</a> · <b>Italiano</b> · versione 1.3.0</p>
 
 ---
 
@@ -24,6 +24,12 @@ Se hai visto [Skydive di OpenAI](https://techradar.com/ai-platforms-assistants/o
 | Prezzo | Gratis, MIT | Abbonamento | Gratis + costo del modello |
 
 Lucy non è affiliata a OpenAI né al progetto OpenClaw: i nomi servono solo a spiegare cos’è.
+
+## Decision Engine sperimentale
+
+Le regole locali sono attive di default. Anche senza una finestra aperta puoi scrivere «Come puoi aiutarmi?», «Che ore sono?» o «In che modalità sei?». Gli esempi di aiuto cambiano con la modalità e i componenti disponibili.
+
+Per provare il classificatore facoltativo apri **Cervello → Decision Engine → Installa ONNX locale** oppure esegui `Installa.cmd decision`. Dopo l'installazione scegli **Regole + ONNX in prova**. L'ultima stima appare nello stesso menu. Il classificatore osserva solo alcune richieste sconosciute e non esegue azioni. Il normale assistente continua a rispondere con le autorizzazioni già configurate. **Disattivato** ripristina il parser classico. [Prove, requisiti e limiti](docs/DECISION.md).
 
 ## Cosa sa fare Lucy
 

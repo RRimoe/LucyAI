@@ -31,6 +31,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 [switche
 | Switch | Effect |
 | --- | --- |
 | `-SkipVoice` | Desktop app, shortcuts and launch only |
+| `-Decision` | Optional [local decision encoder](DECISION.md) via `Install.cmd decision`. Installs voice first if needed. Requires uv and Windows x64. |
 | `-VoiceOnly` | Speech only (what `Installa.cmd voce` / `Install.cmd voice` and the tray menu run) |
 | `-Test` | Non-interactive: no shortcuts, no launch, stop at the first error (`Install.cmd test`) |
 | `-NoShortcuts`, `-NoLaunch` | Skip one of the last two steps |
@@ -170,6 +171,10 @@ Lucy starts `llama-server` hidden, on `127.0.0.1` only, when a request needs it 
 - Aggiornamento: estrai il nuovo ZIP sopra la cartella e riapri Installa.cmd; modelli e Python privato restano.
 - Offline: copia l'intera cartella da un PC già installato, oppure metti i quattro file dei modelli in `models\`; con `set UV_OFFLINE=1` uv usa solo la cache locale.
 - Proxy: vengono usate le impostazioni di Windows e i certificati di Windows. Servono `github.com`, `pypi.org` e `files.pythonhosted.org`.
+
+### Classificatore facoltativo
+
+Con `Installa.cmd decision` scarichi circa 138 MB oltre alla voce, che viene installata prima se manca. La voce usa il suo Python privato. Il comando usa uv, verifica gli hash e prova il modello. Attiva la prova separatamente da **Cervello → Decision Engine**. [Istruzioni e limiti](DECISION.md).
 
 ### Modello locale facoltativo
 

@@ -5,7 +5,7 @@
 <p align="center"><b>A local-first AI desktop assistant for Windows that you talk to, write to and give tasks to.</b><br>
 Voice and chat computer control, background work, reminders and an MCP server. Open source, MIT.</p>
 
-<p align="center"><b>English</b> · <a href="README.it.md">Italiano</a> · version 1.2.0</p>
+<p align="center"><b>English</b> · <a href="README.it.md">Italiano</a> · version 1.3.0</p>
 
 ---
 
@@ -24,6 +24,12 @@ If you have seen [OpenAI Skydive](https://techradar.com/ai-platforms-assistants/
 | Price | Free, MIT | Subscription | Free + model costs |
 
 Lucy is not affiliated with OpenAI or the OpenClaw project; the names are only there to explain what she is.
+
+## Experimental Decision Engine
+
+Local rules are on by default. Try “How can you help me?”, “What time is it?” or “Which mode is active?” in chat without opening another app. Help examples reflect your mode and available components.
+
+To test the optional classifier, choose **Brain → Decision Engine → Install local ONNX** or run `Install.cmd decision`. Then select **Rules + ONNX shadow**. Check the last estimate in the same menu. Shadow samples selected unknown requests and never executes its predictions. The existing assistant still responds under your configured permissions. Choose **Off** to return to the classic parser. [Setup and benchmark notes](docs/DECISION.md).
 
 ## What Lucy can do
 
