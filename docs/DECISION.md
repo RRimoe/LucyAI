@@ -17,15 +17,15 @@ Dopo la compilazione, dalla radice del repository esegui `bin\Tests.exe --decisi
 
 ## Pianificatore locale (Qwen)
 
-Il modello propone un passo solo quando regole e nomi dei comandi non bastano. Misura su GitHub Actions con Qwen 3.5 2B, solo CPU, un terzo del corpus mai usato per regolare le istruzioni:
+Il modello propone un passo solo quando regole e nomi dei comandi non bastano. Misura su GitHub Actions con Qwen 3.5 2B, solo CPU, versione 1.7.0. Il primo gruppo è servito a regolare le istruzioni, il secondo no:
 
-| | Esito |
-| --- | --- |
-| Risposte nel formato valido | 94 su 94 |
-| Tipo di risposta corretto, richiesta singola | 56 su 61 |
-| Comando indicato corretto, quando ne indica uno | 49 su 52 |
-| Tipo di passo corretto nei compiti | 24 su 33 |
-| Pressione proposta quando non era attesa | 1 su 56 |
-| Tempo per risposta | 3,7 s mediana, 5,8 s al 95° percentile |
+| | Gruppo di regolazione | Gruppo separato |
+| --- | --- | --- |
+| Risposte nel formato valido | 94 su 94 | 94 su 94 |
+| Tipo di risposta corretto, richiesta singola | 58 su 62 | 58 su 61 |
+| Comando indicato corretto, richiesta singola | 52 su 54 | 51 su 54 |
+| Tipo di passo corretto nei compiti | 21 su 32 | 25 su 33 |
+| Nei compiti, pulsante proposto quando non serviva | 6 su 25 | 2 su 24 |
+| Tempo mediano / 95° percentile | 4,8 / 7,1 s | 4,4 / 6,1 s |
 
 Il corpus è sintetico e il PC di prova non è un portatile da 8 GB: su hardware reale i tempi saranno diversi. Limite noto: il modello spesso non riconosce quando un compito è finito e può proporre un passo in più. Per i compiti in più passaggi è consigliato **Guidami**.
