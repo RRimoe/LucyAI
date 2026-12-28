@@ -57,6 +57,9 @@ namespace LucyAI
             foreach (string did in new[] { "pressed ctrl+s", "pressed ctrl+s: done", "asked the user to press ctrl+s: user said continue" })
                 check(Action(Next(Request("salva il documento", "", did), "command=.9", "ctrl+s=.97")) == "done", "decide: already happened, " + did);
             check(Action(Next(Request("salva il documento", "", "pressed button Salva: Fatto: ho premuto «Salva»."), "command=.9", "e1=.9")) == "done", "decide: the same control is not pressed twice");
+            check(Action(Next(Request("salva il documento", "", "pressed button Altro"), "command=.9", "e1=.9")) == "done", "decide: a button that worked ends its part");
+            check(Action(Next(Request("salva il documento", "", "pressed tab File"), "command=.9", "e1=.9")) == "invoke", "decide: a tab only leads there");
+            check(Action(Next(Request("scrivi: ciao", "", "typed 4 characters"), "command=.9", "e1=.9")) == "done", "decide: written once");
             plan = Next(Request("salva il documento", "", "pressed button Salva: nothing changed", "pressed button Salva: nothing changed"), "command=.9", "e1=.95", "ctrl+s=.6");
             check(Action(plan) == "keys", "decide: another way after a step that changed nothing");
             plan = Next(Request("salva il documento", "edit Nome file", "pressed ctrl+s"), "command=.9", "ctrl+s=.97");

@@ -44,6 +44,8 @@ namespace LucyAI
         private static readonly Regex Literal = new Regex(@"^(?:scrivi|digita|aggiungi|write|type|add)\b[^:«""“]*(?::\s*(?<t>.+)|[«""“](?<t>[^»""”]+)[»""”]\s*)\z",
                                                           RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+        private static readonly Regex Writes = new Regex(@"^(?:scrivi|digita|write|type)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         // "apri Excel, crea una tabella e salva" -> three goals. What follows a colon or a quote is text, never split.
         internal static List<string> Parts(string goal)
         {
@@ -186,10 +188,10 @@ namespace LucyAI
                 return Finished(en);
             }
             if (need == "ask") return Stop(en);
+            int typed = history.FindIndex(Typed);
+            if (typed >= 0 && (need == "write" || Writes.IsMatch(goal))) { history.RemoveRange(0, typed + 1); return Finished(en); }
             if (need == "write")
             {
-                int typed = history.FindIndex(Typed);
-                if (typed >= 0) { history.RemoveRange(0, typed + 1); return Finished(en); }
                 var literal = Literal.Match(goal);
                 string text = literal.Success ? literal.Groups["t"].Value.Trim() : "";
                 if (text.Length == 0 || text.Length > Typing.MaxText) return new Result { Words = Words.Text, Goal = goal };
@@ -198,7 +200,23 @@ namespace LucyAI
                 if (request.Focused.Length == 0) plan["target"] = items.Where(i => i.Role == "edit").Select(i => i.Id).FirstOrDefault() ?? request.Items.First(i => i.Role == "edit").Id;
                 return new Result { Plan = plan };
             }
+            // Each part of a goal is one action, and the button or shortcut was chosen because it carries it out: once it
+            // worked the part is finished. Menus, tabs and lists only lead there.
+            int acted = history.FindIndex(Completes);
+            if (acted >= 0)
+            {
+                history.RemoveRange(0, acted + 1);
+                return Repeated(request);
+            }
             return Command(request, state, items, history, ask);
+        }
+
+        private static bool Completes(string line)
+        {
+            bool worked;
+            string what = Pressed(line, out worked);
+            return worked && (what.StartsWith("button ", StringComparison.Ordinal) || what.StartsWith("checkbox ", StringComparison.Ordinal) ||
+                what.StartsWith("radio ", StringComparison.Ordinal) || Shortcuts.ContainsKey(what));
         }
 
         private static Result Command(PlanRequest request, string state, List<PlanRequest.Item> items, List<string> history, Judge ask)
