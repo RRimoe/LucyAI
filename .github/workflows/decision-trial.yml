@@ -1,0 +1,65 @@
+name: LucyAI Decision Trial
+# Compares local decision models on the planner corpus. Development only: nothing here ships with Lucy.
+on:
+  push:
+    paths: ['tests/trial/**', '.github/workflows/decision-trial.yml']
+permissions:
+  contents: read
+concurrency:
+  group: decision-trial-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  llama:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { label: kev-0.8b, repo: ggml-org/Kev-0.8B-GGUF, slots: 4 }
+          - { label: d3-nano-2b, repo: ggml-org/vllm-d3-nano-GGUF, slots: 1 }
+          - { label: d3-lite-1b, repo: ggml-org/vllm-d3-lite-GGUF, slots: 1 }
+          - { label: d3-edge-0.7b, repo: ggml-org/vllm-d3-edge-GGUF, slots: 1 }
+          - { label: d1-600m, repo: LiquidAI/d1-omni-600M-GGUF, slots: 1 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          pip install -q psutil
+          mkdir -p "$RUNNER_TEMP/m" && cd "$RUNNER_TEMP/m"
+          curl -sSfL -o l.zip https://github.com/ggml-org/llama.cpp/releases/download/b12939/llama-b12939-bin-win-cpu-x64.zip
+          7z x -y l.zip -obin > /dev/null
+          python "$GITHUB_WORKSPACE/tests/trial/fetch.py" ${{ matrix.repo }} . Q4_K_M Q8_0
+      - run: |
+          server=$(find "$RUNNER_TEMP/m/bin" -name llama-server.exe | head -1)
+          "$server" -m "$RUNNER_TEMP/m/model.gguf" --port 8099 -c 16384 -b 2048 -ub 2048 -np ${{ matrix.slots }} > server.log 2>&1 &
+          for i in $(seq 90); do curl -sf http://127.0.0.1:8099/health > /dev/null && break; sleep 1; done
+          PYTHONIOENCODING=utf-8 python tests/trial/decide.py http://127.0.0.1:8099 llama-server ${{ matrix.label }} || { tail -40 server.log; exit 1; }
+  jevstyle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ['0.8b', '2b']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/v" && . "$RUNNER_TEMP/v/bin/activate"
+          pip install -q "jev-style[torch]" psutil --extra-index-url https://download.pytorch.org/whl/cpu
+          jev-style download --backend gguf --release ${{ matrix.release }} --quant Q4_K_M --no-backend-check | tee download.txt
+          folder=$(dirname "$(find ~/.cache/huggingface -name build_jev_score.sh | head -1)")
+          git clone -q --depth 1 --branch b12939 https://github.com/ggml-org/llama.cpp "$RUNNER_TEMP/llama.cpp"
+          cp -rL "$folder" "$RUNNER_TEMP/s"; cd "$RUNNER_TEMP/s"; sh build_jev_score.sh "$RUNNER_TEMP/llama.cpp" | tail -5
+      - run: |
+          . "$RUNNER_TEMP/v/bin/activate"
+          scorer=$(find "$RUNNER_TEMP/s" -type f -perm -u+x -name 'jev-score*' | head -1)
+          jev-style serve --backend gguf --release ${{ matrix.release }} --quant Q4_K_M --scorer "$scorer" --port 8099 > server.log 2>&1 &
+          for i in $(seq 120); do curl -sf http://127.0.0.1:8099/healthz > /dev/null && break; sleep 1; done
+          python tests/trial/decide.py http://127.0.0.1:8099 jev-score jevstyle-${{ matrix.release }} || { tail -40 server.log; exit 1; }
