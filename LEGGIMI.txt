@@ -1,4 +1,4 @@
-LucyAI 1.5.1  |  Windows 10 e 11 x64
+LucyAI 1.6.0  |  Windows 10 e 11 x64
 
 1. Estrai l'intera cartella in una posizione autorizzata.
 2. Fai doppio clic su Installa.cmd. La chat si apre automaticamente.
@@ -13,6 +13,11 @@ e riprovare dall'icona accanto all'orologio, in Impostazioni · Modelli.
 Da lì puoi aggiungere Qwen per conversare sul PC (1,31 GB).
 La dettatura e la lettura del testo dipendono dai componenti di Windows.
 
+Per la documentazione Microsoft, apri MCP → Microsoft Learn dal menu di Lucy
+e consenti le ricerche in sola lettura. Prova «Cerca su Microsoft Learn tabelle
+pivot Excel». In Agisci i termini vengono inviati a Microsoft. In Guidami
+e Osserva vedi solo un’anteprima. Evita dati riservati.
+
 Se Windows blocca un file, segnala il nome e il messaggio al supporto IT.
 I file di questa versione non sono firmati. Lascia attive le protezioni.
 
@@ -23,3 +28,7 @@ reopens chat. Ctrl + Alt + X stops the current task. Right-click the tray
 icon for Settings · Models, or choose Quit. Source downloads fetch MiniLM
 on first launch. The complete package comes with MiniLM. Local conversation
 with Qwen is an optional download. Report blocked files to IT.
+
+Optional documentation search is under MCP → Microsoft Learn. Enable
+read-only searches, then try “Search Microsoft Learn for Excel pivot tables”.
+Act sends search terms to Microsoft. Guide me and Observe only preview.

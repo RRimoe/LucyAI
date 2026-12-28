@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("1.5.1.0")]
-[assembly: AssemblyInformationalVersion("1.5.1")]
+[assembly: AssemblyVersion("1.6.0.0")]
+[assembly: AssemblyInformationalVersion("1.6.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -106,6 +106,8 @@ namespace LucyAI
             {
                 Environment.ExitCode = 1;
                 if (DecisionRouter.Parse("Cosa puoi fare?", true).Kind != "help") return;
+                if (LearnRoute.Policy(LearnRoute.Query(LearnRoute.It), false, Mode.Act, false) != "disabled" ||
+                    LearnRoute.Policy(LearnRoute.Query(LearnRoute.En), true, Mode.Guide, false) != "preview") return;
                 if (args[0] == "--check-decision")
                 {
                     using (var engine = new OnnxDecisionEngine(Voice.Root))
@@ -213,11 +215,11 @@ namespace LucyAI
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             modelsItem = new Forms.MenuItem("", delegate { OpenModels(false); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   1.5.1") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   1.6.0") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), FactsItem() /* 1.2 memory */, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem, new Forms.MenuItem("-"), TerminalItem() }), // 1.2 files: terminal switch
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), modelsItem, BrainMenu(), SuggestMenu(), WebMenu() /* 1.2 web */,
-                logItem, modelLogItem, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
+                logItem, modelLogItem, new Forms.MenuItem("MCP", new[] { LearnMenu(), new Forms.MenuItem("-"), mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
                 new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
             });
             menu.Popup += delegate { LocalizeMenu(); };
@@ -305,6 +307,7 @@ namespace LucyAI
             chat.SetMode(mode == Mode.Observe ? Lang.T("Osserva", "Observe") : mode == Mode.Guide ? Lang.T("Guidami", "Guide me") : Lang.T("Agisci", "Act")); // chat UI
             mcpItem.Text = Lang.T("Assistenti esterni (MCP)", "External assistants (MCP)");
             mcpItem.Checked = settings.Mcp;
+            LocalizeLearn();
             mcpCopyItem.Text = Lang.T("Copia la configurazione per l’assistente", "Copy the assistant configuration");
             mcpCopyItem.Enabled = settings.Mcp;
             previewItem.Text = Lang.T("Prova la voce", "Try voice");
@@ -331,7 +334,7 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  1.5.1", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  1.6.0", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 canChat ? Lang.T("Premi Ctrl + Alt + C per scrivermi.", "Press Ctrl + Alt + C to chat.")
                         : Lang.T("Apri la chat dal menu vicino all’orologio.", "Open chat from the tray menu."),
                 Lang.T("Prova «Cosa puoi fare?»", "Try “What can you do?”"), 9);
@@ -469,6 +472,7 @@ namespace LucyAI
         // Kill switch (Ctrl+Alt+X, "stop", tray): also drops any running or pending action.
         private void Cancel()
         {
+            CancelLearn();
             executor.Abort();
             DropPending();
             told = null;
@@ -562,7 +566,7 @@ namespace LucyAI
             catch (FormatException) { return; }
             typed = false;
             chat.Add(true, heard);
-            Heard(heard);
+            if (!TryLearn(heard, false)) Heard(heard);
         }
 
         // --- 0.7.1 written chat ----------------------------------------------------------------
@@ -585,6 +589,7 @@ namespace LucyAI
         {
             if (disposed) return;
             if (session.Paused) { chat.Add(false, Lang.T("Sono in pausa. Premi Ctrl + Alt + P per riprendere.", "I’m paused. Press Ctrl + Alt + P to resume.")); return; }
+            if (TryLearn(text, true)) return;
             var intent = DecisionRouter.Parse(text, Routing);
             if (Routing && DecisionRouter.Standalone(intent))
             {

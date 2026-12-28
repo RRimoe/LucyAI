@@ -27,12 +27,19 @@ namespace LucyAI
                 DecisionTests.Measure(args);
                 return;
             }
+            if (args.Length != 0 && args[0] == "--learn")
+            {
+                LearnTests.Run(Check);
+                if (args.Length == 2 && args[1] == "--live") LearnTests.Live(Check);
+                return;
+            }
             DesktopChecks();
         }
 
         private static void DesktopChecks()
         {
             DecisionTests.Run(Check);
+            LearnTests.Run(Check);
             var a = new IntPtr(7);
             var b = new IntPtr(8);
             var state = new Session();

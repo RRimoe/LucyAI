@@ -50,6 +50,7 @@ namespace LucyAI
         internal bool SuggestDownloads, SuggestErrors, SuggestClipboard;
         // "Silenzia per oggi": the local day (yyyy-MM-dd) on which suggestions stay quiet, or "".
         internal string SuggestMutedOn = "";
+        internal bool LearnSearch; // Separate outbound permission, independent of the inbound bridge.
         // 1.2 web: answers from the web (html.duckduckgo.com) off by default; the engine «cerca su internet» opens.
         internal bool WebSearch;
         internal string SearchEngine = Web.Google;
@@ -129,6 +130,7 @@ namespace LucyAI
             settings.SuggestErrors = Flag(values, "suggestErrors", false);
             settings.SuggestClipboard = Flag(values, "suggestClipboard", false);
             if (values.TryGetValue("suggestMutedOn", out value) && IsDay(value)) settings.SuggestMutedOn = value;
+            settings.LearnSearch = Flag(values, "learnSearch", false);
             settings.WebSearch = Flag(values, "webSearch", false); // 1.2 web
             if (values.TryGetValue("searchEngine", out value) && Web.IsEngine(value)) settings.SearchEngine = value;
             return settings;
@@ -198,7 +200,8 @@ namespace LucyAI
                 "  \"suggestDownloads\": " + Bool(SuggestDownloads) + ",\n" +
                 "  \"suggestErrors\": " + Bool(SuggestErrors) + ",\n" +
                 "  \"suggestClipboard\": " + Bool(SuggestClipboard) + ",\n" +
-                "  \"webSearch\": " + Bool(WebSearch) + ",\n" +                // 1.2 web
+                "  \"webSearch\": " + Bool(WebSearch) + ",\n" +
+                "  \"learnSearch\": " + Bool(LearnSearch) + ",\n" +
                 "  \"searchEngine\": " + Json.Quote(SearchEngine) + ",\n" +    // 1.2 web
                 "  \"suggestMutedOn\": " + Json.Quote(SuggestMutedOn) + "\n" +
                 "}\n";

@@ -16,6 +16,15 @@
 - **Ctrl + Alt + V** usa un riconoscitore compatibile con System.Speech per la lingua selezionata. Sintesi SAPI e OCR dipendono dai componenti Windows. Una voce italiana non garantisce la dettatura italiana.
 - In questa versione non sono disponibili le precedenti voci neurali, la conversazione duplex, l’OCR di riserva, la descrizione immagini, i modelli remoti o le risposte da pagine web. Puoi aprire ricerche nel browser.
 
+## Microsoft Learn facoltativo
+
+1. Apri **MCP → Microsoft Learn → Consenti ricerche in sola lettura** dall’icona di Lucy e conferma. Puoi togliere la spunta quando vuoi. Il server per gli assistenti esterni ha un permesso distinto.
+2. **Verifica connessione** controlla il catalogo degli strumenti su `https://learn.microsoft.com/api/mcp`. Il menu indica l’esito dell’ultimo controllo. Se il servizio non è raggiungibile, i comandi locali continuano a funzionare.
+3. Scrivi «Cerca su Microsoft Learn tabelle pivot Excel». In Guidami o Osserva vedrai l’anteprima. Passa ad **Agisci** e ripeti la richiesta per inviare i termini di ricerca. Non includere dati riservati. Lucy scarta alcune richieste sospette, ma il filtro non può riconoscere ogni dato personale.
+4. Scegli un risultato per aprire il browser. **Ctrl + Alt + X** interrompe l’attesa e scarta i risultati tardivi. Una richiesta già trasmessa non può essere ritirata.
+
+La versione 1.6.0 supporta un solo servizio remoto e un solo strumento, `microsoft_docs_search`. Accetta risposte JSON o SSE, verifica schema e permessi a ogni ricerca e mostra solo titoli e link HTTPS del dominio Microsoft Learn. Non esegue istruzioni restituite dal servizio. Non invia a Microsoft schermate, file o il resto della chat. Il comando è disponibile direttamente in chat e a voce. Non è esposto agli assistenti esterni.
+
 ## Problemi di avvio
 
 Il solo eseguibile desktop è `bin\LucyAI.exe`. Il bridge `bin\LucyMcp.exe` è riservato ai client MCP. Se Windows nega l’accesso, comunica all’IT il nome del file, il percorso, l’orario e il messaggio. Gli eseguibili non sono firmati. Non disabilitare le protezioni. Se MiniLM non si carica, chiedi all’IT di controllare le autorizzazioni delle librerie e il runtime Microsoft Visual C++ x64. La chat di base resta utilizzabile se è consentito l’avvio di LucyAI.
@@ -24,4 +33,8 @@ Le preferenze restano in `%APPDATA%\LucyAI\native-settings.json`. Memoria, proce
 
 ## Per sviluppatori
 
+I test automatici comprendono un server MCP simulato in memoria. Dopo la compilazione puoi ripeterli con `bin\Tests.exe --learn`. L’opzione esplicita `bin\Tests.exe --learn --live` invia anche la ricerca di prova «Excel pivot table» a Microsoft. Il test di rete è escluso dalla suite automatica.
+
 Su Windows x64 con .NET SDK 8 o successivo, Rust stabile e gli strumenti di compilazione MSVC, esegui `build.cmd test`. Compila il desktop, MCP e la libreria Rust, prepara il modello e testa anche la classificazione. `scripts/package.ps1` crea un solo ZIP completo in `artifacts` con checksum. Il pacchetto è creato da un elenco esplicito, senza dati utente. Alla pubblicazione aggiorna i tre binari versionati in `bin` insieme ai sorgenti corrispondenti. L’archivio ONNX proviene da Microsoft.ML.OnnxRuntime 1.23.2 per Windows x64. Licenze e attribuzioni in `ThirdParty.zip`.
+
+Per ogni nuova versione usa il solo numero come titolo del commit su `main`, ad esempio `1.6.0`.

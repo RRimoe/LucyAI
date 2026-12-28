@@ -49,7 +49,8 @@ namespace LucyAI
         private Capability[] Capabilities()
         {
             return DecisionCatalog.Available(mode, CanReadText, voice.Planner && (localModel.Vision || ExternalVision),
-                                             settings.WebSearch && voice.Planner, settings.Terminal);
+                                             settings.WebSearch && voice.Planner, settings.Terminal,
+                                             settings.LearnSearch && learnAvailable != false);
         }
 
         private void SampleUnknown(string text)

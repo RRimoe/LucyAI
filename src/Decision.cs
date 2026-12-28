@@ -55,15 +55,16 @@ namespace LucyAI
             new Capability("facts", "cosa sai di me", "what do you know about me"),
             new Capability("web", "cerca su internet Milano", "search the web for Milan"),
             new Capability("web.answer", "riassumi questa pagina", "summarize this page"),
+            new Capability("learn.search", LearnRoute.It, LearnRoute.En, act:true),
             new Capability("draft", "scrivi una bozza di mail", "draft an email"),
             new Capability("terminal", "esegui il comando dir", "run the command dir", act:true)
         };
 
-        internal static Capability[] Available(Mode mode, bool read, bool vision, bool web, bool terminal)
+        internal static Capability[] Available(Mode mode, bool read, bool vision, bool web, bool terminal, bool learn = false)
         {
             return Entries.Where(c => (!c.ActOnly || mode == Mode.Act) &&
                 (c.Id != "read" || read) && (c.Id != "see" || vision) &&
-                (c.Id != "web.answer" || web) && (c.Id != "terminal" || terminal) &&
+                (c.Id != "learn.search" || learn) && (c.Id != "web.answer" || web) && (c.Id != "terminal" || terminal) &&
                 (mode != Mode.Observe || (c.Id != "web" && c.Id != "schedule" && c.Id != "draft" && c.Id != "guide")))
                 .ToArray();
         }
@@ -71,7 +72,7 @@ namespace LucyAI
         internal static string Help(Capability[] available, Mode mode)
         {
             string[] examples = { "guide", "inspect", "open", "do.volume-down", "files", "tasks", "schedule",
-                                   "read", "see", "facts", "web", "web.answer", "draft", "terminal" };
+                                   "read", "see", "facts", "web", "web.answer", "learn.search", "draft", "terminal" };
             var phrases = available.Where(c => examples.Contains(c.Id)).Select(c => Lang.T("«" + c.It + "»", "“" + c.En + "”"));
             return Status(mode) + Lang.T(" Puoi chiedermi ", " Try ") + String.Join(", ", phrases) +
                 Lang.T(". Ctrl + Alt + C apre la chat. Ctrl + Alt + X mi ferma.", ". Ctrl + Alt + C opens chat. Ctrl + Alt + X stops me.");

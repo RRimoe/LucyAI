@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0
+
+- Lucy può interrogare Microsoft Learn come client MCP. Il permesso di sola lettura è facoltativo e separato dal server MCP.
+- Connessione verificabile dal menu, anteprima in Guidami e Osserva, risultati con link in chat in Agisci.
+- Test del protocollo con risposte simulate, verifica facoltativa sul servizio reale e controllo dei comandi nel pacchetto Windows.
+
 ## 1.5.1
 
 - Un solo pacchetto Windows con avvio della chat e configurazione automatica di MiniLM.

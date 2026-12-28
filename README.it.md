@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, una gattina con una stellina"></p>
 
-[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.5.1
+[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.6.0
 
 # LucyAI
 
@@ -43,7 +43,13 @@ Lo ZIP di distribuzione include MiniLM. La copia del codice da GitHub scarica i 
 
 ## Modalità e dati
 
-Lucy parte in **Guidami**. **Osserva** descrive le azioni. **Agisci** permette di eseguirle, con conferma per quelle delicate. **Ctrl + Alt + X** interrompe il compito. Il riconoscimento vocale e l’OCR usano Windows. Le stime MiniLM sono sperimentali e non eseguono azioni. Il modello linguistico aggiuntivo opera solo in locale. Le ricerche aprono il browser. Funzioni remote, visione generativa, duplex e voci neurali non sono incluse. Impostazioni e dati persistenti sono conservati nel profilo Windows.
+Lucy parte in **Guidami**. **Osserva** descrive le azioni. **Agisci** permette di eseguirle, con conferma per quelle delicate. **Ctrl + Alt + X** interrompe il compito. Il riconoscimento vocale e l’OCR usano Windows. Le stime MiniLM sono sperimentali e non eseguono azioni. Il modello linguistico aggiuntivo opera solo in locale. Le normali ricerche web aprono il browser. Modelli remoti, visione generativa, duplex e voci neurali non sono incluse. Impostazioni e dati persistenti sono conservati nel profilo Windows.
+
+## Cercare su Microsoft Learn
+
+Dal menu dell’icona accanto all’orologio apri **MCP → Microsoft Learn**, seleziona **Consenti ricerche in sola lettura** e accetta. **Verifica connessione** controlla se il servizio offre lo strumento di ricerca. Prova **«Cerca su Microsoft Learn tabelle pivot Excel»**. In Guidami e Osserva ottieni un’anteprima locale. In Agisci Lucy invia i termini di ricerca a Microsoft e mostra fino a tre titoli in chat. Un clic sul link apre la pagina nel browser.
+
+La connessione è facoltativa e disattivata all’avvio iniziale. Evita dati riservati. Puoi revocare il consenso dallo stesso menu. Non occorre abilitare Assistenti esterni o scaricare Qwen.
 
 ## Lucy come server MCP
 

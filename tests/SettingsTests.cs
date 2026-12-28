@@ -8,6 +8,10 @@ namespace LucyAI
     {
         internal static void Run(Action<bool, string> check)
         {
+            var learn = Settings.Parse("{\"mcp\":true}");
+            check(!learn.LearnSearch, "Learn permission independent of MCP server");
+            learn.LearnSearch = true;
+            check(Settings.Parse(learn.ToJson()).LearnSearch, "Learn permission round trip");
             var defaults = Settings.Parse(null);
             check(defaults.Mode == Settings.Guide && !defaults.Mute && !defaults.Duplex && !defaults.TopRight &&
                   !defaults.FirstRunDone, "settings: defaults");

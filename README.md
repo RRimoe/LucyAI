@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, a little desktop cat"></p>
 
-**English** · [Italiano](README.it.md) · Windows 10/11 x64 · 1.5.1
+**English** · [Italiano](README.it.md) · Windows 10/11 x64 · 1.6.0
 
 # LucyAI
 
@@ -44,6 +44,12 @@ The distribution ZIP includes MiniLM. Source downloads fetch the weights on firs
 ## Modes and data
 
 Lucy starts in **Guide me** mode. **Observe** describes actions. **Act** can perform them, with confirmation for sensitive actions. **Ctrl + Alt + X** stops the current task. MiniLM produces experimental suggestions only. Qwen runs locally. Web searches open the browser. Cloud models, generative vision, duplex and neural voices are unavailable. Settings and saved data use the Windows user profile.
+
+## Search Microsoft Learn
+
+In the tray menu choose **MCP → Microsoft Learn → Allow read-only searches** and confirm. **Test connection** checks that the search tool is available. Try **“Search Microsoft Learn for Excel pivot tables”**. Guide me and Observe show a local preview. In Act mode Lucy sends the search terms to Microsoft and displays up to three titles in chat. Click a link to open it in your browser.
+
+This connection is optional and off by default. Keep confidential data out of searches. Revoke permission in the same menu. External assistants and Qwen are independent of this feature.
 
 ## Lucy as an MCP server
 

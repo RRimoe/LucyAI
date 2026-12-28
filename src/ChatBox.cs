@@ -387,11 +387,24 @@ namespace LucyAI
             if (appear) Appear();
         }
 
-        internal void Add(bool fromUser, string text)
+        internal void Add(bool fromUser, string text, string learnUrl = null)
         {
             if (String.IsNullOrEmpty(text)) return;
             if (!fromUser) Thinking(false);
             var words = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 13.5, Foreground = Ink, LineHeight = 19 };
+            if (!fromUser && LearnClient.AllowedUrl(learnUrl))
+            {
+                var link = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(
+                    Lang.T("Apri su Microsoft Learn ↗", "Open on Microsoft Learn ↗"))) { Foreground = Accent, ToolTip = learnUrl };
+                link.Click += delegate {
+                    if (!LearnClient.AllowedUrl(learnUrl)) return;
+                    try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(learnUrl) { UseShellExecute = true }); }
+                    catch (Exception) { Add(false, Lang.T("Non riesco ad aprire il browser. Copia il link con il tasto destro.", "Could not open your browser. Right-click to copy the link.")); }
+                };
+                words.Inlines.Add(new System.Windows.Documents.LineBreak());
+                words.Inlines.Add(link);
+                text += Environment.NewLine + learnUrl;
+            }
             var time = new TextBlock { Text = DateTime.Now.ToString("HH:mm", CultureInfo.InvariantCulture), FontSize = 10, Foreground = Dim, Opacity = .75,
                                        Margin = new Thickness(fromUser ? 0 : 6, 2, fromUser ? 6 : 0, 0),
                                        HorizontalAlignment = fromUser ? HorizontalAlignment.Right : HorizontalAlignment.Left };
