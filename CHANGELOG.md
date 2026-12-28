@@ -2,10 +2,11 @@
 
 ## 1.7.0
 
-- Con Qwen installato Lucy torna a guidare i compiti in più passaggi: «come faccio a…», «crea una tabella…», «apri Excel e…». Rilegge la finestra dopo ogni passo. Il pianificatore, assente dalla 1.5, ora è in C# senza Python.
+- Lucy torna a guidare i compiti in più passaggi: «come faccio a…», «crea una tabella…», «apri Excel e…». Rilegge la finestra dopo ogni passo. Tutto in C#, senza Python.
+- I passi li sceglie un piccolo modello decisionale (d3-lite, derivato da Qwen 3.5 0.8B), che risponde solo con probabilità sulle opzioni offerte da Lucy. Lucy tiene il conto dei passi già fatti. Qwen viene avviato solo per conversare o scrivere un testo. [Misure](docs/DECISION.md).
 - Il modello può proporre solo comandi presenti nella finestra e tasti consentiti. Ogni proposta è verificata e passa da modalità e conferme. Se il modello è incerto Lucy indica senza cliccare, e se deduce quale pulsante intendi chiede prima di premerlo. La conversazione libera non può generare azioni.
 - Bozze e tabelle con formato verificato. Il destinatario viene solo dalla tua richiesta.
-- Tempo d’attesa calcolato sulla velocità del PC (fino a 150 secondi), motivo preciso quando il modello non risponde, registro dei tempi dal menu. Il modello libera la memoria dopo 10 minuti senza richieste.
+- Tempo d’attesa calcolato sulla velocità del PC (fino a 150 secondi), motivo preciso quando il modello non risponde, registro dei tempi dal menu. I modelli liberano la memoria quando non servono.
 
 ## 1.6.0
 

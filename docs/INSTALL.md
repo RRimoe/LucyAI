@@ -12,8 +12,8 @@
 
 - I comandi locali funzionano senza modello generativo. **Guidami** è la modalità iniziale. **Ctrl + Alt + X** interrompe il compito.
 - **Comandi locali → Decision Engine → Regole + ONNX in prova** abilita le stime di MiniLM. Vedi [come misurarle](DECISION.md).
-- **Impostazioni · Modelli** permette di aggiungere Qwen 3.5 2B e llama.cpp per le risposte locali, i compiti in più passaggi, le bozze e le tabelle. Download facoltativo di circa 1,31 GB da GitHub e Hugging Face. Richiede spazio e RAM aggiuntivi. Il server gira sul PC solo quando serve e richiede il permesso di eseguire `llama-server.exe`. La configurazione esistente in `models\llm.json` viene conservata.
-- Con Qwen puoi chiedere «come faccio a…» o «crea una tabella…». Lucy legge i nomi dei comandi nella finestra e propone un passo alla volta. In **Guidami** clicchi tu, poi continua. In **Agisci** esegue lei, con conferma per i passi delicati. La prima risposta dopo una pausa è più lenta perché il modello va ricaricato: si chiude da solo dopo 10 minuti senza richieste. **Registro del modello** nel menu contiene solo tempi ed esiti, mai le tue parole.
+- **Impostazioni · Modelli** offre due download facoltativi e separati da Hugging Face e GitHub. Il **modello decisionale** d3-lite (1,11 GB) sceglie cosa fare e quale comando usare. **Qwen 3.5 2B** (1,31 GB) serve solo quando Lucy deve conversare o scrivere un testo. Girano sul PC solo quando servono e richiedono il permesso di eseguire `llama-server.exe`. Le configurazioni esistenti in `models\steps.json` e `models\llm.json` vengono conservate.
+- Con il modello decisionale puoi chiedere «come faccio a…» o «crea una tabella…». Lucy legge i nomi dei comandi nella finestra e propone un passo alla volta. In **Guidami** clicchi tu, poi continua. In **Agisci** esegue lei, con conferma per i passi delicati. La prima risposta dopo una pausa è più lenta perché il modello va ricaricato: quello decisionale si chiude da solo dopo 10 minuti senza richieste, Qwen dopo 3. Con il solo modello decisionale Lucy scrive le parole che le detti («scrivi: comprare il latte»), ma non conversa e non compone testi. Con il solo Qwen i passi li sceglie Qwen. **Registro del modello** nel menu contiene solo tempi ed esiti, mai le tue parole.
 - **Ctrl + Alt + V** usa un riconoscitore compatibile con System.Speech per la lingua selezionata. Sintesi SAPI e OCR dipendono dai componenti Windows. Una voce italiana non garantisce la dettatura italiana.
 - In questa versione non sono disponibili le precedenti voci neurali, la conversazione duplex, l’OCR di riserva, la descrizione immagini, i modelli remoti o le risposte da pagine web. Puoi aprire ricerche nel browser.
 
@@ -34,7 +34,7 @@ Le preferenze restano in `%APPDATA%\LucyAI\native-settings.json`. Memoria, proce
 
 ## Per sviluppatori
 
-`bin\Tests.exe --plans <cartella vuota> 3 1` scarica Qwen, lo avvia e misura il pianificatore su un caso ogni tre, dal secondo, di `tests/corpus/plans.jsonl`. Al posto della cartella puoi indicare un server locale, per esempio `http://127.0.0.1:8080/v1`. Il flusso GitHub **LucyAI Planner** ripete la misura quando cambia il pianificatore.
+`bin\Tests.exe --decide <cartella vuota> 3 1` scarica il modello decisionale e misura la scelta dei passi su un caso ogni tre, dal secondo. `bin\Tests.exe --plans <cartella vuota> 3 1` scarica Qwen, lo avvia e misura il pianificatore su un caso ogni tre, dal secondo, di `tests/corpus/plans.jsonl`. Al posto della cartella puoi indicare un server locale, per esempio `http://127.0.0.1:8080/v1`. Il flusso GitHub **LucyAI Planner** ripete la misura quando cambia il pianificatore.
 
 I test automatici comprendono un server MCP simulato in memoria. Dopo la compilazione puoi ripeterli con `bin\Tests.exe --learn`. L’opzione esplicita `bin\Tests.exe --learn --live` invia anche la ricerca di prova «Excel pivot table» a Microsoft. Il test di rete è escluso dalla suite automatica.
 

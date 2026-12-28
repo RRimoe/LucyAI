@@ -12,7 +12,7 @@ Un assistente locale per Windows. Scrivi in chat o usa la voce per trovare coman
 2. Fai doppio clic su **Installa.cmd**. Lucy apre la chat e prepara automaticamente MiniLM.
 3. Scrivi **Cosa puoi fare?**. Per riaprire la chat premi **Ctrl + Alt + C**.
 
-Lo ZIP di distribuzione include MiniLM. La copia del codice da GitHub scarica i pesi al primo avvio (135 MB). Le regole funzionano anche senza rete. Dal menu dell’icona vicino all’orologio apri **Impostazioni · Modelli** per verificare MiniLM o aggiungere Qwen per la conversazione libera. [Guida e risoluzione dei problemi](docs/INSTALL.md) · [Decision Engine](docs/DECISION.md)
+Lo ZIP di distribuzione include MiniLM. La copia del codice da GitHub scarica i pesi al primo avvio (135 MB). Le regole funzionano anche senza rete. Dal menu dell’icona vicino all’orologio apri **Impostazioni · Modelli** per verificare MiniLM o aggiungere il modello decisionale per i compiti in più passaggi (1,11 GB) e Qwen per conversare e scrivere testi (1,31 GB). [Guida e risoluzione dei problemi](docs/INSTALL.md) · [Decision Engine](docs/DECISION.md)
 
 ## Uso quotidiano
 
@@ -25,7 +25,7 @@ Lo ZIP di distribuzione include MiniLM. La copia del codice da GitHub scarica i 
 | Elencare i comandi principali | «Cosa posso cliccare qui?» |
 | Premere, scrivere, tasti (Agisci) | «Clicca Salva» · «Scrivi Ciao Mario» · «Premi invio» · «Premi ctrl s» |
 | Aprire e gestire app (Agisci) | «Apri Blocco note» · «Passa a Chrome» · «Ingrandisci» · «Chiudi questa finestra» · «Scorri giù» |
-| Compiti in più passaggi (con Qwen) | «Come faccio a inserire un grafico?» · «Apri Blocco note e scrivi la lista della spesa» · «Continua» · «Fallo tu» |
+| Compiti in più passaggi (con il modello decisionale) | «Come faccio a inserire un grafico?» · «Apri Blocco note e scrivi la lista della spesa» · «Continua» · «Fallo tu» |
 | Bozza di mail in background | «Scrivi una mail a Mario per dirgli che la riunione passa a venerdì» |
 | Excel in background | «Nel file spese aggiungi una tabella con affitto 800, luce 60» · «Crea un file excel budget con colonne data, voce, importo» |
 | Stato dei lavori | «Cosa stai facendo?» · «A che punto sei?» · «Annulla il lavoro in background» |
@@ -44,7 +44,7 @@ Lo ZIP di distribuzione include MiniLM. La copia del codice da GitHub scarica i 
 
 ## Modalità e dati
 
-Lucy parte in **Guidami**. **Osserva** descrive le azioni. **Agisci** permette di eseguirle, con conferma per quelle delicate. **Ctrl + Alt + X** interrompe il compito. Il riconoscimento vocale e l’OCR usano Windows. Le stime MiniLM sono sperimentali e non eseguono azioni. Il modello linguistico aggiuntivo opera solo in locale. Le normali ricerche web aprono il browser. Modelli remoti, visione generativa, duplex e voci neurali non sono incluse. Impostazioni e dati persistenti sono conservati nel profilo Windows.
+Lucy parte in **Guidami**. **Osserva** descrive le azioni. **Agisci** permette di eseguirle, con conferma per quelle delicate. **Ctrl + Alt + X** interrompe il compito. Il riconoscimento vocale e l’OCR usano Windows. Le stime MiniLM sono sperimentali e non eseguono azioni. I modelli aggiuntivi operano solo in locale. Le normali ricerche web aprono il browser. Modelli remoti, visione generativa, duplex e voci neurali non sono incluse. Impostazioni e dati persistenti sono conservati nel profilo Windows.
 
 ## Cercare su Microsoft Learn
 
