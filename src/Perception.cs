@@ -311,7 +311,7 @@ namespace LucyAI
                 ",\"name\":" + Json.Quote(element.Name) + (element.Enabled ? "" : ",\"enabled\":false") + "}";
         }
 
-        // Request for the optional local model. Screen names travel as data only; brain.py
+        // Request for the optional local model. Screen names travel as data only; the model
         // re-validates everything and fences them off from its instructions.
         internal static string Payload(string text, string app, Snapshot snapshot, int budget)
         {

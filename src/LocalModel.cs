@@ -14,7 +14,7 @@ using System.Text.RegularExpressions;
 //   localModel = new LocalModel(Voice.Root);
 //   if (voice.Planner) localModel.Start();   // before voice.Think(...); cheap when already running
 //   localModel.Dispose();                   // on quit: stops the server
-// It acts only when models\llm.json (written by voice\llm_setup.py / "Installa.cmd modello") has a
+// It acts only when models\llm.json has a
 // "server" entry; a hand-made llm.json that points at a server you run yourself is left alone.
 // The server binary and the model must be inside the Lucy folder, the server listens on 127.0.0.1
 // only, runs without a window and is tied to Lucy with a job object, so it also ends if Lucy crashes.
@@ -70,23 +70,13 @@ namespace LucyAI
             }
         }
 
-        // Optional vision ("cosa vedi?"): llm.json names a projector file that exists ("Installa.cmd visione"),
+        // Optional vision ("cosa vedi?"): llm.json names a projector file that exists,
         // or, for a server you run yourself, says "vision": true.
         internal bool Vision
         {
             get
             {
-#if !LUCY_NATIVE
-                try
-                {
-                    var info = new FileInfo(ConfigPath);
-                    if (!info.Exists || info.Length > Settings.MaxBytes) return false;
-                    return VisionConfigured(File.ReadAllText(ConfigPath), root);
-                }
-                catch (Exception) { return false; }
-#else
                 return false; // Native preview never sends images.
-#endif
             }
         }
 
@@ -184,7 +174,7 @@ namespace LucyAI
 
         // Starts the server if llm.json asks for it and nothing answers on its port yet.
         // Returns true when a server should be (or already is) listening. Does not wait for the model to load:
-        // voice\brain.py retries while llama-server reports that it is still loading.
+        // the model retries while llama-server reports that it is still loading.
         internal bool Start()
         {
             if (disposed) return false;

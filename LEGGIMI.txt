@@ -1,0 +1,25 @@
+LucyAI 1.5.1  |  Windows 10 e 11 x64
+
+1. Estrai l'intera cartella in una posizione autorizzata.
+2. Fai doppio clic su Installa.cmd. La chat si apre automaticamente.
+3. Scrivi «Cosa puoi fare?» o «Che ore sono?».
+
+Per riaprire la chat premi Ctrl + Alt + C. Ctrl + Alt + X interrompe il compito.
+Per uscire fai clic destro sull'icona accanto all'orologio e scegli Esci.
+
+MiniLM è incluso nello ZIP completo. Nella copia del codice da GitHub Lucy
+lo scarica al primo avvio. In caso di errore puoi usare i comandi integrati
+e riprovare dall'icona accanto all'orologio, in Impostazioni · Modelli.
+Da lì puoi aggiungere Qwen per conversare sul PC (1,31 GB).
+La dettatura e la lettura del testo dipendono dai componenti di Windows.
+
+Se Windows blocca un file, segnala il nome e il messaggio al supporto IT.
+I file di questa versione non sono firmati. Lascia attive le protezioni.
+
+English
+Extract the entire folder and double-click Installa.cmd. The chat opens
+automatically. Try “What can you do?” or “What time is it?”. Ctrl + Alt + C
+reopens chat. Ctrl + Alt + X stops the current task. Right-click the tray
+icon for Settings · Models, or choose Quit. Source downloads fetch MiniLM
+on first launch. The complete package comes with MiniLM. Local conversation
+with Qwen is an optional download. Report blocked files to IT.

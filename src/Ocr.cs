@@ -32,7 +32,7 @@ namespace LucyAI
     {
         internal const int MaxLines = 200, MaxText = 200;
 
-        // {"lines":[{"text": "...", "box": [x, y, w, h], "conf": 0.98}, ...]} from voice\ocr.py, or null.
+        // {"lines":[{"text": "...", "box": [x, y, w, h], "conf": 0.98}, ...]} from the optional component, or null.
         internal static List<OcrLine> Parse(string json)
         {
             var root = MiniJson.Parse(json) as Dictionary<string, object>;
@@ -231,11 +231,11 @@ namespace LucyAI
         }
     }
 
-    // The OCR built into Windows 10/11 (Windows.Media.Ocr): no download, no Python, works offline with
+    // The OCR built into Windows 10/11 (Windows.Media.Ocr): no download, works offline with
     // the OCR language features Windows installs with its display languages. Reached through
     // reflection on the WinRT projection of .NET Framework 4.8, so build.cmd needs no Windows SDK or
     // .winmd reference and Lucy still compiles and runs where WinRT is unavailable (then this returns
-    // null and Lucy falls back to the optional Python OCR). Call on an MTA worker thread.
+    // null and Lucy falls back to the optional optional OCR). Call on an MTA worker thread.
     internal static class WindowsOcr
     {
         private const string Winrt = ", Windows, ContentType=WindowsRuntime";

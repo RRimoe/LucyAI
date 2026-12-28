@@ -1,5 +1,4 @@
-//! Offline classifier. stdin is a bounded, line-delimited protocol, stdout contains scores only.
-use base64::{engine::general_purpose::STANDARD, Engine};
+//! Optional offline classifier. The desktop keeps control of all actions.
 use ort::{session::Session, value::Tensor};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -7,8 +6,10 @@ use std::{
     collections::HashMap,
     error::Error,
     fs::File,
-    io::{self, BufRead, Read, Write},
+    io,
+    panic::{catch_unwind, AssertUnwindSafe},
     path::Path,
+    sync::Mutex,
 };
 use tokenizers::Tokenizer;
 
@@ -23,10 +24,7 @@ struct Request {
 }
 
 fn parse(line: &[u8]) -> Result<Request> {
-    // .NET Framework can prefix redirected stdin with the UTF-8 preamble
-    // when the parent console uses code page 65001. Keep base64 strict.
-    let line = line.strip_prefix(b"\xef\xbb\xbf").unwrap_or(line);
-    let req: Request = serde_json::from_slice(&STANDARD.decode(line)?)?;
+    let req: Request = serde_json::from_slice(line)?;
     if req.text.trim().is_empty()
         || req.text.chars().count() > 160
         || !(1..=6).contains(&req.options.len())
@@ -66,9 +64,7 @@ struct Encoder {
 }
 
 impl Encoder {
-    fn load() -> Result<Self> {
-        let exe = std::env::current_exe()?;
-        let root = exe.parent().ok_or("missing directory")?;
+    fn load(root: &Path) -> Result<Self> {
         #[cfg(windows)]
         let (library, hash) = (
             "onnxruntime.dll",
@@ -79,16 +75,16 @@ impl Encoder {
             "libonnxruntime.so",
             "13ab8084954fa4a47c777880180b90810d6020f021441395712b48a75b74c68b",
         );
-        let lib = root.join(library);
-        let model = Path::new("models/decision/model_quantized.onnx");
-        let tokens = Path::new("models/decision/tokenizer.json");
+        let lib = root.join("bin").join(library);
+        let model = root.join("models/decision/model_quantized.onnx");
+        let tokens = root.join("models/decision/tokenizer.json");
         check(&lib, hash)?;
         check(
-            model,
+            &model,
             "66fc00f5f29afcaff34092e1bdd20008ca3918265a82fb9695a551e510cc4ebc",
         )?;
         check(
-            tokens,
+            &tokens,
             "b60b6b43406a48bf3638526314f3d232d97058bc93472ff2de930d43686fa441",
         )?;
         ort::init_from(lib)?.commit();
@@ -178,42 +174,66 @@ impl Encoder {
     }
 }
 
-fn serve(
-    mut input: impl BufRead,
-    mut out: impl Write,
-    mut rank: impl FnMut(Request) -> Result<Scores>,
-) -> io::Result<()> {
-    let mut line = Vec::new();
-    loop {
-        line.clear();
-        if input
-            .by_ref()
-            .take((LIMIT + 1) as u64)
-            .read_until(b'\n', &mut line)?
-            == 0
-        {
-            return Ok(());
-        }
-        let scores = if line.len() > LIMIT {
-            if !line.ends_with(b"\n") {
-                input.skip_until(b'\n')?;
-            }
-            vec![]
-        } else {
-            parse(line.trim_ascii_end())
-                .and_then(&mut rank)
-                .unwrap_or_default()
-        };
-        serde_json::to_writer(&mut out, &scores)?;
-        out.write_all(b"\n")?;
-        out.flush()?;
+static ENGINE: Mutex<Option<Encoder>> = Mutex::new(None);
+
+fn classify(root: &[u8], request: &[u8]) -> Result<Vec<u8>> {
+    let root = Path::new(std::str::from_utf8(root)?);
+    if !root.is_absolute() || request.len() > LIMIT {
+        return Err("invalid request".into());
     }
+    let req = parse(request)?;
+    let mut slot = ENGINE.lock().map_err(|_| "engine unavailable")?;
+    if slot.is_none() {
+        *slot = Some(Encoder::load(root)?);
+    }
+    let scores = slot.as_mut().ok_or("engine unavailable")?.rank(req)?;
+    Ok(serde_json::to_vec(&scores)?)
 }
 
-fn main() -> Result<()> {
-    let mut encoder = Encoder::load()?;
-    serve(io::stdin().lock(), io::stdout().lock(), |q| encoder.rank(q))?;
-    Ok(())
+/// Return the number of UTF-8 bytes written, or zero to abstain.
+///
+/// # Safety
+/// Caller provides readable root/input and a disjoint writable output buffer
+/// of the specified lengths for the duration of this call. No pointers escape.
+#[no_mangle]
+pub unsafe extern "C" fn lucy_rank(
+    root: *const u8,
+    root_len: usize,
+    input: *const u8,
+    input_len: usize,
+    output: *mut u8,
+    capacity: usize,
+) -> usize {
+    if root.is_null()
+        || root_len > 131072
+        || input.is_null()
+        || input_len > LIMIT
+        || output.is_null()
+        || capacity > 2048
+    {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let root = unsafe { std::slice::from_raw_parts(root, root_len) };
+        let request = unsafe { std::slice::from_raw_parts(input, input_len) };
+        match classify(root, request) {
+            Ok(data) if data.len() <= capacity => {
+                unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), output, data.len()) };
+                data.len()
+            }
+            _ => 0,
+        }
+    }))
+    .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn lucy_release() {
+    let _ = catch_unwind(|| {
+        if let Ok(mut slot) = ENGINE.lock() {
+            *slot = None;
+        }
+    });
 }
 
 #[cfg(test)]
@@ -228,29 +248,32 @@ mod tests {
             r#"[["open","","b"]]"#,
         ] {
             let json = format!(r#"{{"text":"help","options":{options}}}"#);
-            assert!(parse(STANDARD.encode(json).as_bytes()).is_err());
+            assert!(parse(json.as_bytes()).is_err());
         }
     }
     #[test]
-    fn windows_utf8_preamble_and_crlf() {
-        let good = STANDARD.encode(r#"{"text":"aiuto","options":[["help","aiuto","help"]]}"#);
-        let input = format!("\u{feff}{good}\r\n{good}\r\n");
-        let mut out = vec![];
-        serve(input.as_bytes(), &mut out, |q| {
-            Ok(vec![(q.options[0][0].clone(), 1.)])
-        })
-        .unwrap();
-        assert_eq!(out, b"[[\"help\",1.0]]\n[[\"help\",1.0]]\n");
+    fn accepts_utf8() {
+        let json = r#"{"text":"dov’è","options":[["help","aiuto","help"]]}"#;
+        assert_eq!(parse(json.as_bytes()).unwrap().text, "dov’è");
     }
     #[test]
-    fn oversized_and_malformed_lines_do_not_desynchronize() {
-        let good = STANDARD.encode(r#"{"text":"aiuto","options":[["help","aiuto","help"]]}"#);
-        let input = format!("{}\n!\n{good}\r\n", "X".repeat(LIMIT * 4));
-        let mut out = vec![];
-        serve(input.as_bytes(), &mut out, |q| {
-            Ok(vec![(q.options[0][0].clone(), 1.)])
-        })
-        .unwrap();
-        assert_eq!(out, b"[]\n[]\n[[\"help\",1.0]]\n");
+    fn malformed_input_never_writes_or_loads_models() {
+        let root = b"relative";
+        let input = b"!";
+        let mut output = [7u8; 8];
+        let count = unsafe {
+            lucy_rank(
+                root.as_ptr(),
+                root.len(),
+                input.as_ptr(),
+                input.len(),
+                output.as_mut_ptr(),
+                output.len(),
+            )
+        };
+        assert_eq!(count, 0);
+        assert_eq!(output, [7; 8]);
+        lucy_release();
+        lucy_release();
     }
 }

@@ -1,4 +1,3 @@
-#if LUCY_NATIVE
 using System;
 using System.Linq;
 using System.Speech.Recognition;
@@ -105,4 +104,3 @@ namespace LucyAI
         internal static void Warm(string lang) { }
     }
 }
-#endif

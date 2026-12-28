@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using Forms = System.Windows.Forms;
 
 namespace LucyAI
@@ -7,7 +6,7 @@ namespace LucyAI
     internal sealed partial class Program
     {
         private readonly DecisionShadow shadow = new DecisionShadow(
-            new OnnxDecisionEngine(Voice.Root, OnnxDecisionEngine.Executable(Voice.Root)));
+            new OnnxDecisionEngine(Voice.Root));
         private Forms.MenuItem decisionOff, decisionRules, decisionShadow, decisionInstall, decisionLast;
         private bool Routing { get { return settings.DecisionMode != "off"; } }
 
@@ -16,7 +15,7 @@ namespace LucyAI
             decisionOff = new Forms.MenuItem("", delegate { SetDecision("off"); }) { RadioCheck = true };
             decisionRules = new Forms.MenuItem("", delegate { SetDecision("rules"); }) { RadioCheck = true };
             decisionShadow = new Forms.MenuItem("", delegate { SetDecision("shadow"); }) { RadioCheck = true };
-            decisionInstall = new Forms.MenuItem("", delegate { shadow.Stop(); RunInstaller("decision"); });
+            decisionInstall = new Forms.MenuItem("");
             decisionLast = new Forms.MenuItem("") { Enabled = false };
             return new Forms.MenuItem("Decision Engine", new[] {
                 decisionOff, decisionRules, decisionShadow, decisionLast, new Forms.MenuItem("-"), decisionInstall
@@ -36,21 +35,15 @@ namespace LucyAI
             decisionOff.Text = Lang.T("Disattivato (parser classico)", "Off (classic parser)");
             decisionOff.Checked = !Routing;
             decisionRules.Text = Lang.T("Regole locali", "Local rules");
-            decisionRules.Checked = settings.DecisionMode == "rules";
             decisionShadow.Text = Lang.T("Regole + ONNX in prova (Lucy resta attiva)", "Rules + ONNX shadow (Lucy stays active)");
-            decisionShadow.Checked = settings.DecisionMode == "shadow";
             decisionShadow.Enabled = OnnxDecisionEngine.Installed(Voice.Root);
+            decisionShadow.Checked = decisionShadow.Enabled && settings.DecisionMode == "shadow";
+            decisionRules.Checked = Routing && !decisionShadow.Checked;
             decisionLast.Visible = decisionShadow.Checked;
             decisionLast.Text = Lang.T("Ultima stima: ", "Last estimate: ") + shadow.Last;
-#if LUCY_NATIVE
             decisionInstall.Enabled = false;
             decisionInstall.Text = decisionShadow.Enabled ? "MiniLM · Rust + ONNX" :
                 Lang.T("MiniLM non incluso", "MiniLM not included");
-#else
-            decisionInstall.Text = voice.Ready
-                ? Lang.T("Installa ONNX locale (~138 MB)", "Install local ONNX (~138 MB)")
-                : Lang.T("Installa ONNX locale e voce offline…", "Install local ONNX and offline speech…");
-#endif
         }
 
         private Capability[] Capabilities()

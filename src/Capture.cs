@@ -12,7 +12,7 @@ using System.Windows.Automation;
 namespace LucyAI
 {
     // Screen capture for reading (OCR) and the optional vision model. On demand only, one region at a
-    // time, in memory: pixels reach the disk only when the Python worker needs them (OCR fallback,
+    // time, in memory: pixels reach the disk only when the optional worker needs them (OCR fallback,
     // vision), as a randomly named PNG in %LOCALAPPDATA%\LucyAI\tmp that both sides delete right after
     // use. Lucy's own windows and password fields are blanked before any reading; private apps
     // (password managers, banking) are refused outright.
@@ -24,7 +24,7 @@ namespace LucyAI
     {
         internal static readonly Size ReadSize = new Size(560, 150);  // "leggi qui": a few lines around the pointer
         internal static readonly Size SeeSize = new Size(900, 700);   // "cosa vedi?": the picture under the pointer
-        internal const int OcrSide = 2600;     // Windows OCR's MaxImageDimension; the Python fallback uses it too
+        internal const int OcrSide = 2600;     // Windows OCR's MaxImageDimension; the optional fallback uses it too
         internal const int VisionSide = 1024;  // Images for the vision model are downscaled to this
         internal const int MinSide = 8;
 
@@ -171,7 +171,7 @@ namespace LucyAI
             return smaller;
         }
 
-        // %LOCALAPPDATA%\LucyAI\tmp: private to the Windows user. voice\ocr.py accepts captures only from here.
+        // %LOCALAPPDATA%\LucyAI\tmp: private to the Windows user. the optional component accepts captures only from here.
         internal static string Folder
         {
             get

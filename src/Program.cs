@@ -9,13 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-#if !LUCY_NATIVE
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyInformationalVersion("1.3.0")]
-#else
-[assembly: AssemblyVersion("1.5.0.0")]
-[assembly: AssemblyInformationalVersion("1.5.0-native-preview")]
-#endif
+[assembly: AssemblyVersion("1.5.1.0")]
+[assembly: AssemblyInformationalVersion("1.5.1")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -41,8 +36,7 @@ namespace LucyAI
         private bool typed;
         private readonly Voice voice;
         private readonly Forms.MenuItem talkItem, muteItem, duplexItem, stopItem, corner, previewItem,
-            quitItem, italianItem, englishItem, installItem,
-            addonsMenu, addVoice, addOcr, addModel, addVision;
+            quitItem, italianItem, englishItem;
         private readonly DispatcherTimer listenDelay = new DispatcherTimer();
         private readonly DispatcherTimer guideTimer = new DispatcherTimer();
         private readonly DispatcherTimer confirmTimer = new DispatcherTimer();
@@ -99,8 +93,31 @@ namespace LucyAI
         internal event Action<Mode> ModeChanged;
 
         [STAThread]
-        public static void Main()
+        public static void Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--prepare")
+            {
+                try { ModelStore.Prepare(Voice.Root, CancellationToken.None, delegate { }); }
+                catch (Exception) { Environment.ExitCode = 1; }
+                return;
+            }
+            // Non-interactive checks used by the source ZIP and release tests. No UI or actions.
+            if (args.Length == 1 && (args[0] == "--check" || args[0] == "--check-decision"))
+            {
+                Environment.ExitCode = 1;
+                if (DecisionRouter.Parse("Cosa puoi fare?", true).Kind != "help") return;
+                if (args[0] == "--check-decision")
+                {
+                    using (var engine = new OnnxDecisionEngine(Voice.Root))
+                    {
+                        var help = new Capability("help", "aiuto", "help");
+                        var answer = engine.Decide("aiuto", new[] { help }, CancellationToken.None);
+                        if (answer.Abstained || answer.Scores[0] < .99) return;
+                    }
+                }
+                Environment.ExitCode = 0;
+                return;
+            }
             bool first;
             using (var mutex = new Mutex(true, @"Local\LucyAI.Desktop", out first))
             {
@@ -110,8 +127,30 @@ namespace LucyAI
                     return;
                 }
                 var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                using (var program = new Program()) application.Run();
+                using (var program = new Program())
+                {
+                    application.Startup += delegate {
+                        program.OpenChat();
+                        if (!OnnxDecisionEngine.Installed(Voice.Root)) program.OpenModels(true);
+                    };
+                    application.Run();
+                }
             }
+        }
+
+        private ModelsWindow modelsWindow;
+        private Forms.MenuItem modelsItem;
+
+        private void OpenModels(bool prepare)
+        {
+            if (modelsWindow == null)
+            {
+                modelsWindow = new ModelsWindow(LocalizeMenu);
+                modelsWindow.Closed += delegate { modelsWindow = null; };
+                modelsWindow.Show();
+            }
+            modelsWindow.Activate();
+            if (prepare) modelsWindow.Begin(false);
         }
 
         internal Program()
@@ -121,13 +160,11 @@ namespace LucyAI
             voice = new Voice(OnVoice);
             memoryWatch = new MemoryWatch(memory);
             voice.Speaker = settings.Speaker;
-#if LUCY_NATIVE
             settings.WebSearch = false;
-#endif
             voice.Duplex = settings.Duplex;
             top = settings.TopRight;
             mode = Actions.ParseMode(settings.Mode) ?? Mode.Guide;
-                        ModeChanged += delegate { Persist(); };
+            ModeChanged += delegate { Persist(); };
             source = HwndSource.FromHwnd(overlay.Handle);
             source.AddHook(HotKey);
             source.AddHook(BlockAccidentalClose);
@@ -164,13 +201,6 @@ namespace LucyAI
             });
             stopItem = new Forms.MenuItem("", delegate { KillSwitch(); });
             previewItem = new Forms.MenuItem("", delegate { Configure("preview"); });
-            installItem = new Forms.MenuItem("", delegate { RunInstaller("voce"); });
-            // Optional parts, each installed by Installa.cmd in its own console window.
-            addVoice = new Forms.MenuItem("", delegate { RunInstaller("voce"); });
-            addOcr = new Forms.MenuItem("", delegate { RunInstaller("ocr"); });
-            addModel = new Forms.MenuItem("", delegate { RunInstaller("modello"); });
-            addVision = new Forms.MenuItem("", delegate { RunInstaller("visione"); });
-            addonsMenu = new Forms.MenuItem("", new[] { addVoice, addOcr, addModel, addVision });
             mcpItem = new Forms.MenuItem("", delegate { SetMcp(!settings.Mcp); });
             mcpCopyItem = new Forms.MenuItem("", delegate { CopyMcpConfig(); });
             quitItem = new Forms.MenuItem("", delegate { Dispose(); Application.Current.Shutdown(); });
@@ -181,12 +211,13 @@ namespace LucyAI
             modelLogItem = new Forms.MenuItem("", delegate { OpenModelLog(); }); // speed (1.0.1)
             italianItem = new Forms.MenuItem("Italiano", delegate { Language(false); });
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
+            modelsItem = new Forms.MenuItem("", delegate { OpenModels(false); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   1.3.0") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   1.5.1") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), FactsItem() /* 1.2 memory */, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem, new Forms.MenuItem("-"), TerminalItem() }), // 1.2 files: terminal switch
-                new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), BrainMenu(), SuggestMenu(), WebMenu() /* 1.2 web */,
-                logItem, modelLogItem, installItem, addonsMenu, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
+                new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), modelsItem, BrainMenu(), SuggestMenu(), WebMenu() /* 1.2 web */,
+                logItem, modelLogItem, new Forms.MenuItem("MCP", new[] { mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
                 new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
             });
             menu.Popup += delegate { LocalizeMenu(); };
@@ -272,35 +303,23 @@ namespace LucyAI
             chatItem.Text = Lang.T("Scrivi a Lucy", "Write to Lucy") + (canChat ? "    Ctrl+Alt+C" : "");
             chat.Labels();
             chat.SetMode(mode == Mode.Observe ? Lang.T("Osserva", "Observe") : mode == Mode.Guide ? Lang.T("Guidami", "Guide me") : Lang.T("Agisci", "Act")); // chat UI
-            addonsMenu.Text = Lang.T("Componenti / Add-ons", "Add-ons / Componenti");
-            addVoice.Text = Lang.T("Voce offline (circa 1 GB)", "Offline speech (about 1 GB)");
-            addVoice.Checked = voice.Ready;
-            addOcr.Text = Lang.T("Lettura del testo di riserva, OCR (85 MB)", "Fallback text reading, OCR (85 MB)");
-            addOcr.Checked = System.IO.File.Exists(System.IO.Path.Combine(Voice.Root, @"models\ocr-ready"));
-            addModel.Text = Lang.T("Modello linguistico locale (1,3–6 GB)", "Local language model (1.3–6 GB)");
-            addModel.Checked = localModel.Configured;
-            addVision.Text = Lang.T("Visione locale (0,7–0,9 GB in più)", "Local vision (0.7–0.9 GB more)");
-            addVision.Checked = localModel.Vision;
             mcpItem.Text = Lang.T("Assistenti esterni (MCP)", "External assistants (MCP)");
             mcpItem.Checked = settings.Mcp;
             mcpCopyItem.Text = Lang.T("Copia la configurazione per l’assistente", "Copy the assistant configuration");
             mcpCopyItem.Enabled = settings.Mcp;
-            installItem.Visible = !voice.Ready;
-            installItem.Text = Lang.T("Installa i modelli vocali", "Install voice models");
             previewItem.Text = Lang.T("Prova la voce", "Try voice");
             previewItem.Enabled = !session.Paused;
             duplexItem.Visible = voice.Ready;
             muteItem.Text = Lang.T("Voce disattivata", "Mute");
             duplexItem.Text = Lang.T("Interrompimi parlando (cuffie)", "Interrupt by speaking (headphones)");
-#if LUCY_NATIVE
-            installItem.Visible = addonsMenu.Visible = duplexItem.Visible = modelLogItem.Visible = false;
-            brainMenu.Text = "LucyAI Native";
+            duplexItem.Visible = modelLogItem.Visible = false;
+            modelsItem.Text = Lang.T("Impostazioni · Modelli…", "Settings · Models…");
+            brainMenu.Text = Lang.T("Comandi locali", "Local commands");
             brainSetup.Visible = brainExternal.Visible = false;
             brainLocal.Enabled = false;
             brainLocal.Text = voice.Planner ? "LLM · localhost" : Lang.T("Comandi locali", "Local commands");
             webItem.Visible = false;
-            talkItem.Enabled = voice.Ready;
-#endif
+            talkItem.Enabled = !session.Paused && voice.Ready;
             corner.Text = Lang.T("Posiziona in alto a destra", "Move to top right");
             quitItem.Text = Lang.T("Esci", "Quit");
             pauseItem.Text = (session.Paused ? Lang.T("Riprendi", "Resume") : Lang.T("Pausa", "Pause")) +
@@ -312,17 +331,10 @@ namespace LucyAI
 
         private void Welcome()
         {
-#if LUCY_NATIVE
-            overlay.Message("LUCYAI NATIVE  /  1.5", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  1.5.1", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 canChat ? Lang.T("Premi Ctrl + Alt + C per scrivermi.", "Press Ctrl + Alt + C to chat.")
                         : Lang.T("Apri la chat dal menu vicino all’orologio.", "Open chat from the tray menu."),
                 Lang.T("Prova «Cosa puoi fare?»", "Try “What can you do?”"), 9);
-#else
-            overlay.Message("LUCYAI  /  1.2", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
-                canInspect ? Lang.T("Punta un pulsante e premi Ctrl + Alt + L per riconoscerlo.", "Point to a button and press Ctrl + Alt + L to identify it.")
-                           : Lang.T("Scorciatoia occupata. Usa Ispeziona dal menu vicino all’orologio.", "Shortcut in use. Choose Inspect from the tray menu."),
-                canTalk ? Lang.T("Ctrl + Alt + V    ·    Parla con me", "Ctrl + Alt + V    ·    Talk to me") : Lang.T("Ascolta dal menu di Lucy", "Choose Listen from my menu"), 9);
-#endif
         }
 
         // A non-activating overlay can still receive WM_CLOSE from the shell.
@@ -389,7 +401,7 @@ namespace LucyAI
         {
             session.SetPaused(false);
             LocalizeMenu();
-            inspectItem.Enabled = talkItem.Enabled = true;
+            inspectItem.Enabled = true;
             hook = Native.SetWinEventHook(ForegroundChanged, ForegroundChanged, IntPtr.Zero,
                                           focusCallback, 0, 0, 0);
             if (hook == IntPtr.Zero) refresh.Start();
@@ -449,24 +461,6 @@ namespace LucyAI
             }
         }
 
-        // Opens Installa.cmd for one optional part ("voce", "ocr", "modello", "visione") in a console
-        // window the user can follow. The installer closes the speech worker itself when it must.
-        private void RunInstaller(string part)
-        {
-#if !LUCY_NATIVE
-            if (part == "voce" && voice.Ready) { Notify(Lang.T("La voce offline è già installata.", "Offline speech is already installed.")); return; }
-            try {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
-                    System.IO.Path.Combine(Voice.Root, "Installa.cmd"), part) {
-                    WorkingDirectory = Voice.Root, UseShellExecute = true
-                });
-            }
-            catch (Exception) { Notify(Lang.T("Apri Installa.cmd dalla cartella di Lucy.", "Open Install.cmd in the Lucy folder.")); }
-#else
-            Notify("LucyAI Native");
-#endif
-        }
-
         private void Notify(string message)
         {
             tray.ShowBalloonTip(5000, "LucyAI", message, Forms.ToolTipIcon.Info);
@@ -506,14 +500,9 @@ namespace LucyAI
             Quiet(); // Keep a pending confirmation: the answer comes through this request.
             if (!voice.Ready)
             {
-#if !LUCY_NATIVE
-                overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Attiviamo la voce", "Set up speech"), Lang.T("Menu → Componenti → Voce offline.", "Tray → Add-ons → Offline speech."),
-                    Lang.T("Poi premi Ctrl + Alt + V", "Then press Ctrl + Alt + V"), 8);
-#else
                 overlay.Message("LUCY", Lang.T("Dettatura non disponibile", "Dictation unavailable"),
                     Lang.T("Manca il riconoscimento vocale Windows per questa lingua.", "Windows speech recognition is missing for this language."),
                     Lang.T("Scrivimi con Ctrl + Alt + C", "Use Ctrl + Alt + C to type"), 8);
-#endif
                 return;
             }
             if (session.Window == IntPtr.Zero) return;
@@ -530,11 +519,7 @@ namespace LucyAI
             if (session.Paused) return;
             if (session.Window != Native.GetForegroundWindow()) { Sync(false); return; }
             if (message == "no-voice") {
-#if !LUCY_NATIVE
-                Notify(Lang.T("Voce italiana Windows non disponibile. Installa la voce offline dal menu Componenti.", "No English Windows voice available. Install offline speech from the Add-ons menu."));
-#else
                 Notify(Lang.T("Voce italiana Windows non disponibile.", "No English Windows voice available."));
-#endif
                 return;
             }
             if (message == "speaking" || message == "duplex" || message == "listening")
@@ -775,8 +760,9 @@ namespace LucyAI
                     Verb verb;
                     if (Actions.FromIntent(intent, out verb)) { Request(verb, intent.Argument); return; }
                     if (intent.Kind == "unknown") SampleUnknown(heard);
-                    if (voice.Planner) { StartMission(heard, true); return; }
-                    Reply(NotUnderstood());
+                    if (voice.Planner) { Think(heard, null); return; }
+                    Reply(Lang.T("Prova «Cosa puoi fare?». Per la conversazione libera apri Impostazioni · Modelli dal menu vicino all’orologio.",
+                                 "Try “What can you do?”. For open-ended chat, go to Settings · Models in the tray menu."));
                     return;
             }
         }
@@ -1274,15 +1260,11 @@ namespace LucyAI
                 });
         }
 
-        // --- 1.0 optional external brain (Brain.cs, BrainDialog.cs, voice\brain.py) ------------------
+        // --- 1.0 optional external brain (Brain.cs, BrainDialog.cs, the model) ------------------
         // Off by default. "Cervello / Brain" in the tray: Locale / Esterno… / Configura cervello esterno….
         // Only url, model and host appear here or in MCP; the key stays DPAPI-encrypted in brain.key.
 
-#if !LUCY_NATIVE
-        private BrainConfig brain = BrainConfig.Load();
-#else
         private BrainConfig brain = new BrainConfig();
-#endif
         private Forms.MenuItem brainMenu, brainLocal, brainExternal, brainSetup;
         private BrainDialog brainDialog;
         private bool brainWarned;
@@ -1411,7 +1393,7 @@ namespace LucyAI
                 return true;
             }
             if (message != "brain external-failed") return message.StartsWith("brain ", StringComparison.Ordinal);
-            bool local = localModel.Start() || System.IO.File.Exists(localModel.ConfigPath); // brain.py is already waiting for it.
+            bool local = localModel.Start() || System.IO.File.Exists(localModel.ConfigPath); // the model is already waiting for it.
             if (!brainWarned)
             {
                 brainWarned = true;
@@ -1687,7 +1669,7 @@ namespace LucyAI
             else overlay.Message(Lang.T("MODALITÀ", "MODE"), "LucyAI", text, "", 5);
         }
 
-        // speed (1.0.1): voice\brain.py's brain.log: sizes, timings and outcomes of model calls, no content.
+        // speed (1.0.1): the model's brain.log: sizes, timings and outcomes of model calls, no content.
         private Forms.MenuItem modelLogItem;
         private int warmedStart = -1;
 
@@ -1714,11 +1696,7 @@ namespace LucyAI
         private string PlanFailed(string message)
         {
             string reason = message != null && message.StartsWith("plan-none ", StringComparison.Ordinal) ? message.Substring(10).Trim() : "";
-#if LUCY_NATIVE
             return Lang.T("Il modello locale non ha risposto. Verifica il server configurato in llm.json.", "No reply from the local model. Check the server in llm.json.");
-#else
-            return BrainConfig.PlanFailure(reason, brain.Active) ?? NotUnderstood();
-#endif
         }
 
         private void OpenLog()
@@ -2040,7 +2018,7 @@ namespace LucyAI
             ponderingAct = mayAct;
             ponderingMission = false;
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"), BrainLabel(false), 30);
-            // Starts llama-server on demand when "Installa.cmd modello" configured one; brain.py waits for it.
+            // Starts llama-server on demand when llm.json configured one; the model waits for it.
             if (!brain.Active) localModel.Start(); // External brain: started only if it fails (BrainMessage).
             voice.Think(Facts.Attach(Perception.Payload(heard, app, snapshot, PlanBudget(false), heard, Perception.PlanElements), FactsFor(heard))); // speed (1.0.1); 1.2 memory: facts
         }
@@ -2064,7 +2042,7 @@ namespace LucyAI
                 Reply(PlanFailed(message.StartsWith("plan-none") ? message : "plan-none invalid")); // speed (1.0.1): say why
                 return;
             }
-            // brain.py already validated; check again because this is model output.
+            // the model already validated; check again because this is model output.
             say = Target.Clean(say);
             if (say.Length == 0 || say.Length > 200) { if (step) EndMission(null); Reply(PlanFailed("plan-none invalid")); return; }
             // In a task, an answer is a question or a hint: the task waits for the user's next words.
@@ -2092,7 +2070,7 @@ namespace LucyAI
             StartGuide(element, say);
         }
 
-        // 1.1 brain: the model said "confidence":"low". brain.py already turned invoke into highlight.
+        // 1.1 brain: the model said "confidence":"low". the model already turned invoke into highlight.
         private static bool Unsure(Dictionary<string, string> plan)
         {
             string confidence;
@@ -2280,16 +2258,7 @@ namespace LucyAI
         private ReadRequest reading;
         private DispatcherTimer readingTimer;
 
-        private bool PythonOcr
-        {
-#if !LUCY_NATIVE
-            get { return voice.Ready && System.IO.File.Exists(System.IO.Path.Combine(Voice.Root, @"models\ocr-ready")); }
-#else
-            get { return false; }
-#endif
-        }
-
-        private bool CanReadText { get { return WindowsOcr.Available || PythonOcr; } }
+        private bool CanReadText { get { return WindowsOcr.Available; } }
 
         // kind: "here" (around the pointer), "error" (the foreground dialog), "find" (Guide me fallback),
         // "see" (vision model, around the pointer).
@@ -2326,7 +2295,6 @@ namespace LucyAI
                 Lang.T("Testo letto sul PC, mai salvato", "Read on this PC, never saved"), 10);
             var hidden = new List<System.Drawing.Rectangle> { Capture.WindowRect(overlay.Handle) };
             string lang = Lang.T("it", "en");
-            bool python = PythonOcr;
             var request = session.Next();
             var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
             timeout.Tick += delegate {
@@ -2351,7 +2319,7 @@ namespace LucyAI
                         {
                             if (kind != "see") lines = WindowsOcr.Recognize(shot, lang);
                             job.Image = shot.Size;
-                            if (lines == null && (kind == "see" || python))
+                            if (lines == null && kind == "see")
                             {
                                 var small = Capture.Shrink(shot, kind == "see" ? Capture.VisionSide : Capture.OcrSide);
                                 try { file = Capture.Save(small); job.Image = small.Size; }
@@ -2421,7 +2389,7 @@ namespace LucyAI
                 string say;
                 if (seenReply != null && seenReply.TryGetValue("say", out say))
                 {
-                    say = Target.Clean(say); // Model output: checked again after brain.py.
+                    say = Target.Clean(say); // Model output: checked again after the model.
                     if (say.Length > 0 && say.Length <= 300) { Reply(say); return; }
                 }
                 ReadFailed(job, "vision-failed");
@@ -2488,18 +2456,9 @@ namespace LucyAI
                 case "refused:own": return Lang.T("Non leggo le mie finestre.", "I don’t read my own windows.");
                 case "refused:private": return Lang.T("Questa app può contenere dati privati: non la leggo.", "This app may hold private data, so I won’t read it.");
                 case "unsafe": return Lang.T("Non riesco a controllare i campi password di questa finestra, quindi non la leggo.", "I can’t check this window for password fields, so I won’t read it.");
-#if !LUCY_NATIVE
-                case "vision-off": return Lang.T("Per guardare le immagini serve la visione locale: installala dal menu Componenti.", "To look at pictures I need local vision: install it from the Add-ons menu.");
-#else
                 case "vision-off": return Lang.T("La descrizione immagini non è inclusa in Native.", "Image descriptions are unavailable in Native.");
-#endif
                 case "vision-failed": return Lang.T("Il modello locale non è riuscito a descrivere l’immagine.", "The local model couldn’t describe the picture.");
-#if !LUCY_NATIVE
-                case "ocr-off": return Lang.T("Windows non ha la lettura del testo per l’italiano o l’inglese. Aggiungi la lingua nelle Impostazioni oppure installa l’OCR dal menu Componenti.",
-                                              "Windows has no text recognition for English or Italian. Add the language in Settings or install OCR from the Add-ons menu.");
-#else
                 case "ocr-off": return Lang.T("OCR di Windows non disponibile per questa lingua.", "Windows OCR is unavailable for this language.");
-#endif
                 case "outside": return Lang.T("Punta il mouse sul testo, dentro la finestra, e riprova.", "Point at the text inside the window and try again.");
                 case "empty": return Lang.T("Non vedo testo qui.", "I don’t see any text here.");
                 case "timeout": return Lang.T("Ci ho messo troppo. Riprova.", "That took too long. Try again.");
@@ -3496,7 +3455,7 @@ namespace LucyAI
             StartJob(job);
         }
 
-        // --- 1.2 web (Web.cs, voice\web.py) -------------------------------------------------------
+        // --- 1.2 web (Web.cs, the optional component) -------------------------------------------------------
         // «cerca su internet …» opens the browser: no model, no network from Lucy. Answers from the web
         // («cerca e dimmi …», «riassumi questa pagina») and the MCP tools web_search/web_read only after the
         // user turned on Web → Ricerca sul web, with a dialog that names the host that receives the query.
@@ -3554,12 +3513,7 @@ namespace LucyAI
 
         private static string WebOff()
         {
-#if !LUCY_NATIVE
-            return Lang.T("Le risposte dal web sono spente. Se vuoi, attivale dal menu di Lucy: Web → Ricerca sul web.",
-                          "Answers from the web are off. If you like, turn them on in Lucy’s menu: Web → Web search.");
-#else
             return Lang.T("Prova «cerca su internet» per aprire il browser.", "Try “search the web for” to open the browser.");
-#endif
         }
 
         // A web request in words, or false. window: the browser for «riassumi questa pagina».
@@ -3682,6 +3636,7 @@ namespace LucyAI
             recordTimer.Stop();
             if (jobs != null) jobs.Dispose();
             mcp.Dispose();
+            if (modelsWindow != null) modelsWindow.Close();
             if (brainDialog != null) brainDialog.Close();
             voice.Dispose();
             localModel.Dispose();

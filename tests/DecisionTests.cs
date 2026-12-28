@@ -13,9 +13,7 @@ namespace LucyAI
 
         internal static void Run(Action<bool, string> check)
         {
-#if LUCY_NATIVE
             NativeTests.Run(check);
-#endif
             foreach (var row in Corpus().Where(r => r[0] == "rules"))
             {
                 check(Route(row[2], true) == row[1], "decision: " + row[2]);
@@ -71,7 +69,7 @@ namespace LucyAI
             var open = All.Single(c => c.Id == "open");
             check(!open.Accepts(" ") && !open.Accepts("x\ny") && !open.Accepts(new string('x', 129)) &&
                 DecisionResult.Read("[[\"open\",1]]", new[] { open }).Reason == "target", "decision: never invent targets");
-            using (var missing = new OnnxDecisionEngine(".", "missing-lucy-python"))
+            using (var missing = new OnnxDecisionEngine(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"))))
                 check(missing.Decide("test", choices, CancellationToken.None).Abstained, "decision: missing runtime safe");
             var delayed = new DelayedEngine();
             var shadow = new DecisionShadow(delayed);
@@ -118,7 +116,7 @@ namespace LucyAI
                 .Select(l => l.Split('\t')).ToArray();
         }
 
-        // From the repository root: bin\Tests.exe --decision [path to worker executable]. No desktop actions.
+        // From the repository root: bin\Tests.exe --decision [model root]. No desktop actions.
         internal static void Measure(string[] args)
         {
             var rows = Corpus();
@@ -147,7 +145,7 @@ namespace LucyAI
                     enabled, hits, rules.Length, unknown, times[times.Count / 2], times[times.Count * 95 / 100]);
             }
             if (args.Length < 2) return;
-            using (var engine = new OnnxDecisionEngine(Directory.GetCurrentDirectory(), args[1]))
+            using (var engine = new OnnxDecisionEngine(Path.GetFullPath(args[1])))
                 foreach (var row in rows.Where(r => r[0] != "rules"))
                 {
                     var watch = Stopwatch.StartNew();

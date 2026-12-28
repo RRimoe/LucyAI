@@ -622,7 +622,7 @@ namespace LucyAI
             catch (Exception) { return false; }
         }
 
-        // The model's request: the usual payload with the tools this task may use (brain.py checks them again).
+        // The model's request: the usual payload with the tools this task may use (the model checks them again).
         internal static string WithTools(string payload, bool terminal)
         {
             if (String.IsNullOrEmpty(payload) || !payload.EndsWith("}", StringComparison.Ordinal)) return payload;

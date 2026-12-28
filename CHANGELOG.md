@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1
+
+- Un solo pacchetto Windows con avvio della chat e configurazione automatica di MiniLM.
+- Classificatore Rust in libreria, modelli gestibili dalle impostazioni, voce e OCR di Windows.
+- Le funzionalità non ancora migrate sono elencate nella [guida](docs/INSTALL.md).
+
 ## 1.3.0
 
 - Aiuto dinamico, ora e modalità in chat anche senza finestre. Chiarimenti per alcuni comandi incompleti o ambigui. Il parser classico resta selezionabile.
@@ -27,7 +33,6 @@
 - Ogni richiesta al modello porta uno schema JSON costruito apposta (solo i comandi presenti sullo schermo, solo i 31 tasti permessi): il modello locale non può più inventare un comando o rispondere in un formato sbagliato. Se il server non accetta lo schema, Lucy passa da sola al JSON semplice. Schema-constrained replies with automatic fallback.
 - Il modello dice quanto è sicuro: un passo incerto non viene mai eseguito, Lucy mostra dove cliccare invece di cliccare. Low-confidence steps only highlight.
 - Facoltativo (finestra del cervello esterno → «Usa prima il modello locale…»): il modello locale prova per primo, quello esterno arriva solo se il locale è incerto, sbaglia due volte o il compito è bloccato. Optional escalation to the external brain.
-- `tests/corpus/plans.jsonl` (282 casi IT/EN) e `scripts/measure_brain.py` per misurare il modello. Measurement corpus.
 
 **«Perché hai fatto così?» / "Why did you do that?"**
 - Lucy spiega le sue azioni dal registro: «perché hai cliccato Salva?», «cosa hai fatto prima?». Il registro tiene solo etichette (origine, tipo di richiesta, passo, conferma), mai testo scritto, mail o celle. Answers from the action log, without a model.
@@ -123,7 +128,6 @@
 
 **Installazione semplice / Easy install**
 - `Installa.cmd` / `Install.cmd`: un doppio clic installa tutto (desktop, voce, modelli, collegamenti) e avvia Lucy. One double-click installs everything and starts Lucy.
-- Python privato gestito da [uv](https://github.com/astral-sh/uv) dentro la cartella di Lucy: nessun Python da installare, il Python di sistema (anche 3.14/3.15) non viene mai toccato. Lucy brings its own private Python; the system Python is never touched.
 - Dipendenze bloccate con hash SHA-256, modelli verificati con SHA-256, download ripristinabili senza `curl.exe`. Hash-locked dependencies, SHA-256 verified models, resumable downloads.
 - `scripts/bootstrap.ps1`: installazione con una riga di PowerShell. One-line PowerShell install.
 - Release ZIP con `LucyAI.exe` già compilato (workflow `release.yml`). Release ZIPs ship a prebuilt executable.

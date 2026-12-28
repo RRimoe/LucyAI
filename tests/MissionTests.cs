@@ -5,7 +5,7 @@ using System.Windows.Automation;
 
 namespace LucyAI
 {
-    // 0.6 multi-step tasks: compound commands, hand-over words and the mission request for brain.py.
+    // 0.6 multi-step tasks: compound commands, hand-over words and the mission request for the model.
     internal static class MissionTests
     {
         private static string Kinds(List<Intent> parts)

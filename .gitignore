@@ -8,13 +8,9 @@
 *.log
 Thumbs.db
 .DS_Store
-/.voice/
 /models/
 /tests/obj/
-__pycache__/
-# Private speech runtime created by scripts/install.ps1
-/tools/
-/.python/
-/.uv-cache/
 /mcp/obj/
 /native/target/
+
+/artifacts/

@@ -3,79 +3,35 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Existing tag to publish (for example v0.3.0). Leave empty to only build the ZIP artifact.'
-        required: false
-        default: ''
 permissions:
   contents: write
 jobs:
   windows-zip:
     runs-on: windows-latest
-    timeout-minutes: 15
-    env:
-      TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'push' && github.ref || inputs.tag || github.ref }}
-      - name: Device-free speech and installer tests
-        run: python -m unittest discover -s tests -v
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - name: Compile and run tests
+      - run: build.cmd test
         shell: cmd
-        run: build.cmd test
-      - name: Build bin\LucyAI.exe and its source stamp with the installer
-        shell: cmd
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install.ps1 -Test -SkipVoice
-      - name: Package
-        id: package
+      - run: ./scripts/package.ps1
         shell: pwsh
-        run: |
-          $version = if ($env:TAG) { $env:TAG -replace '^v', '' } else { 'dev-' + $env:GITHUB_SHA.Substring(0, 7) }
-          $name = "LucyAI-$version-windows"
-          $stage = Join-Path $env:RUNNER_TEMP $name
-          New-Item -ItemType Directory -Path $stage -Force | Out-Null
-          # Tracked files only: no models, environments, caches or CI configuration.
-          foreach ($file in (git ls-files)) {
-            if ($file -like '.github/*') { continue }
-            $target = Join-Path $stage $file
-            New-Item -ItemType Directory -Path (Split-Path $target) -Force | Out-Null
-            Copy-Item -LiteralPath $file -Destination $target
-          }
-          New-Item -ItemType Directory -Path "$stage\bin" -Force | Out-Null
-          Copy-Item bin\LucyAI.exe, bin\LucyMcp.exe, bin\LucyAI.stamp -Destination "$stage\bin"
-          $zip = Join-Path $env:RUNNER_TEMP "$name.zip"
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $true)
-          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-          Set-Content -Path "$zip.sha256" -Value "$hash *$name.zip" -Encoding ascii -NoNewline
-          Write-Host "$name.zip $hash"
-          "zip=$zip" >> $env:GITHUB_OUTPUT
-          "name=$name" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@v6
         with:
-          name: ${{ steps.package.outputs.name }}
-          path: |
-            ${{ steps.package.outputs.zip }}
-            ${{ steps.package.outputs.zip }}.sha256
+          name: LucyAI-Windows-x64
+          path: artifacts/*
           retention-days: 7
           if-no-files-found: error
-      - name: Attach to the GitHub Release
-        if: env.TAG != ''
-        shell: pwsh
+      - name: Publish for a version tag
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ZIP: ${{ steps.package.outputs.zip }}
+        shell: pwsh
         run: |
-          gh release view $env:TAG --repo $env:GITHUB_REPOSITORY *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $env:TAG $env:ZIP "$env:ZIP.sha256" --clobber --repo $env:GITHUB_REPOSITORY
-          } else {
-            gh release create $env:TAG $env:ZIP "$env:ZIP.sha256" --title "LucyAI $env:TAG" --generate-notes --verify-tag --repo $env:GITHUB_REPOSITORY
-          }
+          $files = (Get-ChildItem artifacts -File).FullName
+          gh release create $env:GITHUB_REF_NAME @files --verify-tag --generate-notes
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

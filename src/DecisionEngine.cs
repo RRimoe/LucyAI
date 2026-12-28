@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -56,93 +56,62 @@ namespace LucyAI
         }
     }
 
-    // Serial use only, on a background thread. One warm, CPU-only process. Unlike the
-    // voice worker, a late reply has no path to Heard, the planner or an executor.
+    // Background-only, single-flight. The optional module has no executor or UI callbacks.
+    // Missing or blocked libraries leave local commands and the desktop usable.
     internal sealed class OnnxDecisionEngine : IDecisionEngine
     {
-        private readonly string root, executable;
-        private Process worker;
-        internal OnnxDecisionEngine(string root, string executable)
-        {
-            this.root = root;
-            this.executable = executable;
-        }
+        private readonly string root;
+        private bool loaded;
 
-        internal static string Executable(string root)
-        {
-#if LUCY_NATIVE
-            return Path.Combine(root, "bin", "lucy-decision.exe");
-#else
-            return Path.Combine(root, ".voice", "Scripts", "python.exe");
-#endif
-        }
+        internal OnnxDecisionEngine(string root) { this.root = Path.GetFullPath(root); }
+
+        [DllImport("lucy_decision", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+        private static extern UIntPtr lucy_rank(byte[] path, UIntPtr pathLength, byte[] input, UIntPtr length,
+                                               [Out] byte[] output, UIntPtr capacity);
+
+        [DllImport("lucy_decision", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.System32)]
+        private static extern void lucy_release();
 
         internal static bool Installed(string root)
         {
             string models = Path.Combine(root, "models", "decision");
-            return File.Exists(Executable(root)) &&
-#if LUCY_NATIVE
+            return Environment.Is64BitProcess &&
+                   File.Exists(Path.Combine(root, "bin", "lucy_decision.dll")) &&
                    File.Exists(Path.Combine(root, "bin", "onnxruntime.dll")) &&
                    File.Exists(Path.Combine(models, "model_quantized.onnx")) &&
                    File.Exists(Path.Combine(models, "tokenizer.json"));
-#else
-                   File.Exists(Path.Combine(models, "ready"));
-#endif
         }
-
-#if LUCY_NATIVE
-        private const string Arguments = "";
-#else
-        private const string Arguments = "-I -u voice/decision.py";
-#endif
 
         public DecisionResult Decide(string text, Capability[] allowed, CancellationToken cancel)
         {
             if (allowed.Length == 0 || !DecisionRouter.MaySample(text)) return new DecisionResult("skip");
+            if (cancel.IsCancellationRequested) return new DecisionResult("stopped");
+            if (!Installed(root)) return new DecisionResult("unavailable");
             try
             {
-                cancel.ThrowIfCancellationRequested();
-                if (worker == null || worker.HasExited)
-                {
-                    Dispose();
-                    worker = Process.Start(new ProcessStartInfo(executable, Arguments) {
-                        WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
-                        RedirectStandardInput = true, RedirectStandardOutput = true
-                    });
-                }
-                var process = worker;
-                using (var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel))
-                using (limit.Token.Register(() => Stop(process)))
-                {
-                    limit.CancelAfter(TimeSpan.FromSeconds(15));
-                    var payload = MiniJson.Map("text", text, "options", allowed.Select(c => new[] { c.Id, c.It, c.En }));
-                    process.StandardInput.WriteLine(Convert.ToBase64String(Encoding.UTF8.GetBytes(MiniJson.Write(payload))));
-                    string line = process.StandardOutput.ReadLine();
-                    limit.Token.ThrowIfCancellationRequested();
-                    if (line == null) throw new EndOfStreamException();
-                    return DecisionResult.Read(line, allowed);
-                }
+                var payload = MiniJson.Map("text", text, "options", allowed.Select(c => new[] { c.Id, c.It, c.En }));
+                byte[] path = Encoding.UTF8.GetBytes(root);
+                byte[] input = Encoding.UTF8.GetBytes(MiniJson.Write(payload));
+                byte[] output = new byte[2048];
+                var count = lucy_rank(path, (UIntPtr)path.Length, input, (UIntPtr)input.Length,
+                                      output, (UIntPtr)output.Length).ToUInt64();
+                loaded = true;
+                // Cancellation discards the result. Never interrupt unmanaged code on the UI thread.
+                if (cancel.IsCancellationRequested) return new DecisionResult("stopped");
+                if (count == 0 || count > (ulong)output.Length) return new DecisionResult("unavailable");
+                return DecisionResult.Read(Encoding.UTF8.GetString(output, 0, (int)count), allowed);
             }
-            catch (Exception)
-            {
-                Dispose();
-                return new DecisionResult(cancel.IsCancellationRequested ? "stopped" : "unavailable");
-            }
-        }
-
-        private static void Stop(Process p)
-        {
-            try { if (!p.HasExited) p.Kill(); }
-            catch (InvalidOperationException) { }
-            catch (System.ComponentModel.Win32Exception) { }
+            catch (Exception) { return new DecisionResult("unavailable"); }
         }
 
         public void Dispose()
         {
-            if (worker == null) return;
-            Stop(worker);
-            worker.Dispose();
-            worker = null;
+            if (!loaded) return;
+            loaded = false;
+            try { lucy_release(); }
+            catch (Exception) { } // An outdated optional module may not export release.
         }
     }
 

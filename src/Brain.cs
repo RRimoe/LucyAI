@@ -5,16 +5,16 @@ using System.Text;
 
 // 1.0 optional external brain: off by default, Lucy stays local.
 //
-// %APPDATA%\LucyAI\brain.json, written only here and read by voice\brain.py:
+// %APPDATA%\LucyAI\brain.json, written only here and read by the model:
 //   {"mode": "local"|"external", "url": "https://.../v1" or "http://127.0.0.1:11434/v1",
 //    "model": "...", "consent": "2026-12-19", "vision": false, "escalate": false}
-// 1.1 brain: "escalate": true keeps the local model first; brain.py asks the external brain only when the
+// 1.1 brain: "escalate": true keeps the local model first; the model asks the external brain only when the
 // local plan is unsure, invalid twice or the task is stuck, and says so ("brain escalated").
 // The API key is never in that file, in settings.json, in MCP output or in an exception: it is in
 // %APPDATA%\LucyAI\brain.key, DPAPI-encrypted for the current Windows user (purpose "LucyAI.brain.v1"),
-// and only voice\brain.py decrypts it, to send it as an Authorization header to that url.
+// and only the model decrypts it, to send it as an Authorization header to that url.
 // Choosing "local" keeps url, model and key, so switching back is one click.
-// The url rule matches brain.py: https for any named host, plain http only on this PC.
+// The url rule matches the model: https for any named host, plain http only on this PC.
 namespace LucyAI
 {
     internal sealed class BrainConfig
@@ -175,7 +175,7 @@ namespace LucyAI
             return mission ? SmallBudget : PayloadBudget(false, ctx);
         }
 
-        // Whether models\llm.json runs llama.cpp on a graphics card: llm_setup.py writes "build": "vulkan"
+        // Whether models\llm.json runs llama.cpp on a graphics card: the local configuration writes "build": "vulkan"
         // (or "cuda"); a hand-made file may say "gpu": true. Anything else, or no file: false (CPU budget).
         internal static bool GpuOf(string json)
         {
@@ -186,7 +186,7 @@ namespace LucyAI
             return values.TryGetValue("build", out build) && (build == "vulkan" || build == "cuda");
         }
 
-        // 1.0.1: what Lucy says when the worker replies "plan-none <reason>" (voice\brain.py PLAN_REASONS).
+        // 1.0.1: what Lucy says when the worker replies "plan-none <reason>" (the model PLAN_REASONS).
         // null for an unknown or missing reason (an older worker): the caller says it did not understand.
         internal static string PlanFailure(string reason, bool external)
         {
@@ -339,7 +339,7 @@ namespace LucyAI
             return text;
         }
 
-        // What the Test button's reply means, in the user's language. code: brain.py's fixed reason codes.
+        // What the Test button's reply means, in the user's language. code: the model's fixed reason codes.
         internal static string ProbeText(string code)
         {
             switch (code)

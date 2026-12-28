@@ -457,7 +457,7 @@ namespace LucyAI
 
         internal Dpapi() : this("LucyAI.memory.v1") { }
 
-        // 1.0: the external brain's API key uses its own purpose ("LucyAI.brain.v1"), shared with voice\brain.py.
+        // 1.0: the external brain's API key uses its own purpose ("LucyAI.brain.v1"), shared with the model.
         internal Dpapi(string purpose) { this.purpose = Encoding.UTF8.GetBytes(purpose); }
 
         public byte[] Protect(byte[] data) { return Run(data, true); }

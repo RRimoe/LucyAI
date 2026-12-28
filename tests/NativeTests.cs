@@ -1,4 +1,3 @@
-#if LUCY_NATIVE
 using System;
 using System.IO;
 using System.Text;
@@ -22,16 +21,35 @@ namespace LucyAI
             string dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
             try
             {
+                Directory.CreateDirectory(dir);
+                string target = Path.Combine(dir, "sample.bin");
+                const string digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+                ModelStore.Save(new MemoryStream(Encoding.ASCII.GetBytes("abc")), target, 3, digest,
+                    System.Threading.CancellationToken.None, delegate { });
+                check(ModelStore.Valid(target, 3, digest), "models: accept verified file");
+                foreach (string invalid in new[] { "ab", "bad", "abcd" })
+                {
+                    bool rejected = false;
+                    try { ModelStore.Save(new MemoryStream(Encoding.ASCII.GetBytes(invalid)), target, 3, digest,
+                        System.Threading.CancellationToken.None, delegate { }); }
+                    catch (InvalidDataException) { rejected = true; }
+                    check(rejected && ModelStore.Valid(target, 3, digest) && Directory.GetFiles(dir).Length == 1,
+                        "models: damaged download cannot replace a working file");
+                }
+                bool cancelled = false;
+                try { ModelStore.Save(new MemoryStream(Encoding.ASCII.GetBytes("abc")), target, 3, digest,
+                    new System.Threading.CancellationToken(true), delegate { }); }
+                catch (OperationCanceledException) { cancelled = true; }
+                check(cancelled && Directory.GetFiles(dir).Length == 1, "models: cancelled download cleaned");
                 Directory.CreateDirectory(Path.Combine(dir, "bin"));
                 Directory.CreateDirectory(Path.Combine(dir, "models", "decision"));
                 check(!OnnxDecisionEngine.Installed(dir), "native: no classifier required for rules");
-                foreach (string file in new[] { "bin/lucy-decision.exe", "bin/onnxruntime.dll",
+                foreach (string file in new[] { "bin/lucy_decision.dll", "bin/onnxruntime.dll",
                     "models/decision/tokenizer.json", "models/decision/model_quantized.onnx" })
                     File.WriteAllText(Path.Combine(dir, file), "");
-                check(OnnxDecisionEngine.Installed(dir), "native: no speech or Python prerequisite");
+                check(OnnxDecisionEngine.Installed(dir), "native: independent of speech");
             }
             finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
         }
     }
 }
-#endif

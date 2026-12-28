@@ -14,9 +14,7 @@ using System.Windows.Automation;
 //    opens in the user's default browser.
 // B) «cerca e dimmi …», «cosa dice internet su …», «riassumi questa pagina», "summarize this page": answers
 //    from the web, OFF by default (tray Web → Ricerca sul web, after a consent dialog naming the host).
-//    voice\web.py (stdlib only, in its own short-lived worker like compose) searches html.duckduckgo.com,
-//    reads up to 3 result pages with an SSRF guard and asks the brain for a short answer with sources.
-//    Python, because the worker already owns the brain and its fenced prompts; C# only parses phrases.
+//    This edition only supports opening the browser.
 // C) MCP tools web_search and web_read, under the same switch.
 namespace LucyAI
 {
@@ -232,7 +230,7 @@ namespace LucyAI
             catch (Exception) { return null; }
         }
 
-        // --- the worker (voice\web.py) ---------------------------------------------------------------
+        // --- the worker (the optional component) ---------------------------------------------------------------
 
         internal static string Request(string op, string query, string url, string lang)
         {
@@ -264,38 +262,7 @@ namespace LucyAI
 
         private static string Worker(string request)
         {
-#if !LUCY_NATIVE
-            string python = Path.Combine(Voice.Root, @".voice\Scripts\python.exe");
-            if (!File.Exists(python)) return "web-none python";
-            var info = new ProcessStartInfo(python, @"-I -u voice\worker.py --web") {
-                WorkingDirectory = Voice.Root, UseShellExecute = false, CreateNoWindow = true,
-                RedirectStandardInput = true, RedirectStandardOutput = true
-            };
-            Process process = null;
-            try
-            {
-                process = Process.Start(info);
-                lock (Gate) running = process;
-                process.StandardInput.WriteLine("1 web " + Convert.ToBase64String(Encoding.UTF8.GetBytes(request ?? "")));
-                process.StandardInput.Close();
-                var line = process.StandardOutput.ReadLineAsync();
-                // Search 8 s + pages 8 s (in parallel) + the model's 120 s, and a margin.
-                if (!line.Wait(TimeSpan.FromSeconds(170))) return "web-none timeout";
-                string result = line.Result;
-                return result != null && (result.StartsWith("1 web ", StringComparison.Ordinal) || result.StartsWith("1 web-none ", StringComparison.Ordinal)) ?
-                    result.Substring(2) : "web-none cancelled";
-            }
-            catch (Exception) { return "web-none invalid"; }
-            finally
-            {
-                lock (Gate) if (running == process) running = null;
-                try { if (process != null && !process.HasExited) process.Kill(); }
-                catch (Exception) { }
-                if (process != null) process.Dispose();
-            }
-#else
             return "web-none disabled";
-#endif
         }
 
         // The JSON object of a "web <base64>" reply, or null.
@@ -340,7 +307,6 @@ namespace LucyAI
                 case "no-results": return Lang.T("Non ho trovato risultati.", "I found no results.");
                 case "empty": return Lang.T("In quella pagina non trovo testo da leggere.", "I find no text to read on that page.");
                 case "timeout": return Lang.T("Ci ho messo troppo. Riprova.", "That took too long. Try again.");
-                case "python": return Lang.T("Per le risposte dal web servono i componenti vocali: installali dal menu di Lucy.", "Web answers need the voice components: install them from Lucy’s menu.");
                 case "cancelled": return Lang.T("Ricerca interrotta.", "Search stopped.");
                 default: return Lang.T("Qualcosa è andato storto con la ricerca.", "Something went wrong with the search.");
             }

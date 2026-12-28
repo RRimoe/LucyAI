@@ -81,11 +81,11 @@ namespace LucyAI
                   !BrainConfig.GpuOf("{\"build\":\"cpu\"}") && !BrainConfig.GpuOf("{\"url\":\"x\"}") && !BrainConfig.GpuOf(null),
                   "speed: GPU from llm.json, CPU when unknown");
 
-            // The watchdog follows brain.py's own budget.
+            // The watchdog follows the model's own budget.
             check(Voice.Eta("brain eta 120") == 120 && Voice.Eta("brain eta x") == 0 && Voice.Eta("brain eta -3") == 0 &&
                   Voice.Eta("brain external") == 0 && Voice.Eta(null) == 0 && Voice.Eta("brain eta 99999") == Voice.MaxEta, "speed: eta lines");
             check(Voice.Watchdog(120) > 120 && Voice.Watchdog(20) >= Voice.ThinkSeconds && Voice.Watchdog(150) >= 150 + Voice.EtaMargin,
-                  "speed: the watchdog never fires before brain.py gives up");
+                  "speed: the watchdog never fires before the model gives up");
 
             // Honest outcomes.
             check(BrainConfig.PlanFailure("timeout", false) == "Ci sto mettendo troppo: il modello su questo PC è lento. Prova con una richiesta più corta, oppure collega un cervello esterno dal menu Cervello.",

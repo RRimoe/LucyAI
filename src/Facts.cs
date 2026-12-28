@@ -14,7 +14,7 @@ using System.Text.RegularExpressions;
 // Passwords, PINs, codes, IBANs and card numbers are refused (Refusal), never stored.
 // Phrases work without the model: remember / list / forget (one, by words, all after a "sì") / ask.
 // "ricorda che / ricordati che / remember that" = a fact; "ricordami di / alle / tra" stays a reminder (Tasks.cs).
-// Facts reach the model only as a "facts" list in the request JSON (Attach), rendered by voice\brain.py
+// Facts reach the model only as a "facts" list in the request JSON (Attach), rendered by the model
 // inside the fenced data block of the user message; an external brain gets them only with the user's opt-in.
 namespace LucyAI
 {

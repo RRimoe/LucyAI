@@ -6,7 +6,7 @@ namespace LucyAI
 {
     // 0.6 multi-step tasks. A mission is one goal pursued step by step in the active app:
     //  - Level 0 (no model): a compound command, "apri Blocco note e ingrandisci", run as a queue;
-    //  - Level 1 (local model): after every step Lucy reads the window again and asks brain.py for the
+    //  - Level 1 (local model): after every step Lucy reads the window again and asks the model for the
     //    single next step, with the goal and what was already done ("closed loop").
     // Every step goes through the same mode gate and safety checks as a single spoken command.
     internal sealed class Mission
@@ -49,7 +49,7 @@ namespace LucyAI
         internal int Number { get { return History.Count + 1; } }
 
         // 1.1 brain: the last two steps were the same (same step, same outcome): the planner is going in
-        // circles. brain.py then asks the external brain, when the user allowed it, and says so.
+        // circles. the model then asks the external brain, when the user allowed it, and says so.
         internal bool Stuck
         {
             get { return History.Count >= 2 && History[History.Count - 1] == History[History.Count - 2]; }
@@ -138,7 +138,7 @@ namespace LucyAI
             return element == null ? verb : verb + " " + (element.Kind ?? "control") + " " + element.Name;
         }
 
-        // The request for brain.py: the usual payload plus goal, history and step (mission mode).
+        // The request for the model: the usual payload plus goal, history and step (mission mode).
         internal string Payload(string words, string app, Snapshot snapshot, int budget)
         {
             var extra = new StringBuilder();
