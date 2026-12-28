@@ -132,6 +132,11 @@ namespace LucyAI
             check(kept("{\"action\":\"wait\",\"say\":\"x\"}", opening) == "wait" && kept("{\"action\":\"type\",\"text\":\"ciao\",\"say\":\"x\"}", opening) == null &&
                   kept("{\"action\":\"keys\",\"keys\":\"enter\",\"say\":\"x\"}", opening) == null && !MiniJson.Write(NativePlan.Schema(opening)).Contains("ctrl+n"),
                   "plan: nothing typed or pressed while the app is still opening");
+            check(opening.Opening && !task.Opening, "plan: an app that is opening needs no model");
+            opening.History.Add("waited");
+            check(opening.Opening, "plan: waits twice");
+            opening.History.Add("waited");
+            check(!opening.Opening, "plan: then asks the model");
             check(kept("{\"action\":\"type\",\"text\":\"a\",\"say\":\"x\"}", task) == null &&
                   kept("{\"action\":\"type\",\"text\":\"a\",\"say\":\"x\"}", PlanRequest.Read(Task.Replace("\"step\":2", "\"focused\":\"document Testo\",\"step\":2"))) == "type",
                   "plan: typing needs a focused control or a field");

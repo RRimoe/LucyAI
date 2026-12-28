@@ -14,3 +14,18 @@ Prima fase della [roadmap #9](https://github.com/RRimoe/LucyAI/issues/9). La gra
 `DecisionRouter` applica le regole e seleziona fino a sei capacità pertinenti. La libreria in `native/src/lib.rs` riceve soltanto testo, ID ed esempi italiani e inglesi. Verifica gli hash dei pesi, del tokenizer e della libreria ONNX. Calcola la media dei vettori dei token, normalizza e prende la massima similarità coseno fra i due esempi di ogni ID. La cache conserva solo gli esempi. C# verifica ID, ordinamento, punteggi, soglia e margine. Una stima non diventa un comando né una conferma. La memoria del modello viene liberata dopo 60 secondi di inattività.
 
 Dopo la compilazione, dalla radice del repository esegui `bin\Tests.exe --decision .` per confrontare le regole e misurare la classifica sul corpus IT/EN. Il test non esegue azioni sul desktop. I punteggi sono similarità, non probabilità.
+
+## Pianificatore locale (Qwen)
+
+Il modello propone un passo solo quando regole e nomi dei comandi non bastano. Misura su GitHub Actions con Qwen 3.5 2B, solo CPU, un terzo del corpus mai usato per regolare le istruzioni:
+
+| | Esito |
+| --- | --- |
+| Risposte nel formato valido | 94 su 94 |
+| Tipo di risposta corretto, richiesta singola | 56 su 61 |
+| Comando indicato corretto, quando ne indica uno | 49 su 52 |
+| Tipo di passo corretto nei compiti | 24 su 33 |
+| Pressione proposta quando non era attesa | 1 su 57 |
+| Tempo per risposta | 3,7 s mediana, 5,8 s al 95° percentile |
+
+Il corpus è sintetico e il PC di prova non è un portatile da 8 GB: su hardware reale i tempi saranno diversi. Limite noto: il modello spesso non riconosce quando un compito è finito e può proporre un passo in più. Per i compiti in più passaggi è consigliato **Guidami**.

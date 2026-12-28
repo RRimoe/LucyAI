@@ -126,6 +126,9 @@ namespace LucyAI
             if (server == null) return "plan-none no-model";
             var request = PlanRequest.Read(json);
             if (request == null) return "plan-none invalid";
+            if (request.Opening)
+                return "plan " + Encode(MiniJson.Write(MiniJson.Map("action", "wait", "say",
+                    request.English ? "The app is opening, one moment." : "L’app si sta aprendo, un attimo.")));
             int tokens = request.Conversation ? ChatTokens : request.Task ? TaskTokens : PlanTokens;
             var messages = NativePlan.Fit(request, server.Ctx, tokens).ToList();
             if (request.Conversation) tokens = ChatTokens; // Fit may have dropped every control.

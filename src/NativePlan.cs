@@ -65,6 +65,18 @@ namespace LucyAI
         // An empty reading of the window: the app is still opening, so no keys either.
         internal bool Blank { get { return Items.Count == 0 && Focused.Length == 0; } }
 
+        // Nothing to ask the model right after opening an app: look again. After two waits the model is asked.
+        internal bool Opening
+        {
+            get
+            {
+                int last = History.Count - 1;
+                if (!Task || !Blank || last < 0) return false;
+                if (History[last].StartsWith("waited", StringComparison.Ordinal)) return last == 0 || !History[last - 1].StartsWith("waited", StringComparison.Ordinal);
+                return History[last].StartsWith("opened ", StringComparison.Ordinal) || History[last].StartsWith("switched ", StringComparison.Ordinal);
+            }
+        }
+
         internal bool Conversation { get { return !Task && Items.Count == 0; } }
 
         // Null when there is nothing to plan.
