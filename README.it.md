@@ -9,6 +9,8 @@ Controllo del computer a voce e in chat, lavori in background, promemoria e serv
 
 ---
 
+[LucyAI Native 1.5 in anteprima](docs/NATIVE.md) per Windows x64. Gli ZIP Lite e MiniLM si avviano senza Python. Le istruzioni sotto riguardano la versione classica.
+
 Lucy vive accanto all’orologio di Windows. Chiedile a voce (**Ctrl + Alt + V**) o scrivile (**Ctrl + Alt + C**): trova il pulsante che ti serve, ti mostra dove cliccare oppure lo fa lei. Clicca, scrive, preme le scorciatoie, apre le app e porta avanti un compito in più passaggi. Mentre tu continui a lavorare può scrivere una bozza di mail o riempire un foglio Excel **in background**, e ti avvisa in chat quando ha finito. Voce, memoria e modello linguistico facoltativo girano **sul tuo PC**.
 
 Se hai visto [Skydive di OpenAI](https://techradar.com/ai-platforms-assistants/openais-skydive-is-so-much-more-than-voice-control-for-your-mac-and-its-demo-nearly-brought-me-to-tears) (il Mac comandato a voce) o [OpenClaw](https://clawdocs.org/getting-started/introduction) (l’agente open source che svolge compiti al posto tuo), Lucy gioca nello stesso campo, con una scommessa diversa:

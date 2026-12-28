@@ -9,6 +9,8 @@ Voice and chat computer control, background work, reminders and an MCP server. O
 
 ---
 
+[LucyAI Native 1.5 preview](docs/NATIVE.md) for Windows x64. The Lite and MiniLM ZIPs run without Python. The instructions below cover the classic build.
+
 Lucy lives next to the Windows clock. Ask her out loud (**Ctrl + Alt + V**) or write to her (**Ctrl + Alt + C**) and she finds the button you need, shows you where to click, or does it for you: she clicks, types, presses shortcuts, opens apps and follows a task across several steps. While you keep working, she can write an email draft or fill an Excel sheet **in the background**, then tell you in the chat when it's done. Speech, memory and the optional language model run **on your PC**.
 
 If you have seen [OpenAI Skydive](https://techradar.com/ai-platforms-assistants/openais-skydive-is-so-much-more-than-voice-control-for-your-mac-and-its-demo-nearly-brought-me-to-tears) (voice control of the Mac) or [OpenClaw](https://clawdocs.org/getting-started/introduction) (the open-source agent that does tasks for you), Lucy plays in the same space, with a different bet:

@@ -76,6 +76,7 @@ namespace LucyAI
         {
             get
             {
+#if !LUCY_NATIVE
                 try
                 {
                     var info = new FileInfo(ConfigPath);
@@ -83,6 +84,9 @@ namespace LucyAI
                     return VisionConfigured(File.ReadAllText(ConfigPath), root);
                 }
                 catch (Exception) { return false; }
+#else
+                return false; // Native preview never sends images.
+#endif
             }
         }
 

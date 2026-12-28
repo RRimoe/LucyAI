@@ -7,7 +7,7 @@ namespace LucyAI
     internal sealed partial class Program
     {
         private readonly DecisionShadow shadow = new DecisionShadow(
-            new OnnxDecisionEngine(Voice.Root, Path.Combine(Voice.Root, ".voice", "Scripts", "python.exe")));
+            new OnnxDecisionEngine(Voice.Root, OnnxDecisionEngine.Executable(Voice.Root)));
         private Forms.MenuItem decisionOff, decisionRules, decisionShadow, decisionInstall, decisionLast;
         private bool Routing { get { return settings.DecisionMode != "off"; } }
 
@@ -42,9 +42,15 @@ namespace LucyAI
             decisionShadow.Enabled = OnnxDecisionEngine.Installed(Voice.Root);
             decisionLast.Visible = decisionShadow.Checked;
             decisionLast.Text = Lang.T("Ultima stima: ", "Last estimate: ") + shadow.Last;
+#if LUCY_NATIVE
+            decisionInstall.Enabled = false;
+            decisionInstall.Text = decisionShadow.Enabled ? "MiniLM · Rust + ONNX" :
+                Lang.T("MiniLM non incluso", "MiniLM not included");
+#else
             decisionInstall.Text = voice.Ready
                 ? Lang.T("Installa ONNX locale (~138 MB)", "Install local ONNX (~138 MB)")
                 : Lang.T("Installa ONNX locale e voce offline…", "Install local ONNX and offline speech…");
+#endif
         }
 
         private Capability[] Capabilities()

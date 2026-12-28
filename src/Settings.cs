@@ -59,7 +59,11 @@ namespace LucyAI
             get
             {
                 return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+#if LUCY_NATIVE
+                                    @"LucyAI\native-settings.json");
+#else
                                     @"LucyAI\settings.json");
+#endif
             }
         }
 

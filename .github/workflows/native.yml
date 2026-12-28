@@ -1,0 +1,29 @@
+name: LucyAI Native
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, feature/lucy-native]
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Test Windows desktop and offline classifier, build portable ZIPs
+        run: python scripts/package_native.py
+      - uses: actions/upload-artifact@v6
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: LucyAI-Native-win-x64
+          path: |
+            bin/native/*.zip
+            bin/native/*.zip.sha256
+          retention-days: 7
+          if-no-files-found: error

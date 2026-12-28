@@ -35,25 +35,33 @@ namespace LucyAI
     }
 
     // Only the dispatcher can issue commands. A cancelled worker's late output is ignored.
-    internal sealed class Voice : IDisposable
+    internal sealed partial class Voice : IDisposable
     {
         internal static readonly string Root = Directory.GetParent(
             AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar)).FullName;
+#if !LUCY_NATIVE
         private static readonly string Python = Path.Combine(Root, @".voice\Scripts\python.exe");
+#endif
         private readonly Dispatcher ui = Dispatcher.CurrentDispatcher;
         private readonly DispatcherTimer watchdog = new DispatcherTimer();
         private readonly Action<string> receive;
+#if !LUCY_NATIVE
         private Process engine;
+#endif
         private dynamic sapi;
         private long ticket;
         private bool disposed;
         internal string Speaker = Lang.Primary;
         internal bool Duplex;
+#if !LUCY_NATIVE
         internal bool Ready { get { return File.Exists(Python) && File.Exists(Path.Combine(Root, "models", "ready")); } }
+#endif
         internal bool Active { get; private set; }
+#if !LUCY_NATIVE
         // Optional Level-1 planner: when the user created models\llm.json for a local server, or (1.0) turned on
         // an external brain (Program keeps ExternalBrain in step with %APPDATA%\LucyAI\brain.json).
         internal bool Planner { get { return Ready && (ExternalBrain || File.Exists(Path.Combine(Root, "models", "llm.json"))); } }
+#endif
         internal bool ExternalBrain;
         // brain.py may take up to 80 s with an external brain (its timeout, then the local fallback).
         // 1.0.1: these are only the first wait: brain.py reports its own budget ("brain eta"), and the
@@ -85,11 +93,14 @@ namespace LucyAI
             watchdog.Interval = TimeSpan.FromSeconds(45);
             watchdog.Tick += delegate {
                 Stop();
+#if !LUCY_NATIVE
                 CloseProcess(ref engine);
+#endif
                 receive("error timeout");
             };
         }
 
+#if !LUCY_NATIVE
         private static void CloseProcess(ref Process process)
         {
             if (process == null) return;
@@ -100,11 +111,13 @@ namespace LucyAI
             process = null;
         }
 
+#endif
         internal void ResetLanguage()
         {
             sapi = null;
         }
 
+#if !LUCY_NATIVE
         private void StartEngine()
         {
             if (engine != null && !engine.HasExited) return;
@@ -138,17 +151,23 @@ namespace LucyAI
             engine.BeginOutputReadLine();
         }
 
+#endif
         internal void Stop()
         {
             ticket++;
             Active = false;
             watchdog.Stop();
+#if !LUCY_NATIVE
             try { if (engine != null && !engine.HasExited) engine.StandardInput.WriteLine("stop"); }
             catch (Exception) { CloseProcess(ref engine); }
+#else
+            CancelNative();
+#endif
             try { if (sapi != null) sapi.Speak("", 3); }
             catch (Exception) { sapi = null; }
         }
 
+#if !LUCY_NATIVE
         internal void Listen() { Send("listen"); }
 
         // Replies with "plan <base64 json>" or "plan-none"; the worker never acts on the PC.
@@ -178,6 +197,7 @@ namespace LucyAI
             Send("see " + Capture64(png, lang, question), ExternalBrain ? ExternalThinkSeconds : ThinkSeconds);
         }
 
+#endif
         // Background writing (voice\brain.py compose): request is the JSON {"kind":"email"|"table"|"text",...}.
         // Runs in its own short-lived worker, so it never stops listening or speaking. done gets exactly once
         // "composed <base64 json>" or "compose-none <no-model|invalid|timeout|refused>", on the caller's
@@ -192,6 +212,7 @@ namespace LucyAI
             }, System.Threading.Tasks.TaskScheduler.Default);
         }
 
+#if !LUCY_NATIVE
         internal static System.Threading.Tasks.Task<string> ComposeAsync(string request)
         {
             return System.Threading.Tasks.Task.Run(delegate {
@@ -261,15 +282,18 @@ namespace LucyAI
             catch (Exception) { CloseProcess(ref engine); Stop(); receive("error process"); }
         }
 
+#endif
         internal void Speak(string sentence, bool conversation)
         {
             if (Speaker == "mute") return;
+#if !LUCY_NATIVE
             if (Ready)
             {
                 string mode = conversation && Duplex ? "duplex" : "speak";
                 Send(mode + " " + Speaker + " " + Convert.ToBase64String(Encoding.UTF8.GetBytes(sentence)));
                 return;
             }
+#endif
             // Optional local Windows voice. SVSFIsNotXML keeps UI labels plain text.
             try
             {
@@ -291,7 +315,9 @@ namespace LucyAI
         {
             disposed = true;
             Stop();
+#if !LUCY_NATIVE
             CloseProcess(ref engine);
+#endif
         }
     }
 }

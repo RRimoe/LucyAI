@@ -240,7 +240,7 @@ namespace LucyAI
         }
 
         private static readonly object Gate = new object();
-        private static Process running;
+        private static Process running = null;
 
         // Ctrl+Alt+X: the running web worker, if any, stops at once.
         internal static void Cancel()
@@ -264,6 +264,7 @@ namespace LucyAI
 
         private static string Worker(string request)
         {
+#if !LUCY_NATIVE
             string python = Path.Combine(Voice.Root, @".voice\Scripts\python.exe");
             if (!File.Exists(python)) return "web-none python";
             var info = new ProcessStartInfo(python, @"-I -u voice\worker.py --web") {
@@ -292,6 +293,9 @@ namespace LucyAI
                 catch (Exception) { }
                 if (process != null) process.Dispose();
             }
+#else
+            return "web-none disabled";
+#endif
         }
 
         // The JSON object of a "web <base64>" reply, or null.
