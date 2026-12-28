@@ -125,6 +125,12 @@ namespace LucyAI
             return intent;
         }
 
+        // A missing or ambiguous target must not be handed back to the classic chain parser.
+        internal static List<Intent> Chain(string text, Intent intent)
+        {
+            return intent.Kind == "clarify" ? null : Intent.Split(text);
+        }
+
         internal static bool Standalone(Intent intent)
         {
             return intent.Kind == "help" || intent.Kind == "clock" || intent.Kind == "status" || intent.Kind == "clarify";

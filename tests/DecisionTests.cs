@@ -20,6 +20,8 @@ namespace LucyAI
                 var off = DecisionRouter.Parse(row[2], false);
                 check(old.Kind == off.Kind && old.Argument == off.Argument, "decision: disabled preserves intent");
             }
+            check(Route("apri Chrome oppure Firefox e copia", true) == "clarify" &&
+                  Route("open Chrome or Firefox then copy", true) == "clarify", "decision: ambiguous first step stops a chain");
             var settings = Settings.Parse("{}");
             check(settings.DecisionMode == "rules" && Settings.Parse("{\"decisionMode\":\"bad\"}").DecisionMode == "rules",
                 "decision: opt-in shadow only");
@@ -68,6 +70,31 @@ namespace LucyAI
                 DecisionResult.Read("[[\"open\",1]]", new[] { open }).Reason == "target", "decision: never invent targets");
             using (var missing = new OnnxDecisionEngine(".", "missing-lucy-python"))
                 check(missing.Decide("test", choices, CancellationToken.None).Abstained, "decision: missing runtime safe");
+            var delayed = new DelayedEngine();
+            var shadow = new DecisionShadow(delayed);
+            shadow.Observe("could you lower the volume", All);
+            check(delayed.Started.Wait(3000), "decision: async shadow started");
+            shadow.Observe("turn up the volume", All);
+            shadow.Stop();
+            check(delayed.Closed.Wait(3000) && delayed.Calls == 1 && shadow.Last == "—",
+                "decision: stop discards late results, no second request queued");
+            delayed.Started.Dispose();
+            delayed.Closed.Dispose();
+        }
+
+        private sealed class DelayedEngine : IDecisionEngine
+        {
+            internal readonly ManualResetEventSlim Started = new ManualResetEventSlim();
+            internal readonly ManualResetEventSlim Closed = new ManualResetEventSlim();
+            internal int Calls;
+            public DecisionResult Decide(string text, Capability[] allowed, CancellationToken cancel)
+            {
+                Interlocked.Increment(ref Calls);
+                Started.Set();
+                cancel.WaitHandle.WaitOne(5000);
+                return new DecisionResult("late");
+            }
+            public void Dispose() { Closed.Set(); }
         }
 
         private static string Id(Intent intent)
@@ -78,7 +105,7 @@ namespace LucyAI
         private static string Route(string text, bool enabled)
         {
             Intent intent = DecisionRouter.Parse(text, enabled);
-            return Intent.Split(text) == null ? Id(intent) : "compound";
+            return DecisionRouter.Chain(text, intent) == null ? Id(intent) : "compound";
         }
 
         private static string[][] Corpus()

@@ -37,12 +37,14 @@ namespace LucyAI
             decisionOff.Checked = !Routing;
             decisionRules.Text = Lang.T("Regole locali", "Local rules");
             decisionRules.Checked = settings.DecisionMode == "rules";
-            decisionShadow.Text = Lang.T("Regole + ONNX in prova (senza eseguire)", "Rules + ONNX shadow (no execution)");
+            decisionShadow.Text = Lang.T("Regole + ONNX in prova (Lucy resta attiva)", "Rules + ONNX shadow (Lucy stays active)");
             decisionShadow.Checked = settings.DecisionMode == "shadow";
             decisionShadow.Enabled = OnnxDecisionEngine.Installed(Voice.Root);
             decisionLast.Visible = decisionShadow.Checked;
             decisionLast.Text = Lang.T("Ultima stima: ", "Last estimate: ") + shadow.Last;
-            decisionInstall.Text = Lang.T("Installa ONNX locale (~138 MB)", "Install local ONNX (~138 MB)");
+            decisionInstall.Text = voice.Ready
+                ? Lang.T("Installa ONNX locale (~138 MB)", "Install local ONNX (~138 MB)")
+                : Lang.T("Installa ONNX locale e voce offline…", "Install local ONNX and offline speech…");
         }
 
         private Capability[] Capabilities()

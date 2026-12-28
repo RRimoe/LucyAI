@@ -639,7 +639,7 @@ namespace LucyAI
             }
             StopGuide();
             told = null; // A new request: the last instruction is no longer what "fallo tu" means.
-            var chain = Intent.Split(heard);
+            var chain = DecisionRouter.Chain(heard, intent);
             if (chain != null) { StartCompound(chain, heard); return; }
             // 1.0: "apri Excel e crea una tabella…": open first, then the model plans the rest in the new app.
             if (voice.Planner && (intent.Kind == "open" || intent.Kind == "switch"))
