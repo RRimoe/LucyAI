@@ -15,7 +15,7 @@ namespace LucyAI
                 check(NativeBrain.Endpoint(url) == null, "native: reject unsafe endpoint");
             string attack = MiniJson.Write(MiniJson.Map("action", "invoke", "target", "a"));
             var reply = Json.Flat(Encoding.UTF8.GetString(Convert.FromBase64String(NativeBrain.Answer(attack).Substring(5))));
-            check(reply["action"] == "done" && reply["say"] == attack && !reply.ContainsKey("target"),
+            check(reply["action"] == "answer" && reply["say"] == attack && !reply.ContainsKey("target"),
                 "native: generated instructions stay text");
             check(NativeBrain.Answer(" ") == "plan-none invalid", "native: empty model response");
             string dir = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));

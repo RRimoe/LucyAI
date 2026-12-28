@@ -1,15 +1,64 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Text;
 using System.Threading;
+using Map = System.Collections.Generic.IDictionary<string, object>;
 
 namespace LucyAI
 {
-    // Optional OpenAI-compatible llama.cpp server. Only text can come back to the planner.
+    // Optional OpenAI-compatible llama.cpp server on this PC. It answers conversation, proposes the next
+    // step of a task (NativePlan) and writes drafts (NativeCompose). Every reply is validated here and the
+    // plans pass the mode gate and the confirmations in Program: nothing in this file touches the desktop.
     internal static class NativeBrain
     {
+        internal const int BudgetMin = 20, BudgetMax = 150, ColdStart = 15, ComposeBudget = 115,
+            PlanTokens = 160, TaskTokens = 400, ChatTokens = 128;
+
+        internal sealed class Server
+        {
+            internal Uri Url;
+            internal string Model;
+            internal int Ctx = LocalModel.DefaultCtx;
+            internal bool Gpu;
+        }
+
+        // What the server did since Lucy started: measured speed, cached instructions, schema support.
+        private sealed class State
+        {
+            internal double Prompt, Predicted;
+            internal string Cached;
+            internal bool Answered, Measured, NoSchema;
+        }
+
+        private static readonly object Sync = new object();
+        private static readonly Dictionary<string, State> States = new Dictionary<string, State>();
+
+        private static State Of(Server server)
+        {
+            lock (Sync)
+            {
+                State state;
+                if (!States.TryGetValue(server.Url.AbsoluteUri, out state))
+                    States[server.Url.AbsoluteUri] = state = new State {
+                        Prompt = server.Gpu ? 400 : 45, Predicted = server.Gpu ? 30 : 6 // Guesses until the first reply.
+                    };
+                return state;
+            }
+        }
+
+        // The server was stopped: the next request waits for the weights again. The measured speed stays.
+        internal static void Forget()
+        {
+            lock (Sync) foreach (var state in States.Values) { state.Answered = false; state.Cached = null; }
+        }
+
+        internal static bool SchemaAccepted(Server server) { lock (Sync) return !Of(server).NoSchema; }
+
         internal static string Encode(string text) { return Convert.ToBase64String(Encoding.UTF8.GetBytes(text)); }
 
         internal static Uri Endpoint(string url)
@@ -22,91 +71,288 @@ namespace LucyAI
             return new Uri("http://127.0.0.1:" + port + "/v1/chat/completions");
         }
 
-        private static Uri Config(out string model)
+        internal static Server Load()
         {
-            model = null;
             try
             {
                 var file = new FileInfo(Path.Combine(Voice.Root, "models", "llm.json"));
                 if (!file.Exists || file.Length > Settings.MaxBytes) return null;
-                var map = MiniJson.Parse(File.ReadAllText(file.FullName)) as IDictionary<string, object>;
-                model = MiniJson.Str(map, "model");
+                string json = File.ReadAllText(file.FullName);
+                var map = MiniJson.Parse(json) as Map;
+                string model = MiniJson.Str(map, "model");
                 if (String.IsNullOrWhiteSpace(model) || model.Length > 128) return null;
-                return Endpoint(MiniJson.Str(map, "url"));
+                var url = Endpoint(MiniJson.Str(map, "url"));
+                if (url == null) return null;
+                int ctx = BrainConfig.ContextOf(json);
+                return new Server { Url = url, Model = model, Gpu = BrainConfig.GpuOf(json), Ctx = ctx > 0 ? ctx : LocalModel.DefaultCtx };
             }
             catch (Exception) { return null; }
         }
 
-        internal static bool Configured { get { string model; return Config(out model) != null; } }
+        internal static bool Configured { get { return Load() != null; } }
 
+        // Seconds a plan may take: the instructions not yet cached plus the reply at the measured speed, with
+        // half again as margin; more while the server may still be loading the weights.
+        internal static int Budget(int chars, int cached, int reply, double prompt, double predicted, bool cold)
+        {
+            double seconds = Math.Max(0, chars - cached) / 3.0 / Math.Max(1, prompt) + reply / Math.Max(.5, predicted);
+            return (int)Math.Max(BudgetMin, Math.Min(BudgetMax, Math.Ceiling(seconds * 1.5 + 6 + (cold ? ColdStart : 0))));
+        }
+
+        private static int Budget(Server server, object[] messages, int reply)
+        {
+            var state = Of(server);
+            string system = MiniJson.Str((Map)messages[0], "content");
+            lock (Sync)
+                return Budget(NativePlan.Chars(messages), state.Cached == system ? system.Length : 0, reply,
+                              state.Prompt, state.Predicted, !state.Answered);
+        }
+
+        // Free conversation: words only, never read as a plan even when they look like one.
         internal static string Answer(string content)
         {
-            string text = (content ?? "").Trim();
+            string text = content ?? "";
+            int end = text.LastIndexOf("</think>", StringComparison.Ordinal);
+            text = PlanRequest.Line(end >= 0 ? text.Substring(end + 8) : text, Int32.MaxValue);
             if (text.Length == 0) return "plan-none invalid";
-            if (text.Length > 200) text = text.Substring(0, 199) + "…";
-            // Never interpret generated JSON as instructions or pass through an action or target.
-            return "plan " + Encode(MiniJson.Write(MiniJson.Map("action", "done", "say", text)));
+            if (text.Length > PlanRequest.MaxSay) text = PlanRequest.Line(text, PlanRequest.MaxSay - 1) + "…";
+            return "plan " + Encode(MiniJson.Write(MiniJson.Map("action", "answer", "say", text)));
         }
 
-        internal static string Reply(string json, bool compose, CancellationToken token)
+        // "plan <base64 json>" or "plan-none <no-model|server|timeout|invalid|busy>". eta hears how many seconds
+        // the reply may take, before the model is asked.
+        internal static string Plan(string json, Server server, CancellationToken token, Action<int> eta)
         {
-            string failure = compose ? "compose-none " : "plan-none ";
-            string model;
-            var url = Config(out model);
-            if (url == null) return failure + "no-model";
-            var input = MiniJson.Parse(json) as IDictionary<string, object>;
-            string kind = MiniJson.Str(input, "kind");
-            string prompt = MiniJson.Str(input, "lang") == "en" ? "Reply in English. " : "Rispondi in italiano. ";
-            if (compose)
+            if (server == null) return "plan-none no-model";
+            var request = PlanRequest.Read(json);
+            if (request == null) return "plan-none invalid";
+            int tokens = request.Conversation ? ChatTokens : request.Task ? TaskTokens : PlanTokens;
+            var messages = NativePlan.Fit(request, server.Ctx, tokens).ToList();
+            if (request.Conversation) tokens = ChatTokens; // Fit may have dropped every control.
+            int typical = request.Task ? 110 : 60;
+            int seconds = Budget(server, messages.ToArray(), typical);
+            if (eta != null) eta(seconds);
+            var call = new Call(server, request.Conversation ? "chat" : request.Task ? "task" : "plan", request.Items.Count, seconds);
+            var watch = Stopwatch.StartNew();
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(token))
             {
-                if (kind == "email") prompt += "Return only JSON with kind=email and strings subject and body.";
-                else if (kind == "table") prompt += "Return only JSON with kind=table, columns (string array) and rows (array of arrays).";
-                else return failure + "invalid";
-            }
-            else
-            {
-                // Leave screen elements, tools, paths and memory out of the conversation.
-                json = MiniJson.Str(input, "goal") ?? MiniJson.Str(input, "text");
-                if (String.IsNullOrWhiteSpace(json)) return failure + "invalid";
-                prompt += "Reply as Lucy in plain text, under 200 characters. You cannot see the screen or perform actions.";
-            }
-            byte[] data = Encoding.UTF8.GetBytes(MiniJson.Write(MiniJson.Map("model", model, "stream", false,
-                "max_tokens", compose ? 1024 : 128, "messages", new[] {
-                    MiniJson.Map("role", "system", "content", prompt),
-                    MiniJson.Map("role", "user", "content", json)
-                })));
-            try
-            {
+                limit.CancelAfter(TimeSpan.FromSeconds(seconds));
                 for (int attempt = 0; ; attempt++)
                 {
-                    token.ThrowIfCancellationRequested();
-                    try
-                    {
-                        string content = Post(url, data, token);
-                        if (!compose) return Answer(content);
-                        var draft = MiniJson.Parse(content) as IDictionary<string, object>;
-                        return MiniJson.Str(draft, "kind") == kind ? "composed " + Encode(content) : failure + "invalid";
-                    }
-                    catch (WebException e)
-                    {
-                        using (var response = e.Response as HttpWebResponse)
-                            if (attempt >= 20 || (e.Status != WebExceptionStatus.ConnectFailure &&
-                                (response == null || response.StatusCode != HttpStatusCode.ServiceUnavailable))) throw;
-                        // The managed server may still be loading weights.
-                        token.WaitHandle.WaitOne(500);
-                    }
+                    string content = Ask(call, messages, tokens, request.Conversation ? null : NativePlan.Schema(request), limit.Token);
+                    if (content == null) return "plan-none " + call.Log(call.Error);
+                    if (request.Conversation) { call.Log("ok"); return Answer(content); }
+                    var plan = NativePlan.Validate(content, request);
+                    call.Log(plan == null ? "invalid" : "ok");
+                    if (plan != null) return "plan " + Encode(MiniJson.Write(plan));
+                    double speed;
+                    lock (Sync) speed = Of(server).Predicted;
+                    if (attempt > 0 || seconds - watch.Elapsed.TotalSeconds < Math.Max(6, typical / speed + 2)) return "plan-none invalid";
+                    messages.Add(NativePlan.Message("assistant", PlanRequest.Line(content, 600)));
+                    messages.Add(NativePlan.Message("user", NativePlan.Retry(request)));
                 }
             }
-            catch (Exception) { return failure + (token.IsCancellationRequested ? "timeout" : "invalid"); }
         }
 
-        private static string Post(Uri url, byte[] data, CancellationToken token)
+        // "composed <base64 json>" or "compose-none <reason>": the job then falls back to the user's own words.
+        internal static string Compose(string json, Server server, CancellationToken token)
+        {
+            if (server == null) return "compose-none no-model";
+            var request = ComposeRequest.Read(json);
+            if (request == null) return "compose-none invalid";
+            var messages = request.Messages().ToList();
+            var call = new Call(server, "compose", 0, ComposeBudget);
+            var watch = Stopwatch.StartNew();
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                limit.CancelAfter(TimeSpan.FromSeconds(ComposeBudget));
+                for (int attempt = 0; ; attempt++)
+                {
+                    string content = Ask(call, messages, request.Tokens, request.Schema(), limit.Token);
+                    if (content == null) return "compose-none " + call.Log(call.Error);
+                    bool refused;
+                    var result = request.Validate(content, out refused);
+                    call.Log(refused ? "refused" : result == null ? "invalid" : "ok");
+                    if (refused) return "compose-none refused";
+                    if (result != null) return "composed " + Encode(MiniJson.Write(result));
+                    if (attempt > 0 || watch.Elapsed.TotalSeconds > ComposeBudget - 25) return "compose-none invalid";
+                    messages.Add(NativePlan.Message("assistant", PlanRequest.Line(content, 600)));
+                    messages.Add(NativePlan.Message("user", request.Retry));
+                }
+            }
+        }
+
+        // Loads the weights and caches the task instructions, so the first request does not pay for them.
+        internal static bool Warm(bool english, Server server, CancellationToken token)
+        {
+            if (server == null) return false;
+            var call = new Call(server, "warm", 0, BudgetMax);
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                limit.CancelAfter(TimeSpan.FromSeconds(BudgetMax));
+                bool ok = Ask(call, new[] { (object)NativePlan.Message("system", NativePlan.TaskSystem(english)),
+                    NativePlan.Message("user", NativePlan.Fenced(NativePlan.Fence(), "", new object[0], false)) }, 1, null, limit.Token) != null;
+                call.Log(ok ? "ok" : call.Error);
+                return ok;
+            }
+        }
+
+        // --- transport ------------------------------------------------------------------------------
+
+        private sealed class Call
+        {
+            internal readonly Server Server;
+            internal string Error = "server";
+            internal Map Timings;
+            private readonly string mode;
+            private readonly int elements, budget;
+            private Stopwatch watch = Stopwatch.StartNew();
+
+            internal Call(Server server, string mode, int elements, int budget)
+            {
+                Server = server; this.mode = mode; this.elements = elements; this.budget = budget;
+            }
+
+            // One brain.log line: fixed words and numbers only, never requests, screen names or replies.
+            internal string Log(string outcome)
+            {
+                var line = new StringBuilder(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
+                line.Append("\tmode=").Append(mode).Append("\telements=").Append(elements).Append("\tbudget=").Append(budget);
+                foreach (string key in new[] { "cache_n", "prompt_n", "prompt_ms", "predicted_n", "predicted_ms" })
+                {
+                    double value = Number(Timings, key);
+                    if (value >= 0) line.Append('\t').Append(key).Append('=').Append(Math.Round(value).ToString(CultureInfo.InvariantCulture));
+                }
+                line.Append("\telapsed_ms=").Append(watch.ElapsedMilliseconds).Append("\toutcome=").Append(outcome).Append('\n');
+                watch = Stopwatch.StartNew();
+                Timings = null;
+                if (LogFile != null)
+                    try
+                    {
+                        lock (Sync)
+                        {
+                            Directory.CreateDirectory(Path.GetDirectoryName(LogFile));
+                            var file = new FileInfo(LogFile);
+                            if (file.Exists && file.Length > 262144)
+                            {
+                                File.Delete(LogFile + ".1");
+                                File.Move(LogFile, LogFile + ".1");
+                            }
+                            File.AppendAllText(LogFile, line.ToString(), new UTF8Encoding(false));
+                        }
+                    }
+                    catch (Exception) { } // Measurements are optional.
+                return outcome;
+            }
+        }
+
+        // Tests and measurements point this elsewhere; null writes nothing.
+        internal static string LogFile = Voice.ModelLog;
+
+        private static double Number(Map map, string key)
+        {
+            object value;
+            return map != null && map.TryGetValue(key, out value) && value is double && (double)value >= 0 ? (double)value : -1;
+        }
+
+        // The reply's text, or null with call.Error set. Waits while the server starts and loads the weights.
+        private static string Ask(Call call, IList<object> messages, int tokens, object schema, CancellationToken limit)
+        {
+            var state = Of(call.Server);
+            var refused = Stopwatch.StartNew();
+            while (true)
+            {
+                if (limit.IsCancellationRequested) { call.Error = "timeout"; return null; }
+                bool constrained;
+                lock (Sync) constrained = schema != null && !state.NoSchema;
+                var body = MiniJson.Map("model", call.Server.Model, "stream", false, "temperature", schema == null ? .7 : .1,
+                    "max_tokens", tokens, "cache_prompt", true, "chat_template_kwargs", MiniJson.Map("enable_thinking", false), "messages", messages);
+                if (constrained)
+                    body["response_format"] = MiniJson.Map("type", "json_schema", "json_schema", MiniJson.Map("name", "lucy", "strict", true, "schema", schema));
+                else if (schema != null) body["response_format"] = MiniJson.Map("type", "json_object");
+                try
+                {
+                    var reply = Post(call.Server.Url, Encoding.UTF8.GetBytes(MiniJson.Write(body)), limit);
+                    object value;
+                    var choices = PlanRequest.List(reply, "choices");
+                    string content = choices.Count == 0 ? null : MiniJson.Str(MiniJson.Obj(choices[0] as Map, "message"), "content");
+                    if (content == null) { call.Error = "invalid"; return null; }
+                    call.Timings = reply.TryGetValue("timings", out value) ? value as Map : null;
+                    Learn(state, call.Timings, MiniJson.Str((Map)messages[0], "content"));
+                    return content;
+                }
+                catch (WebException e)
+                {
+                    if (limit.IsCancellationRequested) { call.Error = "timeout"; return null; }
+                    int status = 0;
+                    string said = "";
+                    using (var response = e.Response as HttpWebResponse)
+                        if (response != null)
+                        {
+                            status = (int)response.StatusCode;
+                            if (status == 400) said = Head(response);
+                        }
+                    if (status == 400 && constrained && said.IndexOf("context", StringComparison.OrdinalIgnoreCase) < 0)
+                    {
+                        lock (Sync) state.NoSchema = true; // An older server: plain JSON, checked just the same.
+                        continue;
+                    }
+                    if (status == 503) refused.Restart();
+                    else if (e.Status != WebExceptionStatus.ConnectFailure || refused.Elapsed.TotalSeconds > 25)
+                    {
+                        call.Error = status == 429 ? "busy" : e.Status == WebExceptionStatus.Timeout ? "timeout" : "server";
+                        lock (Sync) { state.Answered = false; state.Cached = null; }
+                        return null;
+                    }
+                    limit.WaitHandle.WaitOne(500);
+                }
+                catch (Exception)
+                {
+                    call.Error = limit.IsCancellationRequested ? "timeout" : "server";
+                    return null;
+                }
+            }
+        }
+
+        private static string Head(HttpWebResponse response)
+        {
+            try
+            {
+                using (var stream = response.GetResponseStream())
+                {
+                    var bytes = new byte[4096];
+                    int length = 0, n;
+                    while (length < bytes.Length && (n = stream.Read(bytes, length, bytes.Length - length)) > 0) length += n;
+                    return Encoding.UTF8.GetString(bytes, 0, length);
+                }
+            }
+            catch (Exception) { return ""; }
+        }
+
+        private static void Learn(State state, Map timings, string system)
+        {
+            double prompt = Number(timings, "prompt_n"), promptMs = Number(timings, "prompt_ms"),
+                predicted = Number(timings, "predicted_n"), predictedMs = Number(timings, "predicted_ms");
+            lock (Sync)
+            {
+                // Short samples say little about the speed.
+                if (prompt >= 64 && promptMs > 0) state.Prompt = Blend(state.Prompt, prompt * 1000 / promptMs, state.Measured);
+                if (predicted >= 8 && predictedMs > 0) state.Predicted = Blend(state.Predicted, predicted * 1000 / predictedMs, state.Measured);
+                state.Measured |= prompt >= 64;
+                state.Answered = true;
+                state.Cached = system;
+            }
+        }
+
+        private static double Blend(double known, double measured, bool before) { return before ? (known + measured) / 2 : measured; }
+
+        private static Map Post(Uri url, byte[] data, CancellationToken token)
         {
             var request = WebRequest.CreateHttp(url);
             request.Method = "POST";
             request.Proxy = null;
             request.AllowAutoRedirect = false;
-            request.Timeout = request.ReadWriteTimeout = 120000;
+            request.Timeout = request.ReadWriteTimeout = (BudgetMax + 10) * 1000; // The caller's token is the real limit.
             request.ContentType = "application/json";
             request.ContentLength = data.Length;
             using (token.Register(request.Abort))
@@ -124,11 +370,7 @@ namespace LucyAI
                         if (buffer.Length + n > 262144) return null;
                         buffer.Write(chunk, 0, n);
                     }
-                    var result = MiniJson.Parse(Encoding.UTF8.GetString(buffer.ToArray())) as IDictionary<string, object>;
-                    object value;
-                    if (result == null || !result.TryGetValue("choices", out value) ||
-                        !(value is List<object> choices) || choices.Count == 0) return null;
-                    return MiniJson.Str(MiniJson.Obj(choices[0] as IDictionary<string, object>, "message"), "content");
+                    return MiniJson.Parse(Encoding.UTF8.GetString(buffer.ToArray())) as Map;
                 }
             }
         }

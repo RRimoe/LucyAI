@@ -315,7 +315,8 @@ namespace LucyAI
             duplexItem.Visible = voice.Ready;
             muteItem.Text = Lang.T("Voce disattivata", "Mute");
             duplexItem.Text = Lang.T("Interrompimi parlando (cuffie)", "Interrupt by speaking (headphones)");
-            duplexItem.Visible = modelLogItem.Visible = false;
+            duplexItem.Visible = false;
+            modelLogItem.Visible = voice.Planner;
             modelsItem.Text = Lang.T("Impostazioni · Modelli…", "Settings · Models…");
             brainMenu.Text = Lang.T("Comandi locali", "Local commands");
             brainSetup.Visible = brainExternal.Visible = false;
@@ -765,6 +766,8 @@ namespace LucyAI
                     Verb verb;
                     if (Actions.FromIntent(intent, out verb)) { Request(verb, intent.Argument); return; }
                     if (intent.Kind == "unknown") SampleUnknown(heard);
+                    // 1.7: something to do in the window becomes a task, one step at a time; the rest is conversation.
+                    if (voice.Planner && ModelRoute.IsTask(heard)) { StartMission(heard, true); return; }
                     if (voice.Planner) { Think(heard, null); return; }
                     Reply(Lang.T("Prova «Cosa puoi fare?». Per la conversazione libera apri Impostazioni · Modelli dal menu vicino all’orologio.",
                                  "Try “What can you do?”. For open-ended chat, go to Settings · Models in the tray menu."));
@@ -894,7 +897,7 @@ namespace LucyAI
             ponderingMission = true;
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"),
                 Lang.T("Passo ", "Step ") + current.Number + "    ·    " + BrainLabel(false), 30);
-            if (!brain.Active) localModel.Start(); // External brain: started only if it fails (BrainMessage).
+            StartModel();
             voice.Think(Facts.Attach(FileOps.WithTools(current.Payload(words, app, snapshot, PlanBudget(true)), settings.Terminal), FactsFor(current.Goal + " " + words))); // speed (1.0.1): smaller on CPU; 1.2 files: the tools a task may use; 1.2 memory: facts
         }
 
@@ -1691,7 +1694,7 @@ namespace LucyAI
         private void WarmBrain()
         {
             if (disposed || brain.Active || !voice.Planner || !localModel.Configured) return;
-            if (!localModel.Start() || warmedStart == localModel.Starts) return;
+            if (!StartModel() || warmedStart == localModel.Starts) return;
             warmedStart = localModel.Starts;
             Voice.Warm(Lang.T("it", "en"));
         }
@@ -1701,7 +1704,7 @@ namespace LucyAI
         private string PlanFailed(string message)
         {
             string reason = message != null && message.StartsWith("plan-none ", StringComparison.Ordinal) ? message.Substring(10).Trim() : "";
-            return Lang.T("Il modello locale non ha risposto. Verifica il server configurato in llm.json.", "No reply from the local model. Check the server in llm.json.");
+            return BrainConfig.PlanFailure(reason, brain.Active) ?? NotUnderstood();
         }
 
         private void OpenLog()
@@ -2023,8 +2026,8 @@ namespace LucyAI
             ponderingAct = mayAct;
             ponderingMission = false;
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"), BrainLabel(false), 30);
-            // Starts llama-server on demand when llm.json configured one; the model waits for it.
-            if (!brain.Active) localModel.Start(); // External brain: started only if it fails (BrainMessage).
+            // Starts llama-server on demand when llm.json configured one; NativeBrain waits for it.
+            StartModel();
             voice.Think(Facts.Attach(Perception.Payload(heard, app, snapshot, PlanBudget(false), heard, Perception.PlanElements), FactsFor(heard))); // speed (1.0.1); 1.2 memory: facts
         }
 
@@ -2843,7 +2846,7 @@ namespace LucyAI
         // own short-lived worker. Null when there is no model or it failed: the job then uses the user's own words.
         private void Compose(string requestJson, Action<string> done)
         {
-            if (Routing && voice.Planner && !brain.Active) localModel.Start();
+            StartModel();
             Voice.Compose(requestJson, delegate(string reply) {
                 string json = null;
                 if (reply != null && reply.StartsWith("composed "))
@@ -3585,7 +3588,7 @@ namespace LucyAI
 
         private void AskWeb(string request, string status)
         {
-            if (Routing && voice.Planner && !brain.Active) localModel.Start();
+            StartModel();
             int generation = ++webGeneration;
             overlay.Message("LUCY", app, status, Web.ReadHost, 4);
             chat.Thinking(true);
@@ -3644,6 +3647,7 @@ namespace LucyAI
             if (modelsWindow != null) modelsWindow.Close();
             if (brainDialog != null) brainDialog.Close();
             voice.Dispose();
+            if (modelIdle != null) modelIdle.Stop();
             localModel.Dispose();
             if (canTalk) Native.UnregisterHotKey(overlay.Handle, TalkKey);
             if (canStop) Native.UnregisterHotKey(overlay.Handle, StopKey);

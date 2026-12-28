@@ -79,28 +79,35 @@ namespace LucyAI
             catch (Exception) { CompleteNative(id, "error microphone"); }
         }
 
+        // The first wait covers reading the request; the model then says how long the reply may take.
         internal void Think(string request)
         {
             long id = BeginNative(ThinkSeconds);
-            inference = new CancellationTokenSource(TimeSpan.FromSeconds(ThinkSeconds - 1));
+            inference = new CancellationTokenSource();
             var token = inference.Token;
-            Task.Run(() => NativeBrain.Reply(request, false, token)).ContinueWith(task =>
+            Action<int> eta = seconds => ui.BeginInvoke(new Action(() => {
+                if (disposed || !Active || id != ticket) return;
+                watchdog.Interval = TimeSpan.FromSeconds(Watchdog(seconds));
+                receive("brain eta " + seconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }));
+            Task.Run(() => NativeBrain.Plan(request, NativeBrain.Load(), token, eta)).ContinueWith(task =>
                 ui.BeginInvoke(new Action(() => CompleteNative(id, task.Status == TaskStatus.RanToCompletion ?
                     task.Result : "plan-none invalid"))), TaskScheduler.Default);
         }
 
         internal static Task<string> ComposeAsync(string request)
         {
-            return Task.Run(() => {
-                using (var limit = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
-                    return NativeBrain.Reply(request, true, limit.Token);
-            });
+            return Task.Run(() => NativeBrain.Compose(request, NativeBrain.Load(), CancellationToken.None));
+        }
+
+        internal static void Warm(string lang)
+        {
+            Task.Run(() => NativeBrain.Warm(lang == "en", NativeBrain.Load(), CancellationToken.None));
         }
 
         // Native preview uses Windows OCR and a text-only local model. No external providers.
         internal void Read(string png, string lang) { receive("ocr-none"); }
         internal void See(string png, string lang, string question) { receive("seen-none"); }
         internal void Probe(string url, string model, string key) { receive("probe-none invalid"); }
-        internal static void Warm(string lang) { }
     }
 }
