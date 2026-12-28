@@ -39,6 +39,8 @@ param(
     [switch]$NoLaunch,
     # Advanced: skip uv and use an existing .voice or a Python 3.12/3.11/3.13 from the py launcher.
     [switch]$SystemPython,
+    # Resume in the existing private 3.12 environment without running uv or replacing .voice.
+    [switch]$PrivatePip,
     # Optional local language model only ("Installa.cmd modello"): llama.cpp + one Qwen GGUF, 1.3 to 6 GB.
     [switch]$Llm,
     # With -Llm: force a profile instead of choosing from the PC's memory.
@@ -80,7 +82,7 @@ if ($Vision) { $Llm = [switch]$true }
 
 $script:StepIndex = 0
 $script:StepCount = 5
-if ($VoiceOnly -or $Llm -or $Ocr) { $script:StepCount = 2 }
+if ($VoiceOnly -or $Llm -or $Ocr -or $Decision) { $script:StepCount = 2 }
 
 function Write-Step([string]$En, [string]$It) {
     $script:StepIndex++
@@ -428,6 +430,10 @@ function Install-VoiceWithUv {
         return $false
     }
     $info = Get-PythonInfo $VenvPython @()
+    if (-not $info -and (Test-Path -LiteralPath $VenvPython)) {
+        throw (New-Failure 'Cannot run the existing .voice interpreter. The environment was preserved.' `
+            'Non riesco ad avviare Python in .voice. Ho conservato l''ambiente esistente.')
+    }
     if (-not ((Test-Supported $info) -and (Test-UnderFolder $info.Base $PrivatePython))) {
         Remove-Venv
         Assert-Tool $uv @('venv', $VoiceDir, '--python', $PythonVersion, '--python-preference', 'only-managed') `
@@ -459,6 +465,43 @@ function Find-FallbackPython {
         if (Test-Supported $info) { return $version }
     }
     return $null
+}
+
+# Only an explicitly selected recovery may bootstrap pip in an existing private venv.
+# Check the running interpreter itself, including its prefix, before writing packages.
+function Initialize-PrivatePip {
+    if (-not (Test-Path -LiteralPath $VenvPython -PathType Leaf)) {
+        throw (New-Failure 'Private Python missing. Run the normal installer first.' `
+            'Python privato assente. Esegui prima l''installazione normale.')
+    }
+    $code = @'
+import pathlib, sys
+voice, base = (pathlib.Path(p).resolve() for p in sys.argv[1:])
+ok = (sys.version_info[:2] == (3, 12) and sys.maxsize > 2**32
+      and pathlib.Path(sys.prefix).resolve() == voice
+      and pathlib.Path(sys.base_prefix).resolve().is_relative_to(base)
+      and sys.prefix != sys.base_prefix)
+sys.exit(0 if ok else 1)
+'@
+    foreach ($folder in @($VoiceDir, $PrivatePython)) {
+        if ((Get-Item -LiteralPath $folder -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw (New-Failure 'Cannot resume in linked folders.' 'Non posso riprendere in cartelle collegate.')
+        }
+    }
+    Assert-Tool $VenvPython @('-I', '-c', $code, $VoiceDir, $PrivatePython) `
+        'Expected this folder''s private Python 3.12 x64 venv. No packages changed.' `
+        'Serve Python privato 3.12 x64 in .voice di questa cartella. Nessun pacchetto modificato.'
+    if (-not (Get-ToolOutput $VenvPython @('-I', '-m', 'pip', '--version'))) {
+        Assert-Tool $VenvPython @('-I', '-m', 'ensurepip') `
+            'Could not initialize pip in .voice.' 'Impossibile inizializzare pip in .voice.'
+    }
+}
+
+function Install-LockedPackages([string]$Lock, [string]$Target = '') {
+    $arguments = @('-I', '-m', 'pip', 'install', '--disable-pip-version-check',
+        '--only-binary=:all:', '--require-hashes', '-r', $Lock)
+    if ($Target) { $arguments += @('--no-deps', '--upgrade', '--target', $Target) }
+    Assert-Tool $VenvPython $arguments 'Verified package installation failed.' 'Installazione pacchetti verificati non riuscita.'
 }
 
 function Install-VoiceWithSystemPython {
@@ -494,7 +537,10 @@ function Install-VoiceWithSystemPython {
 function Install-Voice {
     Write-Info 'English and Italian offline speech: about 1 GB to download, about 3 GB on disk.' `
         'Voce offline italiana e inglese: circa 1 GB da scaricare, circa 3 GB su disco.'
-    if ($SystemPython) {
+    if ($PrivatePip) {
+        Install-LockedPackages (Get-VoiceLock)
+    }
+    elseif ($SystemPython) {
         Install-VoiceWithSystemPython
     }
     elseif (-not @(Install-VoiceWithUv)[-1]) {
@@ -576,6 +622,9 @@ function Install-Ocr {
             "L'OCR lavora insieme alla voce offline: installo prima la voce."
         Install-Voice
     }
+    elseif ($PrivatePip) {
+        Install-LockedPackages (Get-VoiceLock)
+    }
     elseif ($SystemPython) {
         Install-VoiceWithSystemPython
     }
@@ -612,18 +661,29 @@ function Invoke-Install {
     Write-Step 'Checking Windows' 'Controllo Windows'
     Test-System
     Initialize-Network
+    if ($PrivatePip) {
+        Write-Info 'Resume with pip inside .voice.' 'Riprendo con pip dentro .voice.'
+        Initialize-PrivatePip
+    }
 
     if ($Decision) {
         Write-Step 'Local decision encoder' 'Motore decisionale locale'
         if (-not (Test-Path -LiteralPath $VenvPython) -or -not (Test-Path -LiteralPath (Join-Path $Root 'models\ready'))) {
             Install-Voice
         }
-        $uv = @(Install-Uv)[-1]
-        Set-UvEnvironment
         # Keep the optional local tokenizer separate: voice/ocr sync must not remove it.
-        Assert-Tool $uv @('pip', 'install', '--python', $VenvPython, '--target', (Join-Path $Root 'tools\decision'),
-            '--no-deps', '--require-hashes', '--only-binary', ':all:', '-r', (Join-Path $Root 'voice\requirements-decision-windows.lock')) `
-            'Tokenizer installation failed.' 'Installazione del tokenizer non riuscita.'
+        $lock = Join-Path $Root 'voice\requirements-decision-windows.lock'
+        $target = Join-Path $Root 'tools\decision'
+        if ($PrivatePip -or $SystemPython) {
+            Install-LockedPackages $lock $target
+        }
+        else {
+            $uv = @(Install-Uv)[-1]
+            Set-UvEnvironment
+            Assert-Tool $uv @('pip', 'install', '--python', $VenvPython, '--target', $target,
+                '--no-deps', '--require-hashes', '--only-binary', ':all:', '-r', $lock) `
+                'Tokenizer installation failed.' 'Installazione del tokenizer non riuscita.'
+        }
         Assert-Tool $VenvPython @('-I', (Join-Path $Root 'voice\decision.py'), '--install') `
             'Decision encoder setup failed.' 'Installazione del motore decisionale non riuscita.'
         Write-Info 'Ready. Choose Brain > Decision Engine > Rules + ONNX.' 'Pronto. Scegli Cervello > Decision Engine > Regole + ONNX.'
@@ -709,6 +769,10 @@ function Invoke-Install {
     return $result
 }
 
+if ($PrivatePip -and ($SystemPython -or $SkipVoice)) {
+    Write-Host '-PrivatePip requires the existing private .voice environment.' -ForegroundColor Red
+    exit 1
+}
 if ($VoiceOnly -and $SkipVoice) {
     Write-Host '-VoiceOnly and -SkipVoice cannot be used together.' -ForegroundColor Red
     exit 1
