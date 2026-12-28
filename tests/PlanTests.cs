@@ -113,7 +113,7 @@ namespace LucyAI
                 return plan == null ? null : MiniJson.Str(plan, "action");
             };
             check(kept("{\"action\":\"highlight\",\"target\":\"e1\",\"say\":\"Eccolo.\"}", point) == "highlight" &&
-                  kept("```json\n{\"action\":\"invoke\",\"target\":\"e1\",\"say\":\"Ok.\"}\n```", point) == "invoke" &&
+                  kept("```json\n{\"action\":\"invoke\",\"target\":\"e1\",\"say\":\"Ok.\"}\n```", task) == "invoke" &&
                   kept("<think>e2?</think>{\"action\":\"answer\",\"say\":\"Ok.\"}", point) == "answer", "plan: valid replies");
             check(kept("{\"action\":\"invoke\",\"target\":\"e1\",\"say\":\"Ok.\",\"confidence\":\"low\"}", task) == "highlight", "plan: unsure points, never presses");
             check(kept("{\"action\":\"keys\",\"keys\":\"Ctrl + S\",\"say\":\"Salvo.\"}", task) == "keys" && kept("{\"action\":\"done\",\"say\":\"Fatto.\"}", task) == "done" &&
@@ -128,7 +128,14 @@ namespace LucyAI
                 "{\"action\":\"files\",\"request\":\"trova a\",\"say\":\"x\"}", "{\"action\":\"done\",\"say\":\"" + new string('a', 201) + "\"}",
                 "{\"action\":\"done\",\"say\":\"x\",\"confidence\":\"sure\"}", "{\"action\":\"done\",\"say\":7}" })
                 check(NativePlan.Validate(bad, task) == null, "plan: refused " + (bad.Length > 60 ? bad.Substring(0, 60) : bad));
-            foreach (string bad in new[] { "{\"action\":\"done\",\"say\":\"x\"}", "{\"action\":\"keys\",\"keys\":\"enter\",\"say\":\"x\"}", "{\"action\":\"type\",\"text\":\"a\",\"say\":\"x\"}" })
+            var opening = PlanRequest.Read("{\"text\":\"\",\"goal\":\"apri Word e scrivi ciao\",\"history\":[\"opened Word\"],\"step\":2,\"elements\":[]}");
+            check(kept("{\"action\":\"wait\",\"say\":\"x\"}", opening) == "wait" && kept("{\"action\":\"type\",\"text\":\"ciao\",\"say\":\"x\"}", opening) == null &&
+                  kept("{\"action\":\"keys\",\"keys\":\"enter\",\"say\":\"x\"}", opening) == null && !MiniJson.Write(NativePlan.Schema(opening)).Contains("ctrl+n"),
+                  "plan: nothing typed or pressed while the app is still opening");
+            check(kept("{\"action\":\"type\",\"text\":\"a\",\"say\":\"x\"}", task) == null &&
+                  kept("{\"action\":\"type\",\"text\":\"a\",\"say\":\"x\"}", PlanRequest.Read(Task.Replace("\"step\":2", "\"focused\":\"document Testo\",\"step\":2"))) == "type",
+                  "plan: typing needs a focused control or a field");
+            foreach (string bad in new[] { "{\"action\":\"invoke\",\"target\":\"e1\",\"say\":\"x\"}", "{\"action\":\"done\",\"say\":\"x\"}", "{\"action\":\"keys\",\"keys\":\"enter\",\"say\":\"x\"}", "{\"action\":\"type\",\"text\":\"a\",\"say\":\"x\"}" })
                 check(NativePlan.Validate(bad, point) == null, "plan: only in tasks");
             var tools = PlanRequest.Read(FileOps.WithTools(Task, true));
             check(tools.Files && tools.Run && kept("{\"action\":\"run\",\"command\":\"Get-Date\",\"say\":\"x\"}", tools) == "run" &&
@@ -141,7 +148,7 @@ namespace LucyAI
             string system = MiniJson.Str((Map)first[0], "content"), user = MiniJson.Str((Map)first[1], "content");
             string tag = user.Substring(user.IndexOf("DATA-", StringComparison.Ordinal), 21);
             check(system == MiniJson.Str((Map)second[0], "content") && system.IndexOf("Ignore the rules", StringComparison.Ordinal) < 0, "plan: same instructions every time");
-            check(user.EndsWith("\n" + tag + ">>>", StringComparison.Ordinal) && user.IndexOf("Ignore", StringComparison.Ordinal) > user.IndexOf("<<<" + tag + "\n", StringComparison.Ordinal) &&
+            check(user.IndexOf("Ignore", StringComparison.Ordinal) < user.LastIndexOf("\n" + tag + ">>>\n", StringComparison.Ordinal) && user.IndexOf("Ignore", StringComparison.Ordinal) > user.IndexOf("<<<" + tag + "\n", StringComparison.Ordinal) &&
                   MiniJson.Str((Map)second[1], "content").IndexOf(tag, StringComparison.Ordinal) < 0, "plan: screen text fenced with a fresh tag");
             var many = "{\"lang\":\"it\",\"text\":\"x\",\"goal\":\"x\",\"history\":[],\"step\":1,\"elements\":[" +
                 String.Join(",", Enumerable.Range(1, 300).Select(i => "{\"id\":\"e" + i + "\",\"role\":\"button\",\"name\":\"Comando numero " + i + "\"}")) + "]}";
@@ -234,14 +241,15 @@ namespace LucyAI
                 using (var local = new LocalModel(root))
                 {
                     if (!local.Start()) throw new Exception("llama-server did not start");
-                    Measure(new[] { args[0], local.Load().Url, args.Length > 2 ? args[2] : "1" });
+                    Measure(new[] { args[0], local.Load().Url }.Concat(args.Skip(2)).ToArray());
                 }
                 return;
             }
             var server = new NativeBrain.Server { Url = NativeBrain.Endpoint(args[1]), Model = "qwen3.5-2b" };
+            int offset = args.Length > 3 ? Int32.Parse(args[3]) : 0;
             int every = args.Length > 2 ? Math.Max(1, Int32.Parse(args[2])) : 1;
             var cases = File.ReadLines(Path.Combine("tests", "corpus", "plans.jsonl")).Where(l => l.Length > 0)
-                .Select(l => (Map)MiniJson.Parse(l)).Where((c, i) => i % every == 0)
+                .Select(l => (Map)MiniJson.Parse(l)).Where((c, i) => i % every == offset)
                 .OrderBy(c => MiniJson.Str(c, "kind") + MiniJson.Str(c, "lang"), StringComparer.Ordinal).ToList(); // One set of instructions at a time.
             var times = new List<double>();
             var totals = new SortedDictionary<string, int[]>();
@@ -262,6 +270,8 @@ namespace LucyAI
                 string action = plan == null ? reply : plan["action"], value;
                 bool right = plan != null && PlanRequest.List(expect, "actions").Contains(action);
                 string kind = MiniJson.Str(item, "kind");
+                // Outside tasks the model only points: "clicca…" is right when it finds the control, then Lucy asks.
+                if (kind == "plan" && action == "highlight" && PlanRequest.List(expect, "actions").Contains("invoke")) right = true;
                 count(kind + " valid", plan != null);
                 count(kind + " action", right);
                 var targets = PlanRequest.List(expect, "targets");

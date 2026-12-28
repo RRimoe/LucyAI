@@ -31,6 +31,7 @@ namespace LucyAI
         internal uint Pid;
         internal string App = "";
         internal Element Element;      // Invoke: a control from the snapshot of Window.
+        internal bool Ask;             // The model chose the control from other words: the user confirms it first.
         internal string Label = "";    // What the user hears: control, app or shortcut name.
         internal string Launch = "";   // Open: a Start Menu .lnk or a fixed packaged-app id, never typed text.
         internal IntPtr Destination;   // Switch / Focus.

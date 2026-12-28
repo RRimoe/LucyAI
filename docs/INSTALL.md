@@ -34,7 +34,7 @@ Le preferenze restano in `%APPDATA%\LucyAI\native-settings.json`. Memoria, proce
 
 ## Per sviluppatori
 
-`bin\Tests.exe --plans <cartella vuota> 3` scarica Qwen, lo avvia e misura il pianificatore su un caso ogni tre di `tests/corpus/plans.jsonl`. Al posto della cartella puoi indicare un server locale, per esempio `http://127.0.0.1:8080/v1`. Il flusso GitHub **LucyAI Planner** ripete la misura quando cambia il pianificatore.
+`bin\Tests.exe --plans <cartella vuota> 3 1` scarica Qwen, lo avvia e misura il pianificatore su un caso ogni tre, dal secondo, di `tests/corpus/plans.jsonl`. Al posto della cartella puoi indicare un server locale, per esempio `http://127.0.0.1:8080/v1`. Il flusso GitHub **LucyAI Planner** ripete la misura quando cambia il pianificatore.
 
 I test automatici comprendono un server MCP simulato in memoria. Dopo la compilazione puoi ripeterli con `bin\Tests.exe --learn`. L’opzione esplicita `bin\Tests.exe --learn --live` invia anche la ricerca di prova «Excel pivot table» a Microsoft. Il test di rete è escluso dalla suite automatica.
 

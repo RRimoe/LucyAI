@@ -1801,7 +1801,7 @@ namespace LucyAI
         // effective: the user's mode, or Act for a task the user handed over with "fallo tu".
         private void Propose(Plan plan, string lead, Mode effective)
         {
-            var gate = Actions.Decide(effective, plan.Verb, Actions.Sensitive(plan));
+            var gate = Actions.Decide(effective, plan.Verb, plan.Ask || Actions.Sensitive(plan));
             plan.Mode = effective;
             switch (gate)
             {
@@ -2066,10 +2066,14 @@ namespace LucyAI
             // the same gate as spoken commands. Everything else is downgraded to pointing. A task the
             // user handed over ("fallo tu") presses each step, still through the Act mode gate.
             bool hands = step && mission.Hands && mode != Mode.Observe && !Unsure(plan); // 1.1 brain: never act when unsure
-            if (hands || (action == "invoke" && ponderingAct && mode == Mode.Act))
+            // 1.7: "clicca…" with words that name no control: the model says which one it could be and Lucy asks
+            // before pressing it. The model itself cannot choose between showing and pressing there.
+            bool guess = !step && ponderingAct && mode == Mode.Act && !Unsure(plan);
+            if (hands || guess || (action == "invoke" && ponderingAct && mode == Mode.Act))
             {
                 var invoke = NewPlan(Verb.Invoke, element.Name);
                 invoke.Element = element;
+                invoke.Ask = guess;
                 if (step) mission.Begin("pressed", element);
                 Propose(invoke, say, hands ? Mode.Act : mode);
                 return;

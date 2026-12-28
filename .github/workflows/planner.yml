@@ -21,5 +21,8 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
-      - run: bin\Tests.exe --plans "%RUNNER_TEMP%\qwen" 3
+      - run: bin\Tests.exe --plans "%RUNNER_TEMP%\qwen" 3 0
+        shell: cmd
+      # Cases never looked at while adjusting the prompts.
+      - run: bin\Tests.exe --plans "%RUNNER_TEMP%\qwen" 3 1
         shell: cmd
