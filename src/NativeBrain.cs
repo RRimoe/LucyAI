@@ -125,10 +125,18 @@ namespace LucyAI
         {
             if (server == null) return "plan-none no-model";
             var request = PlanRequest.Read(json);
-            if (request == null) return "plan-none invalid";
-            if (request.Opening)
-                return "plan " + Encode(MiniJson.Write(MiniJson.Map("action", "wait", "say",
-                    request.English ? "The app is opening, one moment." : "L’app si sta aprendo, un attimo.")));
+            return request == null ? "plan-none invalid" : request.Opening ? Wait(request) : Plan(request, server, token, eta);
+        }
+
+        internal static string Wait(PlanRequest request)
+        {
+            return "plan " + Encode(MiniJson.Write(MiniJson.Map("action", "wait", "say",
+                request.English ? "The app is opening, one moment." : "L’app si sta aprendo, un attimo.")));
+        }
+
+        internal static string Plan(PlanRequest request, Server server, CancellationToken token, Action<int> eta)
+        {
+            if (server == null) return "plan-none no-model";
             int tokens = request.Conversation ? ChatTokens : request.Task ? TaskTokens : PlanTokens;
             var messages = NativePlan.Fit(request, server.Ctx, tokens).ToList();
             if (request.Conversation) tokens = ChatTokens; // Fit may have dropped every control.
@@ -202,7 +210,7 @@ namespace LucyAI
 
         // --- transport ------------------------------------------------------------------------------
 
-        private sealed class Call
+        internal sealed class Call
         {
             internal readonly Server Server;
             internal string Error = "server";
@@ -252,7 +260,7 @@ namespace LucyAI
         // Tests and measurements point this elsewhere; null writes nothing.
         internal static string LogFile = Voice.ModelLog;
 
-        private static double Number(Map map, string key)
+        internal static double Number(Map map, string key)
         {
             object value;
             return map != null && map.TryGetValue(key, out value) && value is double && (double)value >= 0 ? (double)value : -1;
@@ -349,7 +357,7 @@ namespace LucyAI
 
         private static double Blend(double known, double measured, bool before) { return before ? (known + measured) / 2 : measured; }
 
-        private static Map Post(Uri url, byte[] data, CancellationToken token)
+        internal static Map Post(Uri url, byte[] data, CancellationToken token)
         {
             var request = WebRequest.CreateHttp(url);
             request.Method = "POST";

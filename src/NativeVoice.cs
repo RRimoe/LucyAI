@@ -23,7 +23,8 @@ namespace LucyAI
         }
 
         internal bool Ready { get { return Recognizer() != null; } }
-        internal bool Planner { get { return NativeBrain.Configured; } }
+        internal bool Planner { get { return NativeDecision.Configured || NativeBrain.Configured; } }
+        internal Func<bool> StartWords; // Starts the language model (desktop thread) when a step needs its words.
 
         private void CancelNative()
         {
@@ -90,7 +91,12 @@ namespace LucyAI
                 watchdog.Interval = TimeSpan.FromSeconds(Watchdog(seconds));
                 receive("brain eta " + seconds.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }));
-            Task.Run(() => NativeBrain.Plan(request, NativeBrain.Load(), token, eta)).ContinueWith(task =>
+            Func<NativeBrain.Server> words = () => {
+                var server = NativeBrain.Load();
+                if (server != null && StartWords != null) ui.Invoke(new Action(() => { if (!token.IsCancellationRequested) StartWords(); }));
+                return server;
+            };
+            Task.Run(() => NativeDecision.Plan(request, NativeDecision.Load(), words, token, eta)).ContinueWith(task =>
                 ui.BeginInvoke(new Action(() => CompleteNative(id, task.Status == TaskStatus.RanToCompletion ?
                     task.Result : "plan-none invalid"))), TaskScheduler.Default);
         }
@@ -102,7 +108,8 @@ namespace LucyAI
 
         internal static void Warm(string lang)
         {
-            Task.Run(() => NativeBrain.Warm(lang == "en", NativeBrain.Load(), CancellationToken.None));
+            Task.Run(() => NativeDecision.Configured ? NativeDecision.Warm(NativeDecision.Load(), CancellationToken.None) :
+                NativeBrain.Warm(lang == "en", NativeBrain.Load(), CancellationToken.None));
         }
 
         // Native preview uses Windows OCR and a text-only local model. No external providers.

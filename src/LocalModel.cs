@@ -24,6 +24,7 @@ namespace LucyAI
     {
         internal string Url, Model, Server, Gguf, Mmproj; // Mmproj: optional vision projector (full path)
         internal int Port, Ctx;
+        internal bool Decision; // 1.7: a decision model reads each question in one batch.
     }
 
     internal sealed class LocalModel : IDisposable
@@ -36,9 +37,11 @@ namespace LucyAI
         private DateTime started = DateTime.MinValue;
         private bool disposed;
 
-        internal LocalModel(string root) { this.root = root; }
+        private readonly string name;
 
-        internal string ConfigPath { get { return Path.Combine(root, @"models\llm.json"); } }
+        internal LocalModel(string root, string name = "llm.json") { this.root = root; this.name = name; }
+
+        internal string ConfigPath { get { return Path.Combine(root, "models", name); } }
 
         // True when llm.json asks Lucy to run the bundled server and both files are present.
         internal bool Configured
@@ -131,6 +134,8 @@ namespace LucyAI
             int size;
             if (ctx != null && Int32.TryParse(ctx, NumberStyles.None, CultureInfo.InvariantCulture, out size))
                 config.Ctx = Math.Max(MinCtx, Math.Min(MaxCtx, size));
+            string kind;
+            config.Decision = values.TryGetValue("kind", out kind) && kind == "decision";
             return config;
         }
 
@@ -167,6 +172,7 @@ namespace LucyAI
                 "--port", config.Port.ToString(CultureInfo.InvariantCulture),
                 "-c", config.Ctx.ToString(CultureInfo.InvariantCulture), "-np", "1", "--no-webui"
             };
+            if (config.Decision) parts.Add("-b 2048 -ub 2048");
             if (config.Model != null) { parts.Add("-a"); parts.Add(config.Model); }
             if (config.Mmproj != null) { parts.Add("--mmproj"); parts.Add("\"" + config.Mmproj + "\""); }
             return String.Join(" ", parts.ToArray());

@@ -1,9 +1,9 @@
 name: LucyAI Planner
-# Measures the planner with the real Qwen model (1.3 GB download), only when its code or corpus changes.
+# Measures the step planner with the real local models (1.1 and 1.3 GB downloads), only when its code or corpus changes.
 on:
   workflow_dispatch:
   push:
-    paths: ['src/NativePlan.cs', 'src/NativeBrain.cs', 'src/NativeCompose.cs', 'tests/corpus/plans.jsonl', '.github/workflows/planner.yml']
+    paths: ['src/NativePlan.cs', 'src/NativeBrain.cs', 'src/NativeCompose.cs', 'src/DecisionPlan.cs', 'src/NativeDecision.cs', 'tests/corpus/plans.jsonl', '.github/workflows/planner.yml']
 permissions:
   contents: read
 concurrency:
@@ -25,4 +25,22 @@ jobs:
         shell: cmd
       # Cases never looked at while adjusting the prompts.
       - run: bin\Tests.exe --plans "%RUNNER_TEMP%\qwen" 3 1
+        shell: cmd
+  decide:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
+      # The questions were adjusted on group 0 only.
+      - run: bin\Tests.exe --decide "%RUNNER_TEMP%\steps" 3 0
+        shell: cmd
+      - run: bin\Tests.exe --decide "%RUNNER_TEMP%\steps" 3 1
+        shell: cmd
+      - run: bin\Tests.exe --decide "%RUNNER_TEMP%\steps" 3 2
         shell: cmd

@@ -152,7 +152,7 @@ namespace LucyAI
                 modelsWindow.Show();
             }
             modelsWindow.Activate();
-            if (prepare) modelsWindow.Begin(false);
+            if (prepare) modelsWindow.Begin(ModelsWindow.Commands);
         }
 
         internal Program()
@@ -160,6 +160,7 @@ namespace LucyAI
             // Restore the saved choices before any UI text or voice is produced.
             Lang.English = settings.Language == "en";
             voice = new Voice(OnVoice);
+            voice.StartWords = StartWords;
             memoryWatch = new MemoryWatch(memory);
             voice.Speaker = settings.Speaker;
             settings.WebSearch = false;
@@ -321,7 +322,7 @@ namespace LucyAI
             brainMenu.Text = Lang.T("Comandi locali", "Local commands");
             brainSetup.Visible = brainExternal.Visible = false;
             brainLocal.Enabled = false;
-            brainLocal.Text = voice.Planner ? "LLM · localhost" : Lang.T("Comandi locali", "Local commands");
+            brainLocal.Text = voice.Planner ? Lang.T("Modelli locali", "Local models") : Lang.T("Comandi locali", "Local commands");
             webItem.Visible = false;
             talkItem.Enabled = !session.Paused && voice.Ready;
             corner.Text = Lang.T("Posiziona in alto a destra", "Move to top right");
@@ -1693,9 +1694,10 @@ namespace LucyAI
         // its prompt cache, once per server start. Nothing with an external brain or without a local model.
         private void WarmBrain()
         {
-            if (disposed || brain.Active || !voice.Planner || !localModel.Configured) return;
-            if (!StartModel() || warmedStart == localModel.Starts) return;
-            warmedStart = localModel.Starts;
+            if (disposed || brain.Active || !voice.Planner) return;
+            var first = NativeDecision.Configured ? stepsModel : localModel;
+            if (!first.Configured || !StartModel() || warmedStart == first.Starts) return;
+            warmedStart = first.Starts;
             Voice.Warm(Lang.T("it", "en"));
         }
 
@@ -2850,7 +2852,7 @@ namespace LucyAI
         // own short-lived worker. Null when there is no model or it failed: the job then uses the user's own words.
         private void Compose(string requestJson, Action<string> done)
         {
-            StartModel();
+            if (!brain.Active) StartWords();
             Voice.Compose(requestJson, delegate(string reply) {
                 string json = null;
                 if (reply != null && reply.StartsWith("composed "))
@@ -3652,6 +3654,8 @@ namespace LucyAI
             if (brainDialog != null) brainDialog.Close();
             voice.Dispose();
             if (modelIdle != null) modelIdle.Stop();
+            if (wordsIdle != null) wordsIdle.Stop();
+            stepsModel.Dispose();
             localModel.Dispose();
             if (canTalk) Native.UnregisterHotKey(overlay.Handle, TalkKey);
             if (canStop) Native.UnregisterHotKey(overlay.Handle, StopKey);

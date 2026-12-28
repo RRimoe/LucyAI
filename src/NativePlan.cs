@@ -26,6 +26,11 @@ namespace LucyAI
             @"(?:(?:" + Doing + @")\b|(?:fai|fare|make) (?!(?:un |una |uno |a |an |the )?(?:esempio|riassunto|battuta|domanda|example|summary|joke|question)\b)" +
             @"|(?:scrivi|scrivere|write|type)\b.* (?:qui|qua|here|nel|nello|nella|sul|in the|in this|into)\b)");
 
+        private static readonly Regex Action = new Regex(@"^(?:" + Doing + @"|fai|make|scrivi|write|type|apri|open|premi|press|clicca|click|cerca|search|invia|send|chiudi|close)\b");
+
+        // Whether the words after "e", "poi" or a comma begin another action: "crea una tabella e salva".
+        internal static bool StartsWithAction(string text) { return Action.IsMatch(Intent.Normalize(text)); }
+
         internal static bool IsTask(string text) { return Task.IsMatch(Intent.Normalize(text)); }
     }
 
@@ -53,6 +58,7 @@ namespace LucyAI
         }
 
         internal bool English, Task, Stuck, Files, Run;
+        internal string Only; // The decision model already chose this action: the language model only writes its words.
         internal string Text = "", App = "", Goal = "", Focused = "";
         internal int Step;
         internal readonly List<Item> Items = new List<Item>();
@@ -232,7 +238,8 @@ namespace LucyAI
             foreach (var item in request.Items) lines.Add(item.ToMap());
             string user = Fenced(Fence(), words, lines, request.Facts.Count > 0);
             // Small models follow the last lines best. Trusted text only, after the closed block.
-            if (request.Task) user += request.History.Count == 0 ? "\nWhat is the first step?" :
+            if (request.Only != null) user += "\nThe next step is the action \"" + request.Only + "\". Reply with that action and its " + Field(request.Only) + ".";
+            else if (request.Task) user += request.History.Count == 0 ? "\nWhat is the first step?" :
                 "\nThe done_step lines already happened. If together they complete the goal, use done. Otherwise, what is the next step?";
             return new object[] { Message("system", system), Message("user", user) };
         }
@@ -288,10 +295,17 @@ namespace LucyAI
             return ids.Length <= MaxEnumIds ? OneOf(ids) : MiniJson.Map("type", "string", "pattern", "^e[1-9][0-9]{0,3}$");
         }
 
+        private static string Field(string action) { return action == "open" ? "app" : action == "type" ? "text" : action == "files" ? "request" : "command"; }
+        private static int Limit(string action)
+        {
+            return action == "open" ? Typing.MaxApp : action == "type" ? Typing.MaxText : action == "files" ? PlanRequest.MaxFileRequest : PlanRequest.MaxCommand;
+        }
+
         internal static Dictionary<string, object> Schema(PlanRequest request)
         {
             var choices = new List<object>();
             object any = Targets(request.Items);
+            if (request.Only != null) return Reply(request.Only, Field(request.Only), Text(Limit(request.Only)));
             if (any != null)
             {
                 choices.Add(Reply("highlight", "target", any));
@@ -339,7 +353,7 @@ namespace LucyAI
             string say = MiniJson.Str(plan, "say");
             if (say == null || say.Length > PlanRequest.MaxSay) return null;
             say = PlanRequest.Line(say, PlanRequest.MaxSay);
-            if (action == null || say.Length == 0 || (confidence != null && Array.IndexOf(Confidence, confidence) < 0)) return null;
+            if (action == null || (request.Only != null && action != request.Only) || say.Length == 0 || (confidence != null && Array.IndexOf(Confidence, confidence) < 0)) return null;
             var result = MiniJson.Map("action", action);
             string field = null;
             switch (action)
