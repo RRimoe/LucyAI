@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, a little desktop cat"></p>
 
-**English** · [Italiano](README.it.md) · Windows 10/11 x64 · 1.6.0
+**English** · [Italiano](README.it.md) · Windows 10/11 x64 · 1.7.0
 
 # LucyAI
 
@@ -25,6 +25,7 @@ The distribution ZIP includes MiniLM. Source downloads fetch the weights on firs
 | List the main commands | “What can I click here?” |
 | Press, type, press keys (Act) | “Click Save” · “Type Hello Mario” · “Press enter” · “Press ctrl s” |
 | Open or handle apps (Act) | “Open Notepad” · “Switch to Chrome” · “Maximize” · “Close this window” · “Scroll down” |
+| Multi-step tasks (with Qwen) | “How do I insert a chart?” · “Open Notepad and write a shopping list” · “Continue” · “You do it” |
 | Email draft in the background | “Write an email to Mario to tell him the meeting moves to Friday” |
 | Excel in the background | “In the file expenses add a table with rent 800, power 60” · “Create an Excel file budget with columns date, item, amount” |
 | Background status | “What are you working on?” · “Cancel the background job” |

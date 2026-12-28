@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("1.6.0.0")]
-[assembly: AssemblyInformationalVersion("1.6.0")]
+[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyInformationalVersion("1.7.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -215,7 +215,7 @@ namespace LucyAI
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             modelsItem = new Forms.MenuItem("", delegate { OpenModels(false); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   1.6.0") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   1.7.0") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), FactsItem() /* 1.2 memory */, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem, new Forms.MenuItem("-"), TerminalItem() }), // 1.2 files: terminal switch
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), modelsItem, BrainMenu(), SuggestMenu(), WebMenu() /* 1.2 web */,
@@ -335,7 +335,7 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  1.6.0", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  1.7.0", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 canChat ? Lang.T("Premi Ctrl + Alt + C per scrivermi.", "Press Ctrl + Alt + C to chat.")
                         : Lang.T("Apri la chat dal menu vicino all’orologio.", "Open chat from the tray menu."),
                 Lang.T("Prova «Cosa puoi fare?»", "Try “What can you do?”"), 9);

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0
+
+- Con Qwen installato Lucy torna a guidare i compiti in più passaggi: «come faccio a…», «crea una tabella…», «apri Excel e…». Rilegge la finestra dopo ogni passo. Il pianificatore, assente dalla 1.5, ora è in C# senza Python.
+- Il modello può proporre solo comandi presenti nella finestra e tasti consentiti. Ogni proposta è verificata e passa da modalità e conferme. Se il modello è incerto, Lucy indica senza cliccare. La conversazione libera non può generare azioni.
+- Bozze e tabelle con formato verificato. Il destinatario viene solo dalla tua richiesta.
+- Tempo d’attesa calcolato sulla velocità del PC (fino a 150 secondi), motivo preciso quando il modello non risponde, registro dei tempi dal menu. Il modello libera la memoria dopo 10 minuti senza richieste.
+
 ## 1.6.0
 
 - Lucy può interrogare Microsoft Learn come client MCP. Il permesso di sola lettura è facoltativo e separato dal server MCP.

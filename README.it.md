@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, una gattina con una stellina"></p>
 
-[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.6.0
+[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.7.0
 
 # LucyAI
 
@@ -25,6 +25,7 @@ Lo ZIP di distribuzione include MiniLM. La copia del codice da GitHub scarica i 
 | Elencare i comandi principali | «Cosa posso cliccare qui?» |
 | Premere, scrivere, tasti (Agisci) | «Clicca Salva» · «Scrivi Ciao Mario» · «Premi invio» · «Premi ctrl s» |
 | Aprire e gestire app (Agisci) | «Apri Blocco note» · «Passa a Chrome» · «Ingrandisci» · «Chiudi questa finestra» · «Scorri giù» |
+| Compiti in più passaggi (con Qwen) | «Come faccio a inserire un grafico?» · «Apri Blocco note e scrivi la lista della spesa» · «Continua» · «Fallo tu» |
 | Bozza di mail in background | «Scrivi una mail a Mario per dirgli che la riunione passa a venerdì» |
 | Excel in background | «Nel file spese aggiungi una tabella con affitto 800, luce 60» · «Crea un file excel budget con colonne data, voce, importo» |
 | Stato dei lavori | «Cosa stai facendo?» · «A che punto sei?» · «Annulla il lavoro in background» |

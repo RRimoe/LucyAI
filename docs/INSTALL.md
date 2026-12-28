@@ -12,7 +12,8 @@
 
 - I comandi locali funzionano senza modello generativo. **Guidami** è la modalità iniziale. **Ctrl + Alt + X** interrompe il compito.
 - **Comandi locali → Decision Engine → Regole + ONNX in prova** abilita le stime di MiniLM. Vedi [come misurarle](DECISION.md).
-- **Impostazioni · Modelli** permette di aggiungere Qwen 3.5 2B e llama.cpp per le risposte locali, le bozze e le tabelle. Download facoltativo di circa 1,31 GB da GitHub e Hugging Face. Richiede spazio e RAM aggiuntivi. Il server gira sul PC solo quando serve e richiede il permesso di eseguire `llama-server.exe`. La configurazione esistente in `models\llm.json` viene conservata.
+- **Impostazioni · Modelli** permette di aggiungere Qwen 3.5 2B e llama.cpp per le risposte locali, i compiti in più passaggi, le bozze e le tabelle. Download facoltativo di circa 1,31 GB da GitHub e Hugging Face. Richiede spazio e RAM aggiuntivi. Il server gira sul PC solo quando serve e richiede il permesso di eseguire `llama-server.exe`. La configurazione esistente in `models\llm.json` viene conservata.
+- Con Qwen puoi chiedere «come faccio a…» o «crea una tabella…». Lucy legge i nomi dei comandi nella finestra e propone un passo alla volta. In **Guidami** clicchi tu, poi continua. In **Agisci** esegue lei, con conferma per i passi delicati. La prima risposta dopo una pausa è più lenta perché il modello va ricaricato: si chiude da solo dopo 10 minuti senza richieste. **Registro del modello** nel menu contiene solo tempi ed esiti, mai le tue parole.
 - **Ctrl + Alt + V** usa un riconoscitore compatibile con System.Speech per la lingua selezionata. Sintesi SAPI e OCR dipendono dai componenti Windows. Una voce italiana non garantisce la dettatura italiana.
 - In questa versione non sono disponibili le precedenti voci neurali, la conversazione duplex, l’OCR di riserva, la descrizione immagini, i modelli remoti o le risposte da pagine web. Puoi aprire ricerche nel browser.
 
@@ -23,7 +24,7 @@
 3. Scrivi «Cerca su Microsoft Learn tabelle pivot Excel». In Guidami o Osserva vedrai l’anteprima. Passa ad **Agisci** e ripeti la richiesta per inviare i termini di ricerca. Non includere dati riservati. Lucy scarta alcune richieste sospette, ma il filtro non può riconoscere ogni dato personale.
 4. Scegli un risultato per aprire il browser. **Ctrl + Alt + X** interrompe l’attesa e scarta i risultati tardivi. Una richiesta già trasmessa non può essere ritirata.
 
-La versione 1.6.0 supporta un solo servizio remoto e un solo strumento, `microsoft_docs_search`. Accetta risposte JSON o SSE, verifica schema e permessi a ogni ricerca e mostra solo titoli e link HTTPS del dominio Microsoft Learn. Non esegue istruzioni restituite dal servizio. Non invia a Microsoft schermate, file o il resto della chat. Il comando è disponibile direttamente in chat e a voce. Non è esposto agli assistenti esterni.
+Lucy supporta un solo servizio remoto e un solo strumento, `microsoft_docs_search`. Accetta risposte JSON o SSE, verifica schema e permessi a ogni ricerca e mostra solo titoli e link HTTPS del dominio Microsoft Learn. Non esegue istruzioni restituite dal servizio. Non invia a Microsoft schermate, file o il resto della chat. Il comando è disponibile direttamente in chat e a voce. Non è esposto agli assistenti esterni.
 
 ## Problemi di avvio
 
@@ -32,6 +33,8 @@ Il solo eseguibile desktop è `bin\LucyAI.exe`. Il bridge `bin\LucyMcp.exe` è r
 Le preferenze restano in `%APPDATA%\LucyAI\native-settings.json`. Memoria, procedure, promemoria e registri possono essere condivisi con una versione precedente nelle cartelle LucyAI del profilo. La nuova versione non rimuove i vecchi ambienti sul disco. Per rimuovere l’app, esci dal menu e cancella la sola cartella estratta.
 
 ## Per sviluppatori
+
+`bin\Tests.exe --plans <cartella vuota> 3` scarica Qwen, lo avvia e misura il pianificatore su un caso ogni tre di `tests/corpus/plans.jsonl`. Al posto della cartella puoi indicare un server locale, per esempio `http://127.0.0.1:8080/v1`. Il flusso GitHub **LucyAI Planner** ripete la misura quando cambia il pianificatore.
 
 I test automatici comprendono un server MCP simulato in memoria. Dopo la compilazione puoi ripeterli con `bin\Tests.exe --learn`. L’opzione esplicita `bin\Tests.exe --learn --live` invia anche la ricerca di prova «Excel pivot table» a Microsoft. Il test di rete è escluso dalla suite automatica.
 
