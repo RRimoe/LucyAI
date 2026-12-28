@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyInformationalVersion("1.2.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyInformationalVersion("1.3.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -174,7 +174,7 @@ namespace LucyAI
             italianItem = new Forms.MenuItem("Italiano", delegate { Language(false); });
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   1.2.0") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   1.3.0") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), FactsItem() /* 1.2 memory */, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem, new Forms.MenuItem("-"), TerminalItem() }), // 1.2 files: terminal switch
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), BrainMenu(), SuggestMenu(), WebMenu() /* 1.2 web */,
@@ -486,7 +486,7 @@ namespace LucyAI
             typed = false;
             overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Un attimo…", "Just a moment…"), Lang.T("Preparo il microfono.", "Preparing the microphone."), Lang.T("Attendi il segnale di ascolto", "Wait for the listening indicator"), 45);
             voice.Listen();
-            WarmBrain(); // speed (1.0.1)
+            if (!Routing) WarmBrain(); // The rule-first path loads the planner only on demand.
         }
 
         private void OnVoice(string message)
@@ -555,17 +555,25 @@ namespace LucyAI
             if (disposed) return;
             Sync(false); // The window the user was in stays the one Lucy helps with.
             chat.Open(session.Window);
-            WarmBrain(); // speed (1.0.1)
+            if (!Routing) WarmBrain(); // The rule-first path loads the planner only on demand.
         }
 
         private void OnTyped(string text)
         {
             if (disposed) return;
             if (session.Paused) { chat.Add(false, Lang.T("Sono in pausa. Premi Ctrl + Alt + P per riprendere.", "I’m paused. Press Ctrl + Alt + P to resume.")); return; }
-            if (FilesTyped(text)) return; // 1.2 files: files and commands need no window either.
-            if (SensorTyped(text)) return; // 1.1 sensors: answers to a suggestion need no window either.
-            if (BackgroundTyped(text)) return; // 1.0 background jobs need no window in front.
-            if (Web.Parse(text) != null) { voice.Stop(); typed = true; webWindow = ChatTarget(); Heard(text); return; } // 1.2 web: no window needed.
+            var intent = DecisionRouter.Parse(text, Routing);
+            if (Routing && DecisionRouter.Standalone(intent))
+            {
+                voice.Stop();
+                typed = true;
+                Heard(text, intent);
+                return;
+            }
+            if (FilesTyped(text, intent)) return; // 1.2 files: files and commands need no window either.
+            if (SensorTyped(text, intent)) return; // 1.1 sensors: answers to a suggestion need no window either.
+            if (BackgroundTyped(text, intent)) return; // 1.0 background jobs need no window in front.
+            if (Web.Parse(text) != null) { voice.Stop(); typed = true; webWindow = ChatTarget(); Heard(text, intent); return; } // 1.2 web: no window needed.
             if (FactsTyped(text)) return; // 1.2 memory: facts need no window either.
             IntPtr target = ChatTarget();
             if (target == IntPtr.Zero)
@@ -583,7 +591,7 @@ namespace LucyAI
             chat.ShowQuietly();
             voice.Stop();
             typed = true;
-            Heard(text);
+            Heard(text, intent);
         }
 
         // The window a typed request is for: the one Lucy was following if it still exists,
@@ -598,11 +606,11 @@ namespace LucyAI
         }
 
         // A request in words, spoken or typed.
-        private void Heard(string heard)
+        private void Heard(string heard, Intent parsed = null)
         {
             if (disposed || session.Paused) return;
             chat.Thinking(true); // chat UI: off again in Reply, or by itself after a while.
-            var intent = Intent.Parse(heard);
+            var intent = parsed ?? DecisionRouter.Parse(heard, Routing);
             asking = Why.Ask(whyScheduled ? "task" : typed ? "chat" : "voice", intent); // 1.1 why
             if (FilesHeard(intent, heard)) return; // 1.2 files: files, commands and their yes or no.
             if (SensorHeard(intent, heard)) return; // 1.1 sensors: a suggestion's yes or no, and its settings.
@@ -654,7 +662,11 @@ namespace LucyAI
                 case "cancel": Cancel(); Reply(Lang.T("Va bene, lascio stare.", "Okay, never mind.")); return;
                 case "app": Reply(Lang.T("Sei in ", "You’re in ") + app + "."); return;
                 case "hello": Reply(Lang.T("Ciao, ti sento! Sono Lucy.", "Hi, I can hear you! I’m Lucy.")); return;
+                case "clock": Reply(Lang.T("Sono le ", "It’s ") + DateTime.Now.ToString("HH:mm") + "."); return;
+                case "status": Reply(DecisionCatalog.Status(mode)); return;
+                case "clarify": Reply(Clarify(intent.Argument)); return;
                 case "help":
+                    if (Routing) { Reply(DecisionCatalog.Help(Capabilities(), mode)); return; }
                     Reply(Lang.T("Chiedimi che tasto è, dove sei, oppure dov’è un comando: per esempio «dov’è Salva?». Ti mostro dove cliccare. " +
                                  "In modalità Agisci posso anche premere un pulsante, aprire un’app, cambiare finestra, scorrere, scrivere o premere tasti: per esempio «clicca Salva», «apri Calcolatrice», «scrivi Ciao» o «premi invio». " +
                                  "Posso leggere un testo con «leggi qui» e ricordare cosa è successo: «cosa diceva l’errore?». " +
@@ -724,6 +736,7 @@ namespace LucyAI
                 default:
                     Verb verb;
                     if (Actions.FromIntent(intent, out verb)) { Request(verb, intent.Argument); return; }
+                    if (intent.Kind == "unknown") SampleUnknown(heard);
                     if (voice.Planner) { StartMission(heard, true); return; }
                     Reply(NotUnderstood());
                     return;
@@ -1238,12 +1251,13 @@ namespace LucyAI
             brainLocal = new Forms.MenuItem("", delegate { SetBrain(false); }) { RadioCheck = true };
             brainExternal = new Forms.MenuItem("", delegate { SetBrain(true); }) { RadioCheck = true };
             brainSetup = new Forms.MenuItem("", delegate { OpenBrainDialog(); });
-            brainMenu = new Forms.MenuItem("Cervello / Brain", new[] { brainLocal, brainExternal, new Forms.MenuItem("-"), brainSetup });
+            brainMenu = new Forms.MenuItem("Cervello / Brain", new[] { brainLocal, brainExternal, new Forms.MenuItem("-"), brainSetup, DecisionMenu() });
             return brainMenu;
         }
 
         private void LocalizeBrain()
         {
+            LocalizeDecision();
             brainLocal.Checked = !brain.Active;
             brainExternal.Checked = brain.Active;
             brainLocal.Text = Lang.T("Locale (sul PC)", "Local (on this PC)");
@@ -1618,7 +1632,7 @@ namespace LucyAI
         {
             if (disposed) return;
             bool changed = value != mode;
-            if (changed) { Cancel(); mode = value; }
+            if (changed) { shadow.Stop(); Cancel(); mode = value; }
             LocalizeMenu();
             if (changed && ModeChanged != null) ModeChanged(value);
             string text = value == Mode.Observe ?
@@ -2598,6 +2612,7 @@ namespace LucyAI
         // (Cancel alone, as when the user inspects a button or changes the voice, leaves them running.)
         private void KillSwitch()
         {
+            shadow.Stop();
             if (jobs != null) jobs.Cancel();
             StopCommand(); // 1.2 files
             Web.Cancel(); webGeneration++; // 1.2 web
@@ -2610,9 +2625,8 @@ namespace LucyAI
         }
 
         // From the written chat: a background job needs no window in front, so the user's window stays as it is.
-        private bool BackgroundTyped(string text)
+        private bool BackgroundTyped(string text, Intent intent)
         {
-            var intent = Intent.Parse(text);
             if (intent.Kind != "draft" && intent.Kind != "sheet" && intent.Kind != "jobs" && intent.Kind != "cancel-jobs") return false;
             voice.Stop();
             typed = true;
@@ -2807,6 +2821,7 @@ namespace LucyAI
         // own short-lived worker. Null when there is no model or it failed: the job then uses the user's own words.
         private void Compose(string requestJson, Action<string> done)
         {
+            if (Routing && voice.Planner && !brain.Active) localModel.Start();
             Voice.Compose(requestJson, delegate(string reply) {
                 string json = null;
                 if (reply != null && reply.StartsWith("composed "))
@@ -3260,9 +3275,8 @@ namespace LucyAI
         }
 
         // From the written chat: answers to a proposal and suggestion settings need no window in front.
-        private bool SensorTyped(string text)
+        private bool SensorTyped(string text, Intent intent)
         {
-            var intent = Intent.Parse(text);
             if (!SensorWants(intent)) return false;
             voice.Stop();
             typed = true;
@@ -3550,6 +3564,7 @@ namespace LucyAI
 
         private void AskWeb(string request, string status)
         {
+            if (Routing && voice.Planner && !brain.Active) localModel.Start();
             int generation = ++webGeneration;
             overlay.Message("LUCY", app, status, Web.ReadHost, 4);
             chat.Thinking(true);
@@ -3598,6 +3613,7 @@ namespace LucyAI
         {
             if (disposed) return;
             disposed = true;
+            shadow.Stop();
             StopWatching();
             StopSensors(); // 1.1 sensors
             taskTimer.Stop();

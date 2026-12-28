@@ -1,0 +1,105 @@
+# split	expected	text
+rules	help	Cosa puoi fare?
+rules	help	Hey Lucy, what can you do?
+rules	help	Lucy, come puoi aiutarmi?
+rules	help	Che cosa sai fare per me?
+rules	help	Mostrami cosa puoi fare
+rules	help	Quali sono le tue capacità?
+rules	help	Che comandi conosci?
+rules	help	What are your capabilities?
+rules	help	How can you help me?
+rules	help	Show me your commands
+rules	clock	Che ore sono?
+rules	clock	Mi dici che ora è?
+rules	clock	What time is it?
+rules	clock	What's the time now?
+rules	status	In che modalità sei?
+rules	status	Which mode is active?
+rules	do.volume-down	abbassa il volume
+rules	do.volume-up	turn up the volume
+rules	open	apri Chrome
+rules	open	launch Calculator
+rules	guide	dov’è Salva
+rules	list	what can I click here
+rules	inspect	che pulsante è
+rules	app	what application am I using
+rules	tasks	quali promemoria ho
+rules	jobs	what are you working on
+rules	stop	basta
+rules	stop	stop talking
+rules	yes	sì
+rules	no	no thanks
+rules	type	scrivi: Cosa sai fare?
+rules	keys	press enter
+rules	files	trova il file preventivo
+rules	schedule	remind me at 3 pm to call Mark
+rules	compound	apri Excel e ingrandisci
+rules	compound	scroll down and then copy
+rules	clarify	apri
+rules	clarify	open the app
+rules	clarify	volume
+rules	clarify	non aprire Chrome
+rules	clarify	Don't click Save
+rules	unknown	raccontami qualcosa
+rules	unknown	I like pizza
+rules	unknown	mai in pausa
+rules	unknown	scriveresti una poesia sul mare?
+rules	unknown	what if I open Chrome
+cal	do.volume-down	potresti abbassare il volume
+cal	do.volume-up	can you turn the volume up
+cal	do.mute	please mute the sound for me
+cal	do.scroll-up	can you scroll up a bit
+cal	do.scroll-down	vorrei scorrere in basso nella pagina
+cal	help	mi spieghi le tue funzioni
+cal	clock	do you know the time
+cal	app	in quale finestra mi trovo
+cal	read	potresti leggere questo testo
+cal	do.maximize	can you maximize this window
+cal	-	the sound of rain
+cal	-	a che ora arriva il treno
+cal	-	questa finestra è bellissima
+cal	-	the volume of a sphere
+cal	-	raccontami del programma di domani
+cal	-	il testo della canzone
+cal	-	I have time tomorrow
+cal	-	audio più forte o più piano
+eval	do.volume-down	could you lower the volume a little
+eval	do.volume-up	puoi alzarmi il volume
+eval	do.mute	vorrei silenziare l audio
+eval	do.scroll-down	could you scroll further down
+eval	do.scroll-up	mi fai scorrere la pagina in alto
+eval	help	can you explain your capabilities
+eval	clock	mi sapresti dire che ore sono
+eval	app	can you tell me which app is active
+eval	read	could you read this text aloud
+eval	do.minimize	can you minimize this window
+eval	-	un libro in tre volumi
+eval	-	quanto costa una finestra
+eval	-	what time is my meeting
+eval	-	il volume della scatola
+eval	-	is this sound a bird
+eval	-	I wrote a text
+eval	-	what is the best app for photos
+eval	-	non toccare il volume
+rules	clarify	apri Chrome oppure Firefox
+rules	clarify	open Chrome or Firefox
+rules	clarify	volume up or down
+rules	clarify	non alzare il volume
+hold	do.volume-down	puoi ridurre il volume per cortesia
+hold	do.volume-up	would you turn the volume higher
+hold	do.mute	puoi mettere in muto il volume
+hold	do.scroll-down	can we scroll down on this page
+hold	do.scroll-up	can we scroll up on this page
+hold	help	tell me about your features
+hold	clock	potresti dirmi che ora è
+hold	app	mi dici quale programma sto usando
+hold	read	puoi leggere il testo sullo schermo
+hold	do.maximize	could you maximize the current window
+hold	-	mi spieghi come funziona il volume
+hold	-	what time is it in London
+hold	-	dovrei chiudere la finestra
+hold	-	ci sono programmi per il fine settimana
+hold	-	why is the volume so low
+hold	-	please explain what a screen reader is
+hold	-	this text is hard to read
+hold	-	volume alto oppure basso

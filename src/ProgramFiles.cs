@@ -72,9 +72,8 @@ namespace LucyAI
         // --- words --------------------------------------------------------------------------------
 
         // From the written chat: files and commands need no window in front.
-        private bool FilesTyped(string text)
+        private bool FilesTyped(string text, Intent intent)
         {
-            var intent = Intent.Parse(text);
             if (!FilesWant(intent)) return false;
             voice.Stop();
             typed = true;

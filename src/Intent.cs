@@ -156,12 +156,18 @@ namespace LucyAI
             return Regex.Replace(plain.ToString(), @"\s+", " ").Trim();
         }
 
-        internal static Intent Parse(string text)
+        internal static string CommandText(string text)
         {
             string s = Normalize(text);
             s = Regex.Replace(s, @"^(?:(?:ehi|ciao|hey|hello|hi|ok|okay) )?(?:lucy|luci|lusi) ", "");
             s = Regex.Replace(s, @"^(?:per favore|please|scusa|scusami|excuse me) ", "");
             s = Regex.Replace(s, @"^(.+?) (?:per favore|please|lucy|luci|lusi)$", "$1");
+            return s;
+        }
+
+        internal static Intent Parse(string text)
+        {
+            string s = CommandText(text);
             string kind = Exact(s);
             if (kind != null) return new Intent(kind, "");
             Intent asked = Explaining(s); // 1.1 why
