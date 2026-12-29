@@ -11,9 +11,9 @@ namespace LucyAI
 {
     internal sealed class ModelsWindow : Window
     {
-        private readonly TextBlock status, note;
+        private readonly TextBlock status, note, stepsNote;
         private readonly ProgressBar bar;
-        private readonly Button verify, add, cancel;
+        private readonly Button verify, add, addSteps, cancel;
         private CancellationTokenSource active;
         private readonly Action refresh;
         private bool closing;
@@ -21,6 +21,8 @@ namespace LucyAI
         private static readonly Brush White = new SolidColorBrush(Color.FromRgb(238, 242, 255));
         private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(184, 197, 224));
         private static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(34, 39, 68));
+
+        internal const int Commands = 0, Talk = 1, Steps = 2;
 
         internal ModelsWindow(Action refreshMenu)
         {
@@ -41,11 +43,15 @@ namespace LucyAI
             var basic = Card(body);
             basic.Children.Add(Label(Lang.T("MiniLM   ·   Comandi", "MiniLM   ·   Commands"), 16, Mint));
             basic.Children.Add(status = Label("", 13, White));
-            basic.Children.Add(verify = ButtonFor("", () => Begin(false)));
+            basic.Children.Add(verify = ButtonFor("", () => Begin(Commands)));
+            var steps = Card(body);
+            steps.Children.Add(Label(Lang.T("Modello decisionale", "Decision model"), 16, Mint));
+            steps.Children.Add(stepsNote = Label("", 13, White));
+            steps.Children.Add(addSteps = ButtonFor(Lang.T("Scarica d3-lite", "Download d3-lite"), () => Begin(Steps)));
             var extra = Card(body);
             extra.Children.Add(Label(Lang.T("Conversazione locale", "Local conversation"), 16, Mint));
             extra.Children.Add(note = Label("", 13, White));
-            extra.Children.Add(add = ButtonFor(Lang.T("Scarica Qwen 3.5 2B", "Download Qwen 3.5 2B"), () => Begin(true)));
+            extra.Children.Add(add = ButtonFor(Lang.T("Scarica Qwen 3.5 2B", "Download Qwen 3.5 2B"), () => Begin(Talk)));
             body.Children.Add(bar = new ProgressBar { Height = 6, Foreground = Mint, Margin = new Thickness(0, 16, 0, 0) });
             body.Children.Add(cancel = ButtonFor(Lang.T("Annulla download", "Cancel download"), () => active?.Cancel()));
             body.Children.Add(Label(Lang.T("Ctrl + Alt + C   apre la chat", "Ctrl + Alt + C   opens chat"), 12, Muted));
@@ -80,22 +86,28 @@ namespace LucyAI
         {
             bool installed = OnnxDecisionEngine.Installed(Voice.Root);
             bool configured = File.Exists(Path.Combine(Voice.Root, "models", "llm.json"));
+            bool chooses = File.Exists(Path.Combine(Voice.Root, "models", NativeDecision.ConfigName));
+            stepsNote.Text = NativeDecision.Configured ? Lang.T("Attivo: sceglie i passi e i comandi da usare.", "On: it chooses the steps and the commands to use.") :
+                chooses ? Lang.T("Controlla il file models\\steps.json.", "Check models\\steps.json.") :
+                Lang.T("Consigliato · 1,11 GB da Hugging Face e GitHub. Capisce cosa serve per una richiesta e quale comando usare.",
+                       "Recommended · 1.11 GB from Hugging Face and GitHub. It works out what a request needs and which command to use.");
+            addSteps.Visibility = chooses ? Visibility.Collapsed : Visibility.Visible;
             status.Text = installed ? Lang.T("Installato. Le stime non eseguono azioni.", "Installed. Estimates cannot run actions.")
                 : Lang.T("Da completare · 135 MB da Hugging Face", "Setup needed · 135 MB from Hugging Face");
             verify.Content = installed ? Lang.T("Verifica modello", "Check model") : Lang.T("Completa installazione", "Finish setup");
             note.Text = NativeBrain.Configured ? Lang.T("Modello locale configurato.", "Local model configured.") :
                 configured ? Lang.T("Controlla il file models\\llm.json.", "Check models\\llm.json.") :
-                Lang.T("Facoltativo · 1,31 GB da Hugging Face e GitHub. Include il server locale llama.cpp per le risposte e le bozze.",
-                       "Optional · 1.31 GB from Hugging Face and GitHub. Includes the local llama.cpp server for answers and drafts.");
+                Lang.T("Facoltativo · 1,31 GB da Hugging Face e GitHub. Serve quando Lucy deve conversare o scrivere un testo.",
+                       "Optional · 1.31 GB from Hugging Face and GitHub. Used when Lucy has to talk or write a text.");
             add.Visibility = configured ? Visibility.Collapsed : Visibility.Visible;
-            verify.IsEnabled = add.IsEnabled = active == null;
+            verify.IsEnabled = add.IsEnabled = addSteps.IsEnabled = active == null;
             cancel.Visibility = bar.Visibility = active == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        internal async void Begin(bool chat)
+        internal async void Begin(int kind)
         {
             if (closing || active != null) return;
-            var target = chat ? note : status;
+            var target = kind == Talk ? note : kind == Steps ? stepsNote : status;
             var operation = active = new CancellationTokenSource();
             UpdateState();
             bar.Value = 0;
@@ -104,16 +116,18 @@ namespace LucyAI
             var progress = new Progress<int>(n => {
                 if (active != operation || closing) return;
                 bar.Value = n;
-                target.Text = (chat ? "Qwen 3.5" : "MiniLM") + "   ·   " + n + "%";
+                target.Text = (kind == Talk ? "Qwen 3.5" : kind == Steps ? "d3-lite" : "MiniLM") + "   ·   " + n + "%";
             });
             try
             {
                 await Task.Run(() => {
                     Action<int> report = ((IProgress<int>)progress).Report;
-                    if (chat) ModelStore.AddChat(Voice.Root, operation.Token, report);
+                    if (kind == Talk) ModelStore.AddChat(Voice.Root, operation.Token, report);
+                    else if (kind == Steps) ModelStore.AddSteps(Voice.Root, operation.Token, report);
                     else ModelStore.Prepare(Voice.Root, operation.Token, report);
                 });
-                message = chat ? Lang.T("Qwen configurato. Scrivimi in chat.", "Qwen configured. Send me a message.")
+                message = kind == Talk ? Lang.T("Qwen configurato. Scrivimi in chat.", "Qwen configured. Send me a message.")
+                    : kind == Steps ? Lang.T("Modello decisionale pronto. Chiedimi un’attività.", "Decision model ready. Give me a task.")
                                : Lang.T("MiniLM verificato e pronto.", "MiniLM verified and ready.");
             }
             catch (Exception ex)

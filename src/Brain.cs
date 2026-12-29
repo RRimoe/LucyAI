@@ -196,14 +196,14 @@ namespace LucyAI
                     return external ?
                         Lang.T("Il cervello esterno ci sta mettendo troppo. Riprova tra poco, magari con una richiesta più corta.",
                                "The external brain is taking too long. Try again in a moment, maybe with a shorter request.") :
-                        Lang.T("Ci sto mettendo troppo: il modello su questo PC è lento. Prova con una richiesta più corta, oppure collega un cervello esterno dal menu Cervello.",
-                               "This is taking too long: the model on this PC is slow. Try a shorter request, or connect an external brain from the Brain menu.");
+                        Lang.T("Ci sto mettendo troppo: il modello su questo PC è lento. Prova con una richiesta più corta.",
+                               "This is taking too long: the model on this PC is slow. Try a shorter request.");
                 case "server":
                     return external ?
                         Lang.T("Il cervello esterno non risponde. Controlla la connessione o la chiave nel menu Cervello.",
                                "The external brain is not answering. Check the connection or the key in the Brain menu.") :
-                        Lang.T("Il modello locale non risponde. Riavvia Lucy o reinstalla il modello dal menu Componenti.",
-                               "The local model is not answering. Restart Lucy or reinstall the model from the Add-ons menu.");
+                        Lang.T("Il modello locale non risponde. Riavvia Lucy o controlla models\\llm.json.",
+                               "The local model is not answering. Restart Lucy or check models\\llm.json.");
                 case "invalid":
                     return Lang.T("Il modello mi ha dato una risposta che non capisco. Riprova con parole diverse.",
                                   "The model gave me an answer I can’t understand. Try again with different words.");
@@ -211,8 +211,8 @@ namespace LucyAI
                     return Lang.T("Il cervello è occupato in questo momento. Riprova tra poco.",
                                   "The brain is busy right now. Try again in a moment.");
                 case "no-model":
-                    return Lang.T("Non trovo un modello linguistico. Installalo dal menu Componenti, oppure collega un cervello esterno dal menu Cervello.",
-                                  "I can’t find a language model. Install one from the Add-ons menu, or connect an external brain from the Brain menu.");
+                    return Lang.T("Non trovo un modello linguistico. Aggiungilo da Impostazioni · Modelli, nel menu vicino all’orologio.",
+                                  "I can’t find a language model. Add one from Settings · Models in the tray menu.");
                 case "cancelled":
                     return Lang.T("Va bene, ho lasciato stare.", "Okay, I dropped it.");
                 default:

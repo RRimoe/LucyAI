@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, a little desktop cat"></p>
 
-**English** · [Italiano](README.it.md) · Windows 10/11 x64 · 1.6.0
+**English** · [Italiano](README.it.md) · Windows 10/11 x64 · 1.7.0
 
 # LucyAI
 
@@ -12,7 +12,7 @@ A local Windows assistant for finding controls, opening apps, preparing drafts, 
 2. Double-click **Installa.cmd**. Lucy opens chat and prepares MiniLM automatically.
 3. Ask **What can you do?**. Press **Ctrl + Alt + C** to reopen chat.
 
-The distribution ZIP includes MiniLM. Source downloads fetch the weights on first use (135 MB). Built-in commands work offline. Right-click the tray icon and open **Settings · Models** to verify MiniLM or add Qwen for local conversation (1.31 GB). These unsigned builds require .NET Framework 4.8. Report blocked files to IT. Windows speech and OCR depend on installed language components.
+The distribution ZIP includes MiniLM. Source downloads fetch the weights on first use (135 MB). Built-in commands work offline. Right-click the tray icon and open **Settings · Models** to verify MiniLM or add the decision model for multi-step tasks (1.11 GB) and Qwen for conversation and writing (1.31 GB). These unsigned builds require .NET Framework 4.8. Report blocked files to IT. Windows speech and OCR depend on installed language components.
 
 ## Everyday use
 
@@ -25,6 +25,7 @@ The distribution ZIP includes MiniLM. Source downloads fetch the weights on firs
 | List the main commands | “What can I click here?” |
 | Press, type, press keys (Act) | “Click Save” · “Type Hello Mario” · “Press enter” · “Press ctrl s” |
 | Open or handle apps (Act) | “Open Notepad” · “Switch to Chrome” · “Maximize” · “Close this window” · “Scroll down” |
+| Multi-step tasks (with the decision model) | “How do I insert a chart?” · “Open Notepad and write a shopping list” · “Continue” · “You do it” |
 | Email draft in the background | “Write an email to Mario to tell him the meeting moves to Friday” |
 | Excel in the background | “In the file expenses add a table with rent 800, power 60” · “Create an Excel file budget with columns date, item, amount” |
 | Background status | “What are you working on?” · “Cancel the background job” |
@@ -43,7 +44,7 @@ The distribution ZIP includes MiniLM. Source downloads fetch the weights on firs
 
 ## Modes and data
 
-Lucy starts in **Guide me** mode. **Observe** describes actions. **Act** can perform them, with confirmation for sensitive actions. **Ctrl + Alt + X** stops the current task. MiniLM produces experimental suggestions only. Qwen runs locally. Web searches open the browser. Cloud models, generative vision, duplex and neural voices are unavailable. Settings and saved data use the Windows user profile.
+Lucy starts in **Guide me** mode. **Observe** describes actions. **Act** can perform them, with confirmation for sensitive actions. **Ctrl + Alt + X** stops the current task. MiniLM produces experimental suggestions only. The optional models run locally. Web searches open the browser. Cloud models, generative vision, duplex and neural voices are unavailable. Settings and saved data use the Windows user profile.
 
 ## Search Microsoft Learn
 

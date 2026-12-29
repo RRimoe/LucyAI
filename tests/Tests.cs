@@ -33,6 +33,18 @@ namespace LucyAI
                 if (args.Length == 2 && args[1] == "--live") LearnTests.Live(Check);
                 return;
             }
+            if (args.Length > 1 && args[0] == "--plans")
+            {
+                PlanTests.Run(Check);
+                PlanTests.Measure(args);
+                return;
+            }
+            if (args.Length > 1 && args[0] == "--decide")
+            {
+                DecisionPlanTests.Run(Check);
+                DecisionPlanTests.Measure(args);
+                return;
+            }
             DesktopChecks();
         }
 
@@ -40,6 +52,8 @@ namespace LucyAI
         {
             DecisionTests.Run(Check);
             LearnTests.Run(Check);
+            PlanTests.Run(Check);
+            DecisionPlanTests.Run(Check);
             var a = new IntPtr(7);
             var b = new IntPtr(8);
             var state = new Session();

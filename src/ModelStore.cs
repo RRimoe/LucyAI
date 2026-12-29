@@ -18,6 +18,7 @@ namespace LucyAI
         private const string RuntimeHash = "dec964ab1ee36cc9b0ae247d13b376627992fc57dec0454354017ab8fd84f1ea";
         private const string ProviderHash = "a2b3a50956aa75a9879c8472bc7df4f7a8072bcd2db19a1b7d988e7688f293ef";
         private const string ServerHash = "68a6b1fa1c3ed2ee6e0944fb2b377b6f751c6f6942d45d12ba186773332978be";
+        private const string StepsHash = "14e1d3ad398bdc245b5afe42e4e2a90e12b17fac699d3ab28c3b7632aaacc827";
         private const string QwenHash = "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223";
 
         internal static bool Valid(string path, long size, string digest)
@@ -67,7 +68,7 @@ namespace LucyAI
             cancel.ThrowIfCancellationRequested();
             if (Valid(path, size, hash)) { report(size); return; }
             var request = WebRequest.CreateHttp(url);
-            request.UserAgent = "LucyAI/1.6.0";
+            request.UserAgent = "LucyAI/1.7.0";
             request.Timeout = request.ReadWriteTimeout = 60000;
             using (cancel.Register(request.Abort))
             using (var response = (HttpWebResponse)request.GetResponse())
@@ -113,38 +114,54 @@ namespace LucyAI
             progress(100);
         }
 
-        // Opt-in chat model. Leave existing server configurations intact.
+        // Opt-in models, each with its own llama-server. Existing server configurations stay as they are.
         internal static void AddChat(string root, CancellationToken token, Action<int> progress)
         {
-            string config = Path.Combine(root, "models", "llm.json");
+            Add(root, "llm.json", "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf",
+                1280835840, QwenHash, "qwen3.5-2b", 4096, null, token, progress);
+        }
+
+        // Chooses the steps: a decision model fine-tuned from Qwen 3.5 0.8B (Apache-2.0).
+        internal static void AddSteps(string root, CancellationToken token, Action<int> progress)
+        {
+            Add(root, NativeDecision.ConfigName, "https://huggingface.co/ggml-org/vllm-d3-lite-GGUF/resolve/0d544132bc35075d6346013f56454ea6dc19e640/vllm-d3-lite-Q8_0.gguf",
+                1082017408, StepsHash, "d3-lite", 4096, "decision", token, progress);
+        }
+
+        private static void Add(string root, string name, string url, long size, string hash, string alias, int ctx, string kind,
+                                CancellationToken token, Action<int> progress)
+        {
+            string config = Path.Combine(root, "models", name);
             if (File.Exists(config)) throw new IOException();
             string server = Path.Combine(root, "tools", "llama-b12939");
             string archive = server + ".zip";
             Fetch("https://github.com/ggml-org/llama.cpp/releases/download/b12939/llama-b12939-bin-win-cpu-x64.zip",
                   archive, 25586205, ServerHash, token, n => progress((int)(n * 2 / 25586205)));
-            const string model = "Qwen3.5-2B-Q4_K_M.gguf";
-            Fetch("https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/" + model,
-                  Path.Combine(root, "models", "llm", model), 1280835840, QwenHash, token,
-                  n => progress(2 + (int)(n * 97 / 1280835840)));
+            string model = url.Substring(url.LastIndexOf('/') + 1);
+            Fetch(url, Path.Combine(root, "models", "llm", model), size, hash, token, n => progress(2 + (int)(n * 97 / size)));
             Directory.CreateDirectory(server);
-            using (var file = File.OpenRead(archive))
-            using (var zip = new ZipArchive(file, ZipArchiveMode.Read))
+            using (var packed = File.OpenRead(archive))
+            using (var zip = new ZipArchive(packed, ZipArchiveMode.Read))
                 foreach (var member in zip.Entries)
                 {
                     token.ThrowIfCancellationRequested();
-                    string name = member.Name;
-                    if (name != member.FullName || !(name == "llama-server.exe" || name.EndsWith(".dll",
-                        StringComparison.OrdinalIgnoreCase) || name.StartsWith("LICENSE-", StringComparison.Ordinal))) continue;
+                    string part = member.Name;
+                    if (part != member.FullName || !(part == "llama-server.exe" || part.EndsWith(".dll",
+                        StringComparison.OrdinalIgnoreCase) || part.StartsWith("LICENSE-", StringComparison.Ordinal))) continue;
+                    string file = Path.Combine(server, part);
+                    if (File.Exists(file) && new FileInfo(file).Length == member.Length) continue; // The other model may be running from here.
                     using (var input = member.Open())
-                    using (var output = File.Create(Path.Combine(server, name))) input.CopyTo(output);
+                    using (var output = File.Create(file)) input.CopyTo(output);
                 }
             if (!File.Exists(Path.Combine(server, "llama-server.exe"))) throw new InvalidDataException();
             var listener = new TcpListener(IPAddress.Loopback, 0);
             int port;
             try { listener.Start(); port = ((IPEndPoint)listener.LocalEndpoint).Port; }
             finally { listener.Stop(); }
-            string json = MiniJson.Write(MiniJson.Map("url", "http://127.0.0.1:" + port + "/v1", "model", "qwen3.5-2b",
-                "server", @"tools\llama-b12939\llama-server.exe", "gguf", @"models\llm\" + model, "ctx", 4096));
+            var entry = MiniJson.Map("url", "http://127.0.0.1:" + port + "/v1", "model", alias,
+                "server", @"tools\llama-b12939\llama-server.exe", "gguf", @"models\llm\" + model, "ctx", ctx);
+            if (kind != null) entry["kind"] = kind;
+            string json = MiniJson.Write(entry);
             string tmp = config + "." + Guid.NewGuid().ToString("N") + ".part";
             try
             {

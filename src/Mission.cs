@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 
 namespace LucyAI
@@ -87,6 +88,46 @@ namespace LucyAI
             if (line.Length == 0) return;
             History.Add(Clip(line, MaxHistory));
             while (History.Count > MaxSteps) History.RemoveAt(0);
+        }
+
+        // 1.7: what Lucy's last press left on screen, compared with the window before it. Null when not to be checked.
+        internal string Before;
+        internal bool LookedAgain;
+
+        // The names, states and places of the controls: whatever a button, a menu or a dialog changes.
+        internal static string View(Snapshot snapshot, string title)
+        {
+            if (snapshot == null || snapshot.Truncated) return null; // Not everything was read, so nothing can be said.
+            var view = new StringBuilder();
+            view.Append(snapshot.Window).Append('\n').Append(title).Append('\n').Append(snapshot.Focused);
+            foreach (var element in snapshot.Elements)
+                view.Append('\n').Append(element.Kind).Append(' ').Append(element.Name).Append(element.Enabled ? " " : " off ").Append(element.Bounds.ToString(CultureInfo.InvariantCulture));
+            return view.ToString();
+        }
+
+        // Shortcuts that always open or move something; saving or copying shows nothing even when it works.
+        private static readonly string[] Shown = { "ctrl+n", "ctrl+o", "ctrl+f", "ctrl+t", "f2" };
+
+        // The last press changed nothing on screen. A menu or a tab did not open, so another way is worth a try;
+        // a button may have worked out of sight, so it is not pressed again but Lucy does not call it done either.
+        internal void Compared(bool same)
+        {
+            int last = History.Count - 1;
+            string line = last < 0 ? "" : History[last];
+            if (!line.StartsWith("pressed ", StringComparison.Ordinal)) return;
+            if (!DecisionPlan.Worked(line))
+            {
+                // No answer from the control, but the window did change: some only answer once their dialog closes.
+                int end = line.IndexOf(": ", StringComparison.Ordinal);
+                if (!same && end > 0 && (line.Contains(": Ho provato") || line.Contains(": I tried"))) History[last] = line.Substring(0, end) + ": done";
+                return;
+            }
+            if (!same) return;
+            int colon = line.IndexOf(": ", StringComparison.Ordinal);
+            string step = colon < 0 ? line : line.Substring(0, colon), what = step.Substring(step.IndexOf(' ') + 1);
+            string kind = what.Split(' ')[0];
+            if (kind == "menuitem" || kind == "tab" || kind == "splitbutton" || kind == "link") History[last] = Clip(step + ": " + DecisionPlan.Nothing, MaxHistory);
+            else if (kind == "button" || kind == "listitem" || kind == "treeitem" || Array.IndexOf(Shown, what) >= 0) History[last] = Clip(step + ": " + DecisionPlan.Unseen, MaxHistory);
         }
 
         internal void Expect(string app, uint pid, DateTime until)

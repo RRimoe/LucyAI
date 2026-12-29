@@ -1,4 +1,4 @@
-LucyAI 1.6.0  |  Windows 10 e 11 x64
+LucyAI 1.7.0  |  Windows 10 e 11 x64
 
 1. Estrai l'intera cartella in una posizione autorizzata.
 2. Fai doppio clic su Installa.cmd. La chat si apre automaticamente.
@@ -10,7 +10,8 @@ Per uscire fai clic destro sull'icona accanto all'orologio e scegli Esci.
 MiniLM è incluso nello ZIP completo. Nella copia del codice da GitHub Lucy
 lo scarica al primo avvio. In caso di errore puoi usare i comandi integrati
 e riprovare dall'icona accanto all'orologio, in Impostazioni · Modelli.
-Da lì puoi aggiungere Qwen per conversare sul PC (1,31 GB).
+Da lì puoi aggiungere il modello decisionale per i compiti in più passaggi
+(1,11 GB) e Qwen per conversare e scrivere testi (1,31 GB).
 La dettatura e la lettura del testo dipendono dai componenti di Windows.
 
 Per la documentazione Microsoft, apri MCP → Microsoft Learn dal menu di Lucy
@@ -26,8 +27,8 @@ Extract the entire folder and double-click Installa.cmd. The chat opens
 automatically. Try “What can you do?” or “What time is it?”. Ctrl + Alt + C
 reopens chat. Ctrl + Alt + X stops the current task. Right-click the tray
 icon for Settings · Models, or choose Quit. Source downloads fetch MiniLM
-on first launch. The complete package comes with MiniLM. Local conversation
-with Qwen is an optional download. Report blocked files to IT.
+on first launch. The complete package comes with MiniLM. The decision
+model for multi-step tasks and Qwen for conversation are optional downloads. Report blocked files to IT.
 
 Optional documentation search is under MCP → Microsoft Learn. Enable
 read-only searches, then try “Search Microsoft Learn for Excel pivot tables”.

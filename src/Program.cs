@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("1.6.0.0")]
-[assembly: AssemblyInformationalVersion("1.6.0")]
+[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyInformationalVersion("1.7.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -152,7 +152,7 @@ namespace LucyAI
                 modelsWindow.Show();
             }
             modelsWindow.Activate();
-            if (prepare) modelsWindow.Begin(false);
+            if (prepare) modelsWindow.Begin(ModelsWindow.Commands);
         }
 
         internal Program()
@@ -160,6 +160,7 @@ namespace LucyAI
             // Restore the saved choices before any UI text or voice is produced.
             Lang.English = settings.Language == "en";
             voice = new Voice(OnVoice);
+            voice.StartWords = StartWords;
             memoryWatch = new MemoryWatch(memory);
             voice.Speaker = settings.Speaker;
             settings.WebSearch = false;
@@ -215,7 +216,7 @@ namespace LucyAI
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             modelsItem = new Forms.MenuItem("", delegate { OpenModels(false); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   1.6.0") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   1.7.0") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), FactsItem() /* 1.2 memory */, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem, new Forms.MenuItem("-"), TerminalItem() }), // 1.2 files: terminal switch
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), modelsItem, BrainMenu(), SuggestMenu(), WebMenu() /* 1.2 web */,
@@ -315,12 +316,13 @@ namespace LucyAI
             duplexItem.Visible = voice.Ready;
             muteItem.Text = Lang.T("Voce disattivata", "Mute");
             duplexItem.Text = Lang.T("Interrompimi parlando (cuffie)", "Interrupt by speaking (headphones)");
-            duplexItem.Visible = modelLogItem.Visible = false;
+            duplexItem.Visible = false;
+            modelLogItem.Visible = voice.Planner;
             modelsItem.Text = Lang.T("Impostazioni · Modelli…", "Settings · Models…");
             brainMenu.Text = Lang.T("Comandi locali", "Local commands");
             brainSetup.Visible = brainExternal.Visible = false;
             brainLocal.Enabled = false;
-            brainLocal.Text = voice.Planner ? "LLM · localhost" : Lang.T("Comandi locali", "Local commands");
+            brainLocal.Text = voice.Planner ? Lang.T("Modelli locali", "Local models") : Lang.T("Comandi locali", "Local commands");
             webItem.Visible = false;
             talkItem.Enabled = !session.Paused && voice.Ready;
             corner.Text = Lang.T("Posiziona in alto a destra", "Move to top right");
@@ -334,7 +336,7 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  1.6.0", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  1.7.0", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 canChat ? Lang.T("Premi Ctrl + Alt + C per scrivermi.", "Press Ctrl + Alt + C to chat.")
                         : Lang.T("Apri la chat dal menu vicino all’orologio.", "Open chat from the tray menu."),
                 Lang.T("Prova «Cosa puoi fare?»", "Try “What can you do?”"), 9);
@@ -765,6 +767,8 @@ namespace LucyAI
                     Verb verb;
                     if (Actions.FromIntent(intent, out verb)) { Request(verb, intent.Argument); return; }
                     if (intent.Kind == "unknown") SampleUnknown(heard);
+                    // 1.7: something to do in the window becomes a task, one step at a time; the rest is conversation.
+                    if (voice.Planner && ModelRoute.IsTask(heard)) { StartMission(heard, true); return; }
                     if (voice.Planner) { Think(heard, null); return; }
                     Reply(Lang.T("Prova «Cosa puoi fare?». Per la conversazione libera apri Impostazioni · Modelli dal menu vicino all’orologio.",
                                  "Try “What can you do?”. For open-ended chat, go to Settings · Models in the tray menu."));
@@ -889,12 +893,28 @@ namespace LucyAI
             var current = mission;
             if (current == null) return;
             if (snapshot == null) { EndMission(Unreadable()); return; }
+            if (current.Before != null)
+            {
+                // 1.7: did Lucy's last press do anything? Slow windows get a second look before she says no.
+                bool same = current.Before == Mission.View(snapshot, Desktop.Title(snapshot.Window));
+                if (same && !current.LookedAgain && words.Length == 0)
+                {
+                    current.LookedAgain = true;
+                    seen = null;
+                    stepTimer.Stop();
+                    stepTimer.Interval = TimeSpan.FromMilliseconds(1200);
+                    stepTimer.Start();
+                    return;
+                }
+                current.Before = null;
+                current.Compared(same);
+            }
             pondering = snapshot;
             ponderingAct = current.MayAct || current.Hands;
             ponderingMission = true;
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"),
                 Lang.T("Passo ", "Step ") + current.Number + "    ·    " + BrainLabel(false), 30);
-            if (!brain.Active) localModel.Start(); // External brain: started only if it fails (BrainMessage).
+            StartModel();
             voice.Think(Facts.Attach(FileOps.WithTools(current.Payload(words, app, snapshot, PlanBudget(true)), settings.Terminal), FactsFor(current.Goal + " " + words))); // speed (1.0.1): smaller on CPU; 1.2 files: the tools a task may use; 1.2 memory: facts
         }
 
@@ -1690,9 +1710,10 @@ namespace LucyAI
         // its prompt cache, once per server start. Nothing with an external brain or without a local model.
         private void WarmBrain()
         {
-            if (disposed || brain.Active || !voice.Planner || !localModel.Configured) return;
-            if (!localModel.Start() || warmedStart == localModel.Starts) return;
-            warmedStart = localModel.Starts;
+            if (disposed || brain.Active || !voice.Planner) return;
+            var first = NativeDecision.Configured ? stepsModel : localModel;
+            if (!first.Configured || !StartModel() || warmedStart == first.Starts) return;
+            warmedStart = first.Starts;
             Voice.Warm(Lang.T("it", "en"));
         }
 
@@ -1701,7 +1722,7 @@ namespace LucyAI
         private string PlanFailed(string message)
         {
             string reason = message != null && message.StartsWith("plan-none ", StringComparison.Ordinal) ? message.Substring(10).Trim() : "";
-            return Lang.T("Il modello locale non ha risposto. Verifica il server configurato in llm.json.", "No reply from the local model. Check the server in llm.json.");
+            return BrainConfig.PlanFailure(reason, brain.Active) ?? NotUnderstood();
         }
 
         private void OpenLog()
@@ -1798,7 +1819,7 @@ namespace LucyAI
         // effective: the user's mode, or Act for a task the user handed over with "fallo tu".
         private void Propose(Plan plan, string lead, Mode effective)
         {
-            var gate = Actions.Decide(effective, plan.Verb, Actions.Sensitive(plan));
+            var gate = Actions.Decide(effective, plan.Verb, plan.Ask || Actions.Sensitive(plan));
             plan.Mode = effective;
             switch (gate)
             {
@@ -1895,6 +1916,12 @@ namespace LucyAI
             if (task != null && (plan.Verb == Verb.Open || plan.Verb == Verb.Switch))
                 task.Expect(plan.Label, plan.Verb == Verb.Switch ? plan.DestinationPid : 0,
                             DateTime.UtcNow.AddSeconds(plan.Verb == Verb.Open ? 30 : 10));
+            if (task != null)
+            {
+                task.LookedAgain = false;
+                task.Before = (plan.Verb == Verb.Invoke || plan.Verb == Verb.Keys) && seen != null && seen.Window == plan.Window ?
+                    Mission.View(seen, Desktop.Title(plan.Window)) : null;
+            }
             // The chat box must not sit over what Lucy is about to press.
             bool chatShown = chat.IsVisible;
             if (chatShown) chat.Hide();
@@ -1906,7 +1933,8 @@ namespace LucyAI
                 Reply(report);
                 if (task == null || task != mission) return;
                 // The user's hands win: a step that was stopped or refused ends the task.
-                if (outcome.StartsWith("aborted", StringComparison.Ordinal) || outcome.StartsWith("refused", StringComparison.Ordinal)) { EndMission(null); return; }
+                if (outcome.StartsWith("aborted", StringComparison.Ordinal) || outcome.StartsWith("refused", StringComparison.Ordinal) ||
+                    (plan.Verb == Verb.Type && outcome == "unverified")) { EndMission(null); return; }
                 if (!Hand(plan.Verb)) { StepDone(report); return; }
                 if (task.Step.Length == 0) task.Step = Handed(plan, false);
                 StepDone(outcome == "done" ? "" : outcome);
@@ -2023,8 +2051,8 @@ namespace LucyAI
             ponderingAct = mayAct;
             ponderingMission = false;
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"), BrainLabel(false), 30);
-            // Starts llama-server on demand when llm.json configured one; the model waits for it.
-            if (!brain.Active) localModel.Start(); // External brain: started only if it fails (BrainMessage).
+            // Starts llama-server on demand when llm.json configured one; NativeBrain waits for it.
+            StartModel();
             voice.Think(Facts.Attach(Perception.Payload(heard, app, snapshot, PlanBudget(false), heard, Perception.PlanElements), FactsFor(heard))); // speed (1.0.1); 1.2 memory: facts
         }
 
@@ -2063,10 +2091,14 @@ namespace LucyAI
             // the same gate as spoken commands. Everything else is downgraded to pointing. A task the
             // user handed over ("fallo tu") presses each step, still through the Act mode gate.
             bool hands = step && mission.Hands && mode != Mode.Observe && !Unsure(plan); // 1.1 brain: never act when unsure
-            if (hands || (action == "invoke" && ponderingAct && mode == Mode.Act))
+            // 1.7: "clicca…" with words that name no control: the model says which one it could be and Lucy asks
+            // before pressing it. The model itself cannot choose between showing and pressing there.
+            bool guess = !step && ponderingAct && mode == Mode.Act && !Unsure(plan);
+            if (hands || guess || (action == "invoke" && ponderingAct && mode == Mode.Act))
             {
                 var invoke = NewPlan(Verb.Invoke, element.Name);
                 invoke.Element = element;
+                invoke.Ask = guess || Doubtful(plan);
                 if (step) mission.Begin("pressed", element);
                 Propose(invoke, say, hands ? Mode.Act : mode);
                 return;
@@ -2080,6 +2112,13 @@ namespace LucyAI
         {
             string confidence;
             return plan.TryGetValue("confidence", out confidence) && confidence == "low";
+        }
+
+        // 1.7: likely but not clear. In Act mode Lucy asks for a yes before pressing.
+        private static bool Doubtful(Dictionary<string, string> plan)
+        {
+            string confidence;
+            return plan.TryGetValue("confidence", out confidence) && confidence == "medium";
         }
 
         // 1.0 hands from the model: type, keys, open, wait. The same gates as spoken commands: Observe
@@ -2115,6 +2154,7 @@ namespace LucyAI
             {
                 hand = NewPlan(Verb.Keys, Keys.Say(Keys.Exact(value)));
                 hand.Keys = Keys.Exact(value);
+                hand.Ask = Doubtful(plan);
             }
             else if (action == "open" && plan.TryGetValue("app", out value) && Target.Clean(value).Length > 0 && value.Length <= Typing.MaxApp)
                 hand = NewPlan(Verb.Open, Target.Clean(value));
@@ -2843,7 +2883,7 @@ namespace LucyAI
         // own short-lived worker. Null when there is no model or it failed: the job then uses the user's own words.
         private void Compose(string requestJson, Action<string> done)
         {
-            if (Routing && voice.Planner && !brain.Active) localModel.Start();
+            if (!brain.Active) StartWords();
             Voice.Compose(requestJson, delegate(string reply) {
                 string json = null;
                 if (reply != null && reply.StartsWith("composed "))
@@ -3585,7 +3625,7 @@ namespace LucyAI
 
         private void AskWeb(string request, string status)
         {
-            if (Routing && voice.Planner && !brain.Active) localModel.Start();
+            StartModel();
             int generation = ++webGeneration;
             overlay.Message("LUCY", app, status, Web.ReadHost, 4);
             chat.Thinking(true);
@@ -3644,6 +3684,9 @@ namespace LucyAI
             if (modelsWindow != null) modelsWindow.Close();
             if (brainDialog != null) brainDialog.Close();
             voice.Dispose();
+            if (modelIdle != null) modelIdle.Stop();
+            if (wordsIdle != null) wordsIdle.Stop();
+            stepsModel.Dispose();
             localModel.Dispose();
             if (canTalk) Native.UnregisterHotKey(overlay.Handle, TalkKey);
             if (canStop) Native.UnregisterHotKey(overlay.Handle, StopKey);

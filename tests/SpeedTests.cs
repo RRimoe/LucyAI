@@ -88,11 +88,11 @@ namespace LucyAI
                   "speed: the watchdog never fires before the model gives up");
 
             // Honest outcomes.
-            check(BrainConfig.PlanFailure("timeout", false) == "Ci sto mettendo troppo: il modello su questo PC è lento. Prova con una richiesta più corta, oppure collega un cervello esterno dal menu Cervello.",
+            check(BrainConfig.PlanFailure("timeout", false) == "Ci sto mettendo troppo: il modello su questo PC è lento. Prova con una richiesta più corta.",
                   "speed: timeout message");
-            check(BrainConfig.PlanFailure("server", false) == "Il modello locale non risponde. Riavvia Lucy o reinstalla il modello dal menu Componenti.", "speed: server message");
+            check(BrainConfig.PlanFailure("server", false) == "Il modello locale non risponde. Riavvia Lucy o controlla models\\llm.json.", "speed: server message");
             check(BrainConfig.PlanFailure("invalid", false) == "Il modello mi ha dato una risposta che non capisco. Riprova con parole diverse.", "speed: invalid message");
-            check(BrainConfig.PlanFailure("no-model", false).Contains("Componenti") && BrainConfig.PlanFailure("busy", true) != null &&
+            check(BrainConfig.PlanFailure("no-model", false).Contains("Modelli") && BrainConfig.PlanFailure("busy", true) != null &&
                   BrainConfig.PlanFailure("cancelled", false) != null, "speed: other reasons");
             check(BrainConfig.PlanFailure("timeout", true).Contains("cervello esterno") && BrainConfig.PlanFailure("server", true).Contains("Cervello"),
                   "speed: external brain wording");

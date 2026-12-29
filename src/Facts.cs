@@ -138,6 +138,8 @@ namespace LucyAI
         private static readonly Regex CodeWord = new Regex(@"\b(?:codice|codici|code|codes|combinazione|combination|chiave|key)\b");
         private static readonly Regex Iban = new Regex(@"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}\b");
 
+        internal static bool Secret(string text) { return SecretWord.IsMatch(Intent.Normalize(text)); }
+
         // Why the text must not be stored, or null when it may be.
         internal static string Refusal(string text)
         {
