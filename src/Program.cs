@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("1.8.0.0")]
-[assembly: AssemblyInformationalVersion("1.8.0")]
+[assembly: AssemblyVersion("1.9.0.0")]
+[assembly: AssemblyInformationalVersion("1.9.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -120,6 +120,11 @@ namespace LucyAI
                 Environment.ExitCode = 0;
                 return;
             }
+            if (args.Length > 0 && args[0] == "--uninstall")
+            {
+                Environment.ExitCode = args.Length > 1 && args[1] == "--quiet" ? SetupWindow.Quiet(null) : SetupWindow.Show(null);
+                return;
+            }
             AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs e) { Startup.Write(e.ExceptionObject as Exception); };
             try { Open(); }
             catch (Exception ex)
@@ -143,11 +148,18 @@ namespace LucyAI
                     return;
                 }
                 var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                using (var quit = new EventWaitHandle(false, EventResetMode.AutoReset, Install.QuitEvent))
                 using (var program = new Program())
                 {
+                    // The installer asks a running Lucy to close before it updates or removes her.
+                    ThreadPool.RegisterWaitForSingleObject(quit, delegate {
+                        application.Dispatcher.BeginInvoke(new Action(delegate { program.Dispose(); application.Shutdown(); }));
+                    }, null, -1, true);
                     application.Startup += delegate {
                         program.OpenChat();
                         Startup.Clear();
+                        EventWaitHandle ready;
+                        if (EventWaitHandle.TryOpenExisting(Install.ReadyEvent, out ready)) using (ready) ready.Set();
                         if (!OnnxDecisionEngine.Installed(Voice.Root)) program.OpenModels(true);
                     };
                     application.Run();
@@ -231,7 +243,7 @@ namespace LucyAI
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             modelsItem = new Forms.MenuItem("", delegate { OpenModels(false); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   1.8.0") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   1.9.0") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), FactsItem() /* 1.2 memory */, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem, new Forms.MenuItem("-"), TerminalItem() }), // 1.2 files: terminal switch
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), modelsItem, BrainMenu(), SuggestMenu(), WebMenu() /* 1.2 web */,
@@ -352,7 +364,7 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  1.8.0", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  1.9.0", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 canChat ? Lang.T("Premi Ctrl + Alt + C per scrivermi.", "Press Ctrl + Alt + C to chat.")
                         : Lang.T("Apri la chat dal menu vicino all’orologio.", "Open chat from the tray menu."),
                 Lang.T("Prova «Cosa puoi fare?»", "Try “What can you do?”"), 9);

@@ -4,5 +4,6 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>LucyAI</AssemblyName>
     <RootNamespace>LucyAI</RootNamespace>
+    <ApplicationIcon>src\LucyAI.ico</ApplicationIcon>
   </PropertyGroup>
 </Project>

@@ -51,6 +51,10 @@ jobs:
           Remove-Item (Join-Path $root 'bin/lucy_decision.dll')
           $p = Start-Process $app -ArgumentList '--check' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw 'Built-in commands need to work offline without the classifier' }
+      - name: Installer - install, open, update, blocked, damaged, remove
+        timeout-minutes: 5
+        shell: powershell
+        run: ./tests/Setup.ps1 -AllowPolicyChange
       - uses: actions/upload-artifact@v6
         if: github.event_name != 'pull_request'
         continue-on-error: true

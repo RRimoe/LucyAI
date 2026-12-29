@@ -4,7 +4,7 @@ using System.Text;
 
 namespace LucyAI
 {
-    // 1.8.0: why Lucy could not open, for Installa.cmd and support. Overwritten each time; no requests or screen text.
+    // 1.7.1: why Lucy could not open, for Installa.cmd and support. Overwritten each time; no requests or screen text.
     internal static class Startup
     {
         internal static readonly string File = Path.Combine(
@@ -12,7 +12,7 @@ namespace LucyAI
 
         internal static string Describe(Exception error, DateTime utc)
         {
-            string text = utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") + "  LucyAI 1.8.0  " + Environment.OSVersion.VersionString +
+            string text = utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") + "  LucyAI 1.9.0  " + Environment.OSVersion.VersionString +
                 (Environment.Is64BitProcess ? "  x64" : "  x86") + Environment.NewLine + (error == null ? "unknown" : error.ToString());
             string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (!String.IsNullOrEmpty(profile) && profile.Length > 3) text = text.Replace(profile, "%USERPROFILE%");

@@ -167,7 +167,7 @@ namespace LucyAI
 
         // --- messages -------------------------------------------------------------------------------
 
-        private static Map Info() { return MiniJson.Map("name", "LucyAI", "version", "1.8.0"); }
+        private static Map Info() { return MiniJson.Map("name", "LucyAI", "version", "1.9.0"); }
 
         private Map Request(string method, Map args, string speaks, TimeSpan limit, CancellationToken token, Dictionary<string, string> headers = null)
         {
