@@ -201,7 +201,7 @@ namespace LucyAI
                 process = Process.Start(info);
                 if (process == null) return false;
                 Starts++;
-                Tie(process);
+                job = Tie(process);
                 return true;
             }
             catch (Win32Exception) { Close(); return false; }
@@ -242,16 +242,17 @@ namespace LucyAI
                 process.Dispose();
                 process = null;
             }
-            if (job != IntPtr.Zero) { Native.CloseHandle(job); job = IntPtr.Zero; }
+            Release(ref job);
         }
 
         // Kill-on-close job: if Lucy exits for any reason, Windows ends the server too.
-        private void Tie(Process target)
+        internal static IntPtr Tie(Process target)
         {
+            IntPtr job = IntPtr.Zero;
             try
             {
                 job = Native.CreateJobObject(IntPtr.Zero, null);
-                if (job == IntPtr.Zero) return;
+                if (job == IntPtr.Zero) return job;
                 var limits = new Native.ExtendedLimits();
                 limits.Basic.LimitFlags = Native.KillOnJobClose;
                 if (!Native.SetInformationJobObject(job, Native.ExtendedLimitInformation, ref limits,
@@ -263,6 +264,13 @@ namespace LucyAI
                 }
             }
             catch (Exception) { job = IntPtr.Zero; } // Best effort: Dispose still stops the server.
+            return job;
+        }
+
+        internal static void Release(ref IntPtr job)
+        {
+            if (job != IntPtr.Zero) Native.CloseHandle(job);
+            job = IntPtr.Zero;
         }
 
         public void Dispose()

@@ -1,4 +1,4 @@
-LucyAI 1.7.1  |  Windows 10 e 11 x64
+LucyAI 1.8.0  |  Windows 10 e 11 x64
 
 1. Estrai l'intera cartella in una posizione autorizzata.
 2. Fai doppio clic su Installa.cmd. La chat si apre automaticamente.
@@ -13,6 +13,9 @@ e riprovare dall'icona accanto all'orologio, in Impostazioni · Modelli.
 Da lì puoi aggiungere il modello decisionale per i compiti in più passaggi
 (1,11 GB) e Qwen per conversare e scrivere testi (1,31 GB).
 La dettatura e la lettura del testo dipendono dai componenti di Windows.
+
+Per collegare altri servizi (server MCP) apri MCP → Server collegati dal menu
+di Lucy e incolla l'indirizzo o il comando. Lucy chiede conferma prima di usarli.
 
 Per la documentazione Microsoft, apri MCP → Microsoft Learn dal menu di Lucy
 e consenti le ricerche in sola lettura. Prova «Cerca su Microsoft Learn tabelle
@@ -30,6 +33,9 @@ reopens chat. Ctrl + Alt + X stops the current task. Right-click the tray
 icon for Settings · Models, or choose Quit. Source downloads fetch MiniLM
 on first launch. The complete package comes with MiniLM. The decision
 model for multi-step tasks and Qwen for conversation are optional downloads. Report blocked files to IT.
+
+To connect other services (MCP servers) open MCP → Connected servers and paste
+the address or command. Lucy asks before using them.
 
 Optional documentation search is under MCP → Microsoft Learn. Enable
 read-only searches, then try “Search Microsoft Learn for Excel pivot tables”.

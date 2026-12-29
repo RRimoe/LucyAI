@@ -1,0 +1,51 @@
+{"servers": {"Meteo": [{"name": "get_forecast", "description": "Get the weather forecast for a city for the next days", "inputSchema": {"type": "object", "properties": {"city": {"type": "string", "description": "City name"}, "days": {"type": "integer", "description": "Number of days, 1-7"}}, "required": ["city"]}, "annotations": {"readOnlyHint": true}}, {"name": "get_alerts", "description": "Get active severe weather alerts for a region", "inputSchema": {"type": "object", "properties": {"region": {"type": "string", "description": "Region or state name"}}, "required": ["region"]}, "annotations": {"readOnlyHint": true}}], "GitHub": [{"name": "search_issues", "description": "Search for issues and pull requests in GitHub repositories", "inputSchema": {"type": "object", "properties": {"query": {"type": "string", "description": "Search text"}, "repo": {"type": "string", "description": "Repository as owner/name"}, "state": {"type": "string", "description": "Issue state", "enum": ["open", "closed"]}}, "required": ["query"]}, "annotations": {"readOnlyHint": true}}, {"name": "create_issue", "description": "Create a new issue in a GitHub repository", "inputSchema": {"type": "object", "properties": {"repo": {"type": "string", "description": "Repository as owner/name"}, "title": {"type": "string", "description": "Issue title"}, "body": {"type": "string", "description": "Issue text"}}, "required": ["repo", "title"]}, "annotations": {"readOnlyHint": false}}, {"name": "list_commits", "description": "Get the list of commits of a branch in a GitHub repository", "inputSchema": {"type": "object", "properties": {"repo": {"type": "string", "description": "Repository as owner/name"}, "branch": {"type": "string", "description": "Branch name"}}, "required": ["repo"]}, "annotations": {"readOnlyHint": true}}, {"name": "get_file_contents", "description": "Get the contents of a file from a GitHub repository", "inputSchema": {"type": "object", "properties": {"repo": {"type": "string", "description": "Repository as owner/name"}, "path": {"type": "string", "description": "File path"}}, "required": ["repo", "path"]}, "annotations": {"readOnlyHint": true}}], "Notion": [{"name": "search_pages", "description": "Search pages and databases in the workspace by title", "inputSchema": {"type": "object", "properties": {"query": {"type": "string", "description": "Text to search"}}, "required": ["query"]}, "annotations": {"readOnlyHint": true}}, {"name": "create_page", "description": "Create a new page with a title and content", "inputSchema": {"type": "object", "properties": {"title": {"type": "string", "description": "Page title"}, "content": {"type": "string", "description": "Page text"}}, "required": ["title"]}, "annotations": {"readOnlyHint": false}}, {"name": "append_block", "description": "Add a paragraph at the end of an existing page", "inputSchema": {"type": "object", "properties": {"page": {"type": "string", "description": "Page title"}, "text": {"type": "string", "description": "Text to add"}}, "required": ["page", "text"]}, "annotations": {"readOnlyHint": false}}], "Casa": [{"name": "turn_on", "description": "Turn on a light, plug or appliance in the house", "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "Device name"}}, "required": ["name"]}, "annotations": {"readOnlyHint": false}}, {"name": "turn_off", "description": "Turn off a light, plug or appliance in the house", "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "Device name"}}, "required": ["name"]}, "annotations": {"readOnlyHint": false}}, {"name": "set_temperature", "description": "Set the target temperature of a thermostat", "inputSchema": {"type": "object", "properties": {"temperature": {"type": "number", "description": "Degrees Celsius"}, "room": {"type": "string", "description": "Room name"}}, "required": ["temperature"]}, "annotations": {"readOnlyHint": false}}, {"name": "get_state", "description": "Read the current state of a sensor or device, such as temperature or whether a door is open", "inputSchema": {"type": "object", "properties": {"name": {"type": "string", "description": "Device or sensor name"}}, "required": ["name"]}, "annotations": {"readOnlyHint": true}}], "Calendario": [{"name": "list_events", "description": "List calendar events between two dates", "inputSchema": {"type": "object", "properties": {"start": {"type": "string", "description": "Start date YYYY-MM-DD"}, "end": {"type": "string", "description": "End date YYYY-MM-DD"}}, "required": ["start"]}, "annotations": {"readOnlyHint": true}}, {"name": "create_event", "description": "Create a calendar event", "inputSchema": {"type": "object", "properties": {"title": {"type": "string", "description": "Event title"}, "date": {"type": "string", "description": "Date YYYY-MM-DD"}, "time": {"type": "string", "description": "Start time HH:MM"}}, "required": ["title", "date"]}, "annotations": {"readOnlyHint": false}}]}}
+{"text": "chiedi a Meteo che tempo farà a Bologna", "tool": "get_forecast", "args": {"city": "Bologna"}}
+{"text": "Meteo: ci sono allerte in Liguria?", "tool": "get_alerts", "args": {"region": "Liguria"}}
+{"text": "usa Meteo per le previsioni di Napoli per 3 giorni", "tool": "get_forecast", "args": {"city": "Napoli", "days": 3}}
+{"text": "ask Meteo for the forecast in Turin", "tool": "get_forecast", "args": {"city": "Turin"}}
+{"text": "cerca su GitHub gli errori aperti sul login", "tool": "search_issues", "args": {}}
+{"text": "crea su GitHub una segnalazione in anna/negozio con titolo Il carrello si svuota", "tool": "create_issue", "args": {"repo": "anna/negozio", "title": "Il carrello si svuota"}}
+{"text": "chiedi a GitHub gli ultimi commit di anna/negozio", "tool": "list_commits", "args": {"repo": "anna/negozio"}}
+{"text": "usa GitHub per leggere README.md di anna/negozio", "tool": "get_file_contents", "args": {"repo": "anna/negozio", "path": "README.md"}}
+{"text": "show me with GitHub the commits of anna/shop on branch dev", "tool": "list_commits", "args": {"repo": "anna/shop", "branch": "dev"}}
+{"text": "cerca in Notion la pagina delle ricette", "tool": "search_pages", "args": {}}
+{"text": "crea in Notion una pagina chiamata Viaggio a Lisbona", "tool": "create_page", "args": {"title": "Viaggio a Lisbona"}}
+{"text": "aggiungi su Notion alla pagina Spesa il testo comprare le uova", "tool": "append_block", "args": {"page": "Spesa", "text": "comprare le uova"}}
+{"text": "chiedi a Casa di accendere la luce del salotto", "tool": "turn_on", "args": {}}
+{"text": "usa Casa per spegnere la lavatrice", "tool": "turn_off", "args": {}}
+{"text": "Casa: metti il riscaldamento a 20 gradi", "tool": "set_temperature", "args": {"temperature": 20}}
+{"text": "chiedi a Casa se la porta del garage è aperta", "tool": "get_state", "args": {}}
+{"text": "con Casa imposta 18,5 gradi in camera", "tool": "set_temperature", "args": {"temperature": 18.5}}
+{"text": "chiedi a Calendario cosa ho il 14 gennaio 2027", "tool": "list_events", "args": {"start": "2027-01-14"}}
+{"text": "usa Calendario per creare un evento Dentista il 2027-02-03 alle 15:30", "tool": "create_event", "args": {"title": "Dentista", "date": "2027-02-03", "time": "15:30"}}
+{"text": "chiedi a Meteo di prenotare un tavolo per due", "tool": null, "args": {}}
+{"text": "chiedi a Notion di spegnere il computer", "tool": null, "args": {}}
+{"text": "usa GitHub per ordinare una pizza", "tool": null, "args": {}}
+{"text": "che tempo fa domani a Palermo", "tool": "get_forecast", "args": {"city": "Palermo"}}
+{"text": "pioverà a Milano nel weekend?", "tool": "get_forecast", "args": {"city": "Milano"}}
+{"text": "will it snow in Oslo this week", "tool": "get_forecast", "args": {"city": "Oslo"}}
+{"text": "spegni la luce della cucina", "tool": "turn_off", "args": {}}
+{"text": "accendi il ventilatore", "tool": "turn_on", "args": {}}
+{"text": "quanti gradi ci sono in soggiorno", "tool": "get_state", "args": {}}
+{"text": "alza il termostato a 21 gradi", "tool": "set_temperature", "args": {"temperature": 21}}
+{"text": "che impegni ho il 20 gennaio 2027", "tool": "list_events", "args": {"start": "2027-01-20"}}
+{"text": "ci sono allerte meteo in Sicilia", "tool": "get_alerts", "args": {"region": "Sicilia"}}
+{"text": "quali commit ci sono in anna/negozio", "tool": "list_commits", "args": {"repo": "anna/negozio"}}
+{"text": "raccontami una barzelletta", "tool": null, "args": {}}
+{"text": "come stai oggi", "tool": null, "args": {}}
+{"text": "qual è la capitale del Portogallo", "tool": null, "args": {}}
+{"text": "chi ha scritto la Divina Commedia", "tool": null, "args": {}}
+{"text": "cosa ne pensi dei gatti", "tool": null, "args": {}}
+{"text": "spiegami la fotosintesi", "tool": null, "args": {}}
+{"text": "quanto fa 17 per 23", "tool": null, "args": {}}
+{"text": "what is the meaning of life", "tool": null, "args": {}}
+{"text": "mi sento un po' stanco", "tool": null, "args": {}}
+{"text": "come si dice buongiorno in tedesco", "tool": null, "args": {}}
+{"text": "perché il cielo è blu", "tool": null, "args": {}}
+{"text": "grazie mille sei stata utile", "tool": null, "args": {}}
+{"text": "consigliami un film di fantascienza", "tool": null, "args": {}}
+{"text": "la temperatura dell'acqua che bolle qual è", "tool": null, "args": {}}
+{"text": "che differenza c'è tra commit e push", "tool": null, "args": {}}
+{"text": "dammi un'idea per una cena veloce", "tool": null, "args": {}}
+{"text": "tell me something about the weather on Mars", "tool": null, "args": {}}
+{"text": "come funziona un termostato", "tool": null, "args": {}}

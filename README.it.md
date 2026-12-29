@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, una gattina con una stellina"></p>
 
-[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.7.1
+[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.8.0
 
 # LucyAI
 
@@ -36,6 +36,7 @@ Lo ZIP di distribuzione include MiniLM. La copia del codice da GitHub scarica i 
 | File | «Trova il file preventivo» · «Apri il secondo» · «Sposta preventivo.pdf in Documenti» · «Rinomina preventivo.pdf in offerta» · «Annulla l’ultimo spostamento» |
 | Terminale (spento di default) | Menu → Modalità → **Comandi del terminale** · «Esegui il comando Get-Date» → «Sì» |
 | Memoria a lungo termine | «Ricorda che mia moglie si chiama Anna» · «Cosa sai di me?» · «Come si chiama mia moglie?» · «Dimentica la numero 2» · Menu → **Cosa ricordo di te…** |
+| Server collegati (Agisci) | «Chiedi a Meteo se piove a Roma» · «Cerca su GitHub i bug aperti» → «Sì» |
 | Procedure | «Registra una procedura» · «Salva la procedura come …» · «Esegui la procedura …» · «Quali procedure conosci?» |
 | Cambiare modalità | Menu → **Modalità / Mode** · il bottone della modalità in chat · «Modalità agisci» · «Guidami» · «Solo osserva» |
 | Confermare un passo delicato | «Sì» / «No» (entro 10 secondi), a voce o per iscritto |
@@ -45,6 +46,10 @@ Lo ZIP di distribuzione include MiniLM. La copia del codice da GitHub scarica i 
 ## Modalità e dati
 
 Lucy parte in **Guidami**. **Osserva** descrive le azioni. **Agisci** permette di eseguirle, con conferma per quelle delicate. **Ctrl + Alt + X** interrompe il compito. Il riconoscimento vocale e l’OCR usano Windows. Le stime MiniLM sono sperimentali e non eseguono azioni. I modelli aggiuntivi operano solo in locale. Le normali ricerche web aprono il browser. Modelli remoti, visione generativa, duplex e voci neurali non sono incluse. Impostazioni e dati persistenti sono conservati nel profilo Windows.
+
+## Collegare altri server MCP
+
+Lucy può usare gli strumenti di altri server MCP, sul PC o su un indirizzo https: meteo, GitHub, note, casa. Apri **MCP → Server collegati**, incolla l’indirizzo, il comando o la configurazione `mcpServers`, poi in Agisci prova «chiedi a Meteo se piove a Roma». Ogni strumento chiede conferma mostrando i dati che invia. Puoi vietarlo o, se legge soltanto, consentirlo senza domande. Le chiavi restano cifrate sul PC e non passano ai modelli. [Guida](docs/INSTALL.md#server-mcp-collegati)
 
 ## Cercare su Microsoft Learn
 

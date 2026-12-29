@@ -45,6 +45,12 @@ namespace LucyAI
                 DecisionPlanTests.Measure(args);
                 return;
             }
+            if (args.Length > 2 && args[0] == "--tools")
+            {
+                ServersTests.Run(Check);
+                ServersTests.Measure(args);
+                return;
+            }
             DesktopChecks();
         }
 
@@ -54,6 +60,8 @@ namespace LucyAI
             LearnTests.Run(Check);
             PlanTests.Run(Check);
             DecisionPlanTests.Run(Check);
+            ServersTests.Run(Check);
+            ServersTests.Programs(Check);
             var a = new IntPtr(7);
             var b = new IntPtr(8);
             var state = new Session();

@@ -17,6 +17,26 @@
 - **Ctrl + Alt + V** usa un riconoscitore compatibile con System.Speech per la lingua selezionata. Sintesi SAPI e OCR dipendono dai componenti Windows. Una voce italiana non garantisce la dettatura italiana.
 - In questa versione non sono disponibili le precedenti voci neurali, la conversazione duplex, l’OCR di riserva, la descrizione immagini, i modelli remoti o le risposte da pagine web. Puoi aprire ricerche nel browser.
 
+## Server MCP collegati
+
+Un server MCP offre strumenti a un assistente: meteo, GitHub, note, casa, file. Lucy non ne include e non ne installa. Aggiungi solo quelli di cui conosci chi li pubblica.
+
+1. Dal menu di Lucy apri **MCP → Server collegati**.
+2. Incolla una di queste cose e premi **Aggiungi**: l’indirizzo `https://…`, il comando (per esempio `npx -y nome-del-server`), oppure il blocco `{"mcpServers": …}` dalla pagina del server. Le chiavi vanno in `env` per i programmi e in `headers` per gli indirizzi.
+3. Lucy chiede conferma, si collega e legge l’elenco degli strumenti. In **Permessi degli strumenti** scegli per ognuno: **Chiedi ogni volta**, **Mai** o, se dichiara di leggere soltanto, **Senza chiedere**.
+4. In **Agisci** scrivi «chiedi a Meteo se piove a Roma», «cerca su GitHub i bug aperti» o «usa Casa per spegnere la luce». Se non nomini il server, Lucy lo propone solo quando la corrispondenza è chiara, e chiede sempre.
+
+Cosa succede ai dati:
+
+- Al server arrivano solo i valori che vedi nella conferma. Lucy non invia schermate, altri file, la chat o i ricordi. Rifiuta le frasi che sembrano contenere password o codici.
+- **Senza chiedere** vale solo se nomini il server e se ogni valore è nelle tue parole. Con una finestra privata davanti Lucy chiede comunque.
+- Se la definizione di uno strumento cambia, Lucy non lo usa finché non confermi di nuovo.
+- Se il server non risponde durante un’operazione che può modificare dati, Lucy lo dice: controlla prima di riprovare, perché potrebbe averla già eseguita.
+- Un comando esegue un programma con i tuoi permessi di Windows. Lucy lo avvia senza finestra solo quando serve e lo chiude dopo tre minuti. La sua autorizzazione aziendale resta dell’IT.
+- L’elenco è in `%APPDATA%\LucyAI\mcp-servers.dat`, cifrato per il tuo utente Windows. **Rimuovi** cancella anche chiavi e permessi. Il registro azioni riporta solo server, strumento ed esito.
+
+Limiti attuali: non c’è l’accesso con finestra del browser (OAuth), quindi serve una chiave. Il vecchio trasporto SSE non è supportato. Lucy compila testi, numeri, scelte ed elenchi semplici, non strutture annidate. Senza Qwen può usare gli strumenti di ricerca e quelli a cui basta una parola.
+
 ## Microsoft Learn facoltativo
 
 1. Apri **MCP → Microsoft Learn → Consenti ricerche in sola lettura** dall’icona di Lucy e conferma. Puoi togliere la spunta quando vuoi. Il server per gli assistenti esterni ha un permesso distinto.
@@ -24,7 +44,7 @@
 3. Scrivi «Cerca su Microsoft Learn tabelle pivot Excel». In Guidami o Osserva vedrai l’anteprima. Passa ad **Agisci** e ripeti la richiesta per inviare i termini di ricerca. Non includere dati riservati. Lucy scarta alcune richieste sospette, ma il filtro non può riconoscere ogni dato personale.
 4. Scegli un risultato per aprire il browser. **Ctrl + Alt + X** interrompe l’attesa e scarta i risultati tardivi. Una richiesta già trasmessa non può essere ritirata.
 
-Lucy supporta un solo servizio remoto e un solo strumento, `microsoft_docs_search`. Accetta risposte JSON o SSE, verifica schema e permessi a ogni ricerca e mostra solo titoli e link HTTPS del dominio Microsoft Learn. Non esegue istruzioni restituite dal servizio. Non invia a Microsoft schermate, file o il resto della chat. Il comando è disponibile direttamente in chat e a voce. Non è esposto agli assistenti esterni.
+Questa voce usa un solo strumento, `microsoft_docs_search`. Accetta risposte JSON o SSE, verifica schema e permessi a ogni ricerca e mostra solo titoli e link HTTPS del dominio Microsoft Learn. Non esegue istruzioni restituite dal servizio. Non invia a Microsoft schermate, file o il resto della chat. Il comando è disponibile direttamente in chat e a voce. Non è esposto agli assistenti esterni.
 
 ## Problemi di avvio
 
@@ -49,7 +69,7 @@ Le preferenze restano in `%APPDATA%\LucyAI\native-settings.json`. Memoria, proce
 
 `bin\Tests.exe --decide <cartella vuota> 3 1` scarica il modello decisionale e misura la scelta dei passi su un caso ogni tre, dal secondo. `bin\Tests.exe --plans <cartella vuota> 3 1` scarica Qwen, lo avvia e misura il pianificatore su un caso ogni tre, dal secondo, di `tests/corpus/plans.jsonl`. Al posto della cartella puoi indicare un server locale, per esempio `http://127.0.0.1:8080/v1`. Il flusso GitHub **LucyAI Planner** ripete la misura quando cambia il pianificatore.
 
-I test automatici comprendono un server MCP simulato in memoria. Dopo la compilazione puoi ripeterli con `bin\Tests.exe --learn`. L’opzione esplicita `bin\Tests.exe --learn --live` invia anche la ricerca di prova «Excel pivot table» a Microsoft. Il test di rete è escluso dalla suite automatica.
+I test automatici comprendono un server MCP simulato in memoria. Dopo la compilazione puoi ripeterli con `bin\Tests.exe --learn`. `bin\Tests.exe --tools <cartella> <cartella>` scarica i due modelli e misura la scelta degli strumenti su `tests/corpus/tools.jsonl`. L’opzione esplicita `bin\Tests.exe --learn --live` invia anche la ricerca di prova «Excel pivot table» a Microsoft. Il test di rete è escluso dalla suite automatica.
 
 Su Windows x64 con .NET SDK 8 o successivo, Rust stabile e gli strumenti di compilazione MSVC, esegui `build.cmd test`. Compila il desktop, MCP e la libreria Rust, prepara il modello e testa anche la classificazione. `scripts/package.ps1` crea un solo ZIP completo in `artifacts` con checksum. Il pacchetto è creato da un elenco esplicito, senza dati utente. Alla pubblicazione aggiorna i tre binari versionati in `bin` insieme ai sorgenti corrispondenti. L’archivio ONNX proviene da Microsoft.ML.OnnxRuntime 1.23.2 per Windows x64. Licenze e attribuzioni in `ThirdParty.zip`.
 

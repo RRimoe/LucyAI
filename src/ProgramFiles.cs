@@ -352,6 +352,7 @@ namespace LucyAI
                 Folders.OneDrive().Exists(delegate(string root) { return FileSafety.Relative(ask.Folder, root) != null; })) act = false;
             if (act) { FileDo(ask); return; }
             ask.End = DateTime.Now.AddSeconds(FileAnswerSeconds);
+            DropServerQuestion();
             fileAsk = ask;
             FileTimer();
             FileSay(FileQuestion(ask) + Lang.T(" Rispondi «sì» o «no».", " Answer “yes” or “no”."), null, null, true);
@@ -477,6 +478,7 @@ namespace LucyAI
             }
             var ask = new FileAsk { Request = new FileRequest { Op = FileRequest.Run, Command = command }, Why = why, Mcp = mcp, Task = task,
                                     End = DateTime.Now.AddSeconds(FileAnswerSeconds), McpEnd = DateTime.Now.AddSeconds(McpFileSeconds) };
+            DropServerQuestion();
             fileAsk = ask;
             FileTimer();
             // Always the user's own yes: also in Act mode, for a task and for an assistant.

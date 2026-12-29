@@ -17,9 +17,9 @@ namespace LucyAI
         private CancellationTokenSource active;
         private readonly Action refresh;
         private bool closing;
-        private static readonly Brush Mint = new SolidColorBrush(Color.FromRgb(74, 246, 214));
-        private static readonly Brush White = new SolidColorBrush(Color.FromRgb(238, 242, 255));
-        private static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(184, 197, 224));
+        internal static readonly Brush Mint = new SolidColorBrush(Color.FromRgb(74, 246, 214));
+        internal static readonly Brush White = new SolidColorBrush(Color.FromRgb(238, 242, 255));
+        internal static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(184, 197, 224));
         private static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(34, 39, 68));
 
         internal const int Commands = 0, Talk = 1, Steps = 2;
@@ -59,13 +59,13 @@ namespace LucyAI
             UpdateState();
         }
 
-        private static TextBlock Label(string text, int size, Brush color)
+        internal static TextBlock Label(string text, int size, Brush color)
         {
             return new TextBlock { Text = text, FontSize = size, Foreground = color, TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 5, 0, 3), FontWeight = size > 14 ? FontWeights.SemiBold : FontWeights.Normal };
         }
 
-        private static StackPanel Card(StackPanel parent)
+        internal static StackPanel Card(StackPanel parent)
         {
             var inner = new StackPanel { Margin = new Thickness(16, 10, 16, 16) };
             parent.Children.Add(new Border { Background = Panel, CornerRadius = new CornerRadius(10),
@@ -73,7 +73,7 @@ namespace LucyAI
             return inner;
         }
 
-        private static Button ButtonFor(string caption, Action handler)
+        internal static Button ButtonFor(string caption, Action handler)
         {
             var button = new Button { Content = caption, Padding = new Thickness(13, 7, 13, 7), Background = Mint,
                 BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left,
