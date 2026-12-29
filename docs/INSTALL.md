@@ -2,6 +2,20 @@
 
 ## Primo avvio
 
+1. Scarica `LucyAI-<versione>-Windows-x64.exe` dall’[ultima release](https://github.com/RRimoe/LucyAI/releases/latest) e aprilo con un doppio clic.
+2. Premi **Installa**. Lucy si installa solo per il tuo utente in `%LOCALAPPDATA%\Programs\LucyAI`, senza permessi di amministratore e senza servizi, poi si apre. La ritrovi nel menu Start e, se vuoi, sul desktop.
+3. Scrivi «Cosa puoi fare?», «Che ore sono?» o «In che modalità sei?». Usa **Ctrl + Alt + C** per riaprire la chat.
+
+L’installer non ha una firma digitale. Sul tuo PC SmartScreen può fermarlo la prima volta: **Ulteriori informazioni › Esegui comunque**. Sul PC aziendale può bloccarlo una regola dell’IT, e in quel caso serve la loro autorizzazione.
+
+**Aggiornare.** Apri l’installer nuovo e premi **Aggiorna**. Chiude Lucy, sostituisce il programma e la riapre. Impostazioni, ricordi e modelli scaricati restano.
+
+**Rimuovere.** Impostazioni di Windows › App › LucyAI › Disinstalla. Cancella anche i modelli scaricati. Impostazioni e ricordi restano, a meno che togli la spunta.
+
+**Per l’IT.** `--quiet` installa senza finestra per l’utente corrente. Il codice di uscita è 0 se è riuscito, altrimenti il motivo è in `%LOCALAPPDATA%\LucyAI\install.log`. Per rimuovere: `LucyAI.exe --uninstall --quiet`.
+
+## Senza installer: lo ZIP
+
 1. Chiudi la versione precedente dall’icona accanto all’orologio. Estrai tutto lo ZIP in una cartella nuova e scrivibile, autorizzata dalla tua azienda. Non sovrapporre copie diverse.
 2. Fai doppio clic su **Installa.cmd**. Apre direttamente `bin\LucyAI.exe`. Il programma resta nella cartella estratta. Non modifica il PATH, non installa servizi e non richiede privilegi elevati.
 3. La chat si apre subito. Scrivi «Cosa puoi fare?», «Che ore sono?» o «In che modalità sei?». Usa **Ctrl + Alt + C** per riaprirla.
@@ -48,7 +62,7 @@ Questa voce usa un solo strumento, `microsoft_docs_search`. Accetta risposte JSO
 
 ## Problemi di avvio
 
-Se Lucy non parte, **Installa.cmd** mostra il motivo e un codice, e crea `Diagnosi.txt` nella stessa cartella.
+Se Lucy non parte, l’installer mostra il motivo e un codice. **Copia i dettagli** prepara il testo da mandare all’IT. Con lo ZIP fa lo stesso **Installa.cmd**, che crea `Diagnosi.txt` nella stessa cartella.
 
 | Codice | Significato | Cosa fare |
 | --- | --- | --- |
@@ -63,7 +77,7 @@ Se Lucy non parte, **Installa.cmd** mostra il motivo e un codice, e crea `Diagno
 
 Il solo eseguibile desktop è `bin\LucyAI.exe`. Il bridge `bin\LucyMcp.exe` è riservato ai client MCP. Se Windows nega l’accesso, comunica all’IT il nome del file, il percorso, l’orario e il messaggio. Gli eseguibili non sono firmati. Non disabilitare le protezioni. Se MiniLM non si carica, chiedi all’IT di controllare le autorizzazioni delle librerie e il runtime Microsoft Visual C++ x64. La chat di base resta utilizzabile se è consentito l’avvio di LucyAI.
 
-Le preferenze restano in `%APPDATA%\LucyAI\native-settings.json`. Memoria, procedure, promemoria e registri possono essere condivisi con una versione precedente nelle cartelle LucyAI del profilo. La nuova versione non rimuove i vecchi ambienti sul disco. Per rimuovere l’app, esci dal menu e cancella la sola cartella estratta.
+Le preferenze restano in `%APPDATA%\LucyAI\native-settings.json`. Memoria, procedure, promemoria e registri possono essere condivisi con una versione precedente nelle cartelle LucyAI del profilo. La nuova versione non rimuove i vecchi ambienti sul disco. Se usi lo ZIP, per rimuovere l’app esci dal menu e cancella la sola cartella estratta.
 
 ## Per sviluppatori
 
@@ -71,6 +85,6 @@ Le preferenze restano in `%APPDATA%\LucyAI\native-settings.json`. Memoria, proce
 
 I test automatici comprendono un server MCP simulato in memoria. Dopo la compilazione puoi ripeterli con `bin\Tests.exe --learn`. `bin\Tests.exe --tools <cartella> <cartella>` scarica i due modelli e misura la scelta degli strumenti su `tests/corpus/tools.jsonl`. L’opzione esplicita `bin\Tests.exe --learn --live` invia anche la ricerca di prova «Excel pivot table» a Microsoft. Il test di rete è escluso dalla suite automatica.
 
-Su Windows x64 con .NET SDK 8 o successivo, Rust stabile e gli strumenti di compilazione MSVC, esegui `build.cmd test`. Compila il desktop, MCP e la libreria Rust, prepara il modello e testa anche la classificazione. `scripts/package.ps1` crea un solo ZIP completo in `artifacts` con checksum. Il pacchetto è creato da un elenco esplicito, senza dati utente. Alla pubblicazione aggiorna i tre binari versionati in `bin` insieme ai sorgenti corrispondenti. L’archivio ONNX proviene da Microsoft.ML.OnnxRuntime 1.23.2 per Windows x64. Licenze e attribuzioni in `ThirdParty.zip`.
+Su Windows x64 con .NET SDK 8 o successivo, Rust stabile e gli strumenti di compilazione MSVC, esegui `build.cmd test`. Compila il desktop, MCP e la libreria Rust, prepara il modello e testa anche la classificazione. `scripts/package.ps1` crea in `artifacts` l’installer e lo ZIP completo, con checksum. `tests/Setup.ps1` prova l’installer vero: installazione, avvio, aggiornamento, blocco aziendale, file danneggiato e rimozione. Il pacchetto è creato da un elenco esplicito, senza dati utente. Alla pubblicazione aggiorna i tre binari versionati in `bin` insieme ai sorgenti corrispondenti. L’archivio ONNX proviene da Microsoft.ML.OnnxRuntime 1.23.2 per Windows x64. Licenze e attribuzioni in `ThirdParty.zip`.
 
 Per ogni nuova versione usa il solo numero come titolo del commit su `main`, ad esempio `1.6.0`.

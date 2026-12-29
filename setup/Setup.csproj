@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The installer: one exe with the whole package inside. scripts\package.ps1 builds it with -p:Package=<zip>. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>LucyAI-Setup</AssemblyName>
+    <RootNamespace>LucyAI</RootNamespace>
+    <ApplicationIcon>$(MSBuildThisFileDirectory)..\src\LucyAI.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="$(MSBuildThisFileDirectory)..\src\*.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\src\Lang.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\src\Install.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\src\SetupWindow.cs" />
+    <Compile Include="*.cs" />
+    <EmbeddedResource Include="$(Package)" LogicalName="package.zip" Condition="'$(Package)' != ''" />
+  </ItemGroup>
+</Project>

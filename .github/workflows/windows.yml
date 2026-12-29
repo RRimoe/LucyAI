@@ -51,6 +51,22 @@ jobs:
           Remove-Item (Join-Path $root 'bin/lucy_decision.dll')
           $p = Start-Process $app -ArgumentList '--check' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw 'Built-in commands need to work offline without the classifier' }
+      - name: Installer - install, open, update, blocked, damaged, remove
+        shell: powershell
+        run: |
+          mkdir shots | Out-Null
+          try { ./tests/Setup.ps1 -AllowPolicyChange -Shots "$PWD/shots" }
+          finally {
+            Add-Type -AssemblyName System.Drawing
+            foreach ($f in Get-ChildItem shots/*.png) {
+              $i = [Drawing.Bitmap]::new($f.FullName); $w=[Math]::Min(640,$i.Width); $h=[Math]::Min(560,$i.Height)
+              $c = $i.Clone([Drawing.Rectangle]::new(($i.Width-$w)/2, ($i.Height-$h)/2, $w, $h), $i.PixelFormat)
+              $m = [IO.MemoryStream]::new(); $c.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg)
+              $b = [Convert]::ToBase64String($m.ToArray()); Write-Host "IMG $($f.BaseName) BEGIN"
+              for ($k=0; $k -lt $b.Length; $k+=4000) { Write-Host ("B64 " + $b.Substring($k, [Math]::Min(4000, $b.Length-$k))) }
+              Write-Host "IMG END"
+            }
+          }
       - uses: actions/upload-artifact@v6
         if: github.event_name != 'pull_request'
         continue-on-error: true

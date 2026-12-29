@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.0
+
+- Installer vero: un solo file `LucyAI-1.9.0-Windows-x64.exe`. Doppio clic, **Installa**, e Lucy si apre. Niente ZIP da estrarre e niente permessi di amministratore.
+- Lucy ha la sua icona nel menu Start e, se vuoi, sul desktop. Si rimuove da **Impostazioni › App** come gli altri programmi.
+- L’installer nuovo aggiorna quella presente: chiude Lucy, la sostituisce e la riapre. Impostazioni, ricordi e modelli scaricati restano. Un file danneggiato viene rifiutato senza toccare la copia installata.
+- Se Windows blocca Lucy, la finestra dice perché e mostra il codice, con un pulsante per copiare i dettagli.
+- Lo ZIP resta disponibile per chi non può usare un installer.
+
 ## 1.8.0
 
 - Lucy può usare gli strumenti di altri server MCP: programmi sul PC o servizi con indirizzo https. Si aggiungono da **MCP → Server collegati**, incollando l’indirizzo, il comando o la configurazione `mcpServers`.

@@ -11,6 +11,7 @@ Thumbs.db
 /models/
 /tests/obj/
 /mcp/obj/
+/setup/obj/
 /native/target/
 
 /artifacts/
