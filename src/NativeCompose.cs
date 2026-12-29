@@ -128,6 +128,30 @@ namespace LucyAI
             });
         }
 
+        private static readonly Regex NameLine = new Regex(@"^\p{Lu}[\p{L}'’]*(?: \p{Lu}[\p{L}'’]*)?$", RegexOptions.CultureInvariant);
+        private static readonly HashSet<string> Closings = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "Cordialmente", "Grazie", "Saluti", "Ciao", "Thanks", "Regards", "Sincerely", "Cheers", "Cordialement", "Merci", "Saludos", "Gracias" };
+
+        // Small models sign with a name nobody gave ("Lucy", "Luca") or greet the user instead of the reader.
+        // The signature is the user's own name when they said it, otherwise there is none.
+        internal string Sign(string body)
+        {
+            string sender = Sender;
+            var lines = body.Split('\n').Select(l => l.TrimEnd()).ToList();
+            int last = lines.Count - 1, before = last - 1;
+            while (before > 0 && lines[before].Length == 0) before--;
+            if (before > 0 && NameLine.IsMatch(lines[last]) && !Closings.Contains(lines[last]) && lines[before].Split(' ').Length <= 5 && ",!".IndexOf(lines[before][lines[before].Length - 1]) >= 0 &&
+                !Regex.IsMatch(Instructions + "\n" + String.Join("\n", Facts), @"\b" + Regex.Escape(lines[last]) + @"\b", RegexOptions.IgnoreCase))
+                lines.RemoveRange(before + 1, last - before);
+            if (sender.Length > 0)
+            {
+                if (To.IndexOf(sender, StringComparison.OrdinalIgnoreCase) < 0)
+                    lines[0] = Regex.Replace(lines[0], @"^(\p{L}+(?: \p{L}+)?) " + Regex.Escape(sender) + @"\b", "$1");
+                if (!lines[lines.Count - 1].EndsWith(sender, StringComparison.OrdinalIgnoreCase)) { lines.Add(""); lines.Add(sender); }
+            }
+            return String.Join("\n", lines).Trim().TrimEnd(',');
+        }
+
         // The content for the job, or null. refused: the model declined instead of writing.
         internal Dictionary<string, object> Validate(string content, out bool refused)
         {
@@ -141,7 +165,8 @@ namespace LucyAI
                 string subject = MiniJson.Str(reply, "subject"), body = MiniJson.Str(reply, "body");
                 if (subject == null || body == null || subject.Length > MaxSubject || body.Length > MaxBody) return null;
                 subject = PlanRequest.Line(subject, MaxSubject);
-                body = new string(body.Replace("\r\n", "\n").Where(c => PlanRequest.Printable(c) || c == '\n' || c == '\t').ToArray()).Trim().TrimEnd(',');
+                body = new string(body.Replace("\r\n", "\n").Where(c => PlanRequest.Printable(c) || c == '\n' || c == '\t').ToArray()).Trim();
+                body = Sign(body);
                 return subject.Length == 0 || body.Length == 0 ? null : MiniJson.Map("kind", "email", "subject", subject, "body", body, "to", To);
             }
             List<object> columns = PlanRequest.List(reply, "columns"), rows = PlanRequest.List(reply, "rows");

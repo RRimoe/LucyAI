@@ -229,6 +229,12 @@ namespace LucyAI
             }
             using (var fake = new Fake("{\"subject\":\"Ciao\",\"body\":\"Arrivo tardi.\"}"))
                 check(NativeBrain.Compose("{\"kind\":\"email\",\"instructions\":\"scrivi a Mario\"}", fake.Server, none).StartsWith("composed "), "exchange: draft");
+            Func<string, string, string> sign = (words, body) => new ComposeRequest { Kind = "email", Instructions = words }.Sign(body);
+            check(sign("scrivi che il server è spento", "Buongiorno,\n\nil server è spento.\n\nCordiali saluti,\nLucy") == "Buongiorno,\n\nil server è spento.\n\nCordiali saluti", "mail: no invented signature");
+            check(sign("scrivi che arrivo", "Ciao,\n\narrivo.\n\nBuona giornata!\n\nLuca") == "Ciao,\n\narrivo.\n\nBuona giornata!", "mail: no invented signature after a greeting");
+            check(sign("scrivi che arrivo", "Ciao,\n\narrivo.\n\nGrazie,\n\nCordialmente") == "Ciao,\n\narrivo.\n\nGrazie,\n\nCordialmente", "mail: a closing is not a name");
+            check(sign("write that the printer is broken, I'm Alice", "Hi Alice,\n\nThe printer is broken.\n\nBest regards,\nAlice") == "Hi,\n\nThe printer is broken.\n\nBest regards,\nAlice", "mail: the user signs and is not greeted");
+            check(sign("scrivi che arrivo, sono Elena", "Ciao,\n\narrivo.\n\nA presto!") == "Ciao,\n\narrivo.\n\nA presto!\n\nElena", "mail: signed with the user's name");
             check(NativeBrain.Plan(Task, null, none, null) == "plan-none no-model" && NativeBrain.Compose("{}", null, none) == "compose-none no-model", "exchange: no model");
             string text = File.ReadAllText(log);
             check(text.Contains("mode=task") && text.Contains("outcome=timeout") && text.Contains("prompt_n=100") &&
