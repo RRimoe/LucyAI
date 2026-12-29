@@ -418,7 +418,9 @@ namespace LucyAI
             {
                 uint pid = Desktop.ProcessId(hwnd);
                 if (mission.Accepts(pid, Desktop.AppName(hwnd), Desktop.Title(hwnd), DateTime.UtcNow)) mission.Rebind(pid, Desktop.AppName(hwnd));
-                else if (!mission.Waiting(DateTime.UtcNow)) EndMission(null);
+                else if (!mission.Waiting(DateTime.UtcNow))
+                    EndMission(hwnd == IntPtr.Zero ? null : Lang.T("Mi sono fermata perché hai cambiato finestra. Torna in ", "I stopped because you switched windows. Go back to ") + mission.App +
+                        Lang.T(" e richiedimelo per continuare.", " and ask me again to go on."));
             }
             seen = null;
             voice.Stop();
@@ -598,7 +600,7 @@ namespace LucyAI
             catch (FormatException) { return; }
             typed = false;
             chat.Add(true, heard);
-            if (!TryWriter(heard, false) && !TryLearn(heard, false) && !TryServers(heard, false)) Heard(heard);
+            if (!TryWriter(heard, false) && !TryMail(heard, false) && !TryLearn(heard, false) && !TryServers(heard, false)) Heard(heard);
         }
 
         // --- 0.7.1 written chat ----------------------------------------------------------------
@@ -621,7 +623,7 @@ namespace LucyAI
         {
             if (disposed) return;
             if (session.Paused) { chat.Add(false, Lang.T("Sono in pausa. Premi Ctrl + Alt + P per riprendere.", "I’m paused. Press Ctrl + Alt + P to resume.")); return; }
-            if (TryWriter(text, true) || TryLearn(text, true) || TryServers(text, true)) return;
+            if (TryWriter(text, true) || TryMail(text, true) || TryLearn(text, true) || TryServers(text, true)) return;
             var intent = DecisionRouter.Parse(text, Routing);
             if (Routing && DecisionRouter.Standalone(intent))
             {
@@ -711,7 +713,7 @@ namespace LucyAI
             if (mission != null && mission.Queue == null && voice.Planner && (intent.Kind == "unknown" || intent.Kind == "guide"))
             {
                 mission.Refine(heard);
-                Perceive(delegate(Snapshot snapshot) { PlanStep(snapshot, heard); });
+                LookAndPlan(mission, heard);
                 return;
             }
             switch (intent.Kind)
@@ -815,7 +817,7 @@ namespace LucyAI
             mission = new Mission(heard, Desktop.ProcessId(session.Window), DateTime.UtcNow) { MayAct = mayAct, App = app };
             BindWhy("task", null); // 1.1 why
             ShowProgress(); // chat UI
-            Perceive(delegate(Snapshot snapshot) { PlanStep(snapshot, heard); });
+            LookAndPlan(mission, heard);
         }
 
         // Level 0: the parts of a compound command, one after the other.
@@ -915,7 +917,27 @@ namespace LucyAI
             }
             if (!voice.Planner) { mission = null; ShowProgress(); return; } // Level 0 has no next step to find. chat UI
             ShowProgress(); // chat UI
-            Perceive(delegate(Snapshot snapshot) { if (mission == current) PlanStep(snapshot, ""); });
+            LookAndPlan(current, "");
+        }
+
+        // Reads the window, then plans. If the window moved on while it was being read Lucy looks again: a task never stops without a word.
+        private void LookAndPlan(Mission current, string words)
+        {
+            Perceive(delegate(Snapshot snapshot) {
+                if (mission != current) return;
+                current.Unread = 0;
+                PlanStep(snapshot, words);
+            }, delegate {
+                if (mission != current) return;
+                if (++current.Unread > 10)
+                {
+                    EndMission(Lang.T("Non riesco più a leggere la finestra, quindi mi fermo. Dimmi di nuovo cosa manca.", "I can’t read the window any more, so I’ll stop. Tell me again what is left."));
+                    return;
+                }
+                stepTimer.Stop();
+                stepTimer.Interval = TimeSpan.FromMilliseconds(900);
+                stepTimer.Start();
+            });
         }
 
         // Level 1: ask the local model for the single next step, with the goal and the steps done.
@@ -940,6 +962,7 @@ namespace LucyAI
                 current.Before = null;
                 current.Compared(same);
             }
+            if (typed && chat.IsVisible) chat.Thinking(true); // Off again with the step's reply.
             pondering = snapshot;
             ponderingAct = current.MayAct || current.Hands;
             ponderingMission = true;
@@ -1991,9 +2014,16 @@ namespace LucyAI
             if (!typed || !chat.IsVisible) voice.Speak(text, true);
         }
 
+        // Lucy's own chat in front is where the user writes and says yes: the window being helped is still the one behind it.
+        private static IntPtr Front(IntPtr followed)
+        {
+            IntPtr front = Native.GetForegroundWindow();
+            return front != IntPtr.Zero && Desktop.ProcessId(front) == Input.Self ? followed : front;
+        }
+
         // Builds (or reuses) the semantic snapshot of the foreground window off the UI thread.
         // then(null) means the window could not be read in time.
-        private void Perceive(Action<Snapshot> then)
+        private void Perceive(Action<Snapshot> then, Action dropped = null)
         {
             var hwnd = session.Window;
             var pid = Desktop.ProcessId(hwnd);
@@ -2002,6 +2032,7 @@ namespace LucyAI
             if (Interlocked.CompareExchange(ref busy, 1, 0) != 0)
             {
                 overlay.Message(Lang.T("FINESTRA ATTIVA", "ACTIVE WINDOW"), app, Lang.T("Sto ancora leggendo. Riprova.", "Still reading. Try again."), "", 4);
+                if (dropped != null) dropped();
                 return;
             }
             var request = session.Next();
@@ -2010,7 +2041,8 @@ namespace LucyAI
             var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             timeout.Tick += delegate {
                 timeout.Stop();
-                if (disposed || !session.Accept(request, Native.GetForegroundWindow())) return;
+                if (disposed) return;
+                if (!session.Accept(request, Front(hwnd))) { if (dropped != null) dropped(); return; }
                 session.Next();
                 then(null);
             };
@@ -2026,8 +2058,8 @@ namespace LucyAI
                 finally { Interlocked.Exchange(ref busy, 0); }
                 dispatcher.BeginInvoke(new Action(delegate {
                     timeout.Stop();
-                    if (disposed || !session.Accept(request, Native.GetForegroundWindow()) ||
-                        pid != Desktop.ProcessId(hwnd)) return;
+                    if (disposed) return;
+                    if (!session.Accept(request, Front(hwnd)) || pid != Desktop.ProcessId(hwnd)) { if (dropped != null) dropped(); return; }
                     if (snapshot != null) seen = snapshot;
                     then(snapshot);
                 }));
@@ -2708,7 +2740,7 @@ namespace LucyAI
         private void KillSwitch()
         {
             shadow.Stop();
-            writerAsk = null;
+            writerAsk = null; mailWords = null; openDraft = null;
             if (jobs != null) jobs.Cancel();
             StopCommand(); // 1.2 files
             Web.Cancel(); webGeneration++; // 1.2 web
@@ -2747,13 +2779,12 @@ namespace LucyAI
             return false;
         }
 
-        private void StartDraft(string heard)
+        private void StartDraft(string heard, bool show = false)
         {
-            var request = Requests.Mail(heard);
+            var request = CompleteMail(Requests.Mail(heard));
             if (request.What.Length == 0)
             {
-                Reply(Lang.T("Cosa devo scrivere? Per esempio: «scrivi una mail a Mario per dirgli che domani arrivo tardi».",
-                             "What should it say? For example: “write an email to Mario to tell him I’ll be late tomorrow”."));
+                AskMail(heard, show);
                 return;
             }
             request.To = Facts.AddressFor(Remembered, request.To) ?? request.To; // 1.2 memory: "al mio capo" → the remembered address
@@ -2764,9 +2795,9 @@ namespace LucyAI
                 string subject, body, reason;
                 bool composed = Requests.ParseEmail(ComposeWait(self, Facts.Attach(Requests.EmailJson(request, lang), remembered), out reason), out subject, out body);
                 if (!composed) Requests.Fallback(request, out subject, out body);
-                return SaveDraft(self, request.To, subject, body, composed ? null : reason);
+                return SaveDraft(self, request.To, subject, body, composed ? null : reason, show);
             };
-            WithWriter(Lang.T("scrivere bene una mail", "write a good email"), delegate { StartJob(job); });
+            WithWriter(Lang.T("scrivere bene una mail", "write a good email"), delegate { StartJob(job, delegate(Job done) { OfferDraft(done, show); }); });
         }
 
         private void StartSheet(string heard)
@@ -2849,17 +2880,18 @@ namespace LucyAI
         }
 
         // Runs on the job thread. Classic Outlook's Drafts, otherwise a .eml file in Documents\LucyAI\Bozze.
-        private static string SaveDraft(Job job, string to, string subject, string body, string plain)
+        private static string SaveDraft(Job job, string to, string subject, string body, string plain, bool show)
         {
             to = (to ?? "").Trim();
             string forWhom = to.Length > 0 ? Lang.T(" per ", " for ") + to : "";
-            var draft = OutlookDrafts.Save(job, to, subject, body);
+            var draft = OutlookDrafts.Save(job, to, subject, body, show);
             string text;
             if (draft != null)
             {
-                job.Data = MiniJson.Map("job", job.Id, "where", "outlook", "to", draft.To, "subject", subject);
+                job.Data = MiniJson.Map("job", job.Id, "where", "outlook", "id", draft.Id, "to", draft.To, "subject", subject);
                 text = Lang.T("Ho finito: la bozza", "Done: the draft") + forWhom +
-                       Lang.T(" è in Outlook, cartella Bozze. Non l’ho inviata.", " is in Outlook, in the Drafts folder. I didn’t send it.");
+                       (draft.Shown ? Lang.T(" è aperta in Outlook. Controllala e inviala tu.", " is open in Outlook. Check it and send it yourself.") :
+                       Lang.T(" è in Outlook, cartella Bozze. Non l’ho inviata.", " is in Outlook, in the Drafts folder. I didn’t send it."));
                 if (draft.Note == "ambiguous")
                     text += Lang.T(" Ci sono più contatti con quel nome, quindi ho lasciato vuoto il destinatario.", " Several contacts have that name, so I left the recipient empty.");
                 else if (draft.Note == "unknown")
@@ -2871,7 +2903,9 @@ namespace LucyAI
                 var addresses = Eml.Addresses(to);
                 string path = Eml.Save(addresses, subject, body, DateTime.Now, Eml.Folder);
                 job.Data = MiniJson.Map("job", job.Id, "where", "eml", "path", path, "to", addresses == null ? "" : String.Join(", ", addresses.ToArray()), "subject", subject);
-                text = Lang.T("Ho finito: la bozza", "Done: the draft") + forWhom + Lang.T(" è in Documenti\\LucyAI\\Bozze (", " is in Documents\\LucyAI\\Bozze (") +
+                if (show && OpenDraft(job.Data))
+                    text = Lang.T("Ho finito: ti ho aperto la bozza", "Done: I opened the draft") + forWhom + Lang.T(" nel programma di posta. Controllala e inviala tu.", " in your mail app. Check it and send it yourself.");
+                else text = Lang.T("Ho finito: la bozza", "Done: the draft") + forWhom + Lang.T(" è in Documenti\\LucyAI\\Bozze (", " is in Documents\\LucyAI\\Bozze (") +
                        System.IO.Path.GetFileName(path) + Lang.T("): doppio clic per aprirla nella tua posta. Non l’ho inviata.", "): double-click it to open it in your mail app. I didn’t send it.");
                 if (to.Length > 0 && addresses == null) text += Lang.T(" Il destinatario l’ho lasciato vuoto: aggiungilo tu.", " I left the recipient empty: please add it.");
             }
@@ -2933,10 +2967,10 @@ namespace LucyAI
             });
         }
 
-        private void StartJob(Job job)
+        private void StartJob(Job job, Action<Job> after = null)
         {
             bool waiting = Jobs.Busy;
-            if (!Enqueue(job, null))
+            if (!Enqueue(job, after))
             {
                 Reply(Lang.T("Ho già " + JobRunner.MaxQueued + " lavori in coda: aspetta che ne finisca qualcuno.",
                              "I already have " + JobRunner.MaxQueued + " jobs waiting: wait until some are done."));
@@ -3038,7 +3072,7 @@ namespace LucyAI
             {
                 string to = Eml.Line(MiniJson.Str(args, "to") ?? ""), subject = Eml.Line(MiniJson.Str(args, "subject")), body = MiniJson.Str(args, "body");
                 var job = new Job("email", to.Length > 0 ? Lang.T("Bozza mail a ", "Mail draft to ") + to : Lang.T("Bozza mail", "Mail draft"));
-                job.Work = delegate(Job self) { return SaveDraft(self, to, subject, body, null); };
+                job.Work = delegate(Job self) { return SaveDraft(self, to, subject, body, null, false); };
                 External(job.Title);
                 StartMcpJob(job, reply);
                 return;
@@ -3534,7 +3568,7 @@ namespace LucyAI
                 string subject, body, reason;
                 bool composed = Requests.ParseEmail(ComposeWait(self, Facts.Attach(Requests.EmailJson(request, lang), remembered), out reason), out subject, out body);
                 if (!composed) Requests.Fallback(request, out subject, out body);
-                return SaveDraft(self, request.To, subject, body, composed ? null : reason);
+                return SaveDraft(self, request.To, subject, body, composed ? null : reason, false);
             };
             WithWriter(Lang.T("scrivere bene una mail", "write a good email"), delegate { StartJob(job); });
         }

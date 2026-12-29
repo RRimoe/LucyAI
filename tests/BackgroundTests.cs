@@ -169,11 +169,20 @@ namespace LucyAI
             check(b.StartsWith("Ciao Mario,\r\n\r\nDomani arrivo tardi.", StringComparison.Ordinal) && s == "Domani arrivo tardi", "compose: plain draft from the user's words");
             foreach (var pair in new[] { new[] { "scrivi una bozza di email, che dice che la settimana prossima abbiamo 3 colloqui da fare", "La settimana prossima abbiamo 3 colloqui da fare." },
                 new[] { "scrivi una mail ad Anna in cui spiego che il corso slitta", "Il corso slitta." }, new[] { "write an email to Tom that says that the office is closed", "The office is closed." },
+                new[] { "scrivi una mail in cui diciamo che per la settimana prossima abbiamo 3 colloqui", "Per la settimana prossima abbiamo 3 colloqui." },
                 new[] { "scrivi una mail a Mario per dirgli che dice la verità", "Dice la verità." } })
             {
                 Requests.Fallback(Requests.Mail(pair[0]), out s, out b);
                 check(b.Contains("\r\n\r\n" + pair[1] + "\r\n"), "compose: the message, not its description: " + pair[1]);
             }
+            string app, rest;
+            check(Requests.Led("apri outlook e scrivi una mail in cui diciamo che abiamo 3 colloqui", out app, out rest) && app == "outlook" && rest == "scrivi una mail in cui diciamo che abiamo 3 colloqui", "mail: the app and the request");
+            check(!Requests.Led("apri Excel e crea una tabella con le spese", out app, out rest) && !Requests.Led("scrivi una mail a Mario per dirgli che arrivo", out app, out rest), "mail: other requests stay as they are");
+            check(Requests.IsMailApp("outlook", new[] { "Outlook (classic)" }) && Requests.IsMailApp("la posta", new string[0]) && !Requests.IsMailApp("gmail", new[] { "Outlook" }) && !Requests.IsMailApp("excel", new[] { "Outlook" }), "mail: which app opens drafts");
+            check(Requests.Mail("scrivi una mail in inglese a John per dirgli che la consegna slitta").To == "John", "mail: a language is not the recipient");
+            Func<string, ComposeRequest> compose = words => ComposeRequest.Read(Requests.EmailJson(new MailRequest { Raw = words }, "it"));
+            check(compose("scrivi una mail per dire che arrivo domani, sono Elena").Sender == "Elena" && compose("scrivi una mail per dire che sono stanca").Sender == "", "mail: signed only with the user's name");
+            check(compose("scrivi una mail in inglese a John").Language == "English" && compose("scrivi una mail per dire che il corso in inglese slitta").Language == "Italian" && compose("scrivi una mail a Eva, in tedesco").Language == "German", "mail: the language asked for");
             var sheet = Requests.Sheet("Crea un file excel budget con colonne Data, Voce e Importo");
             parsed = MiniJson.Parse(Requests.TableJson(sheet, "it")) as Dictionary<string, object>;
             check(parsed != null && (string)parsed["kind"] == "table" && ((List<object>)parsed["columns"]).Count == 3, "compose: table request with columns");

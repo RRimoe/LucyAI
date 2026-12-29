@@ -449,6 +449,14 @@ namespace LucyAI
         // names: apps the user may mean, so "apri Bianco e nero" stays one name.
         internal static Intent Lead(string text, IList<string> names)
         {
+            string rest;
+            return Lead(text, names, out rest);
+        }
+
+        // rest: what follows the joint, as written.
+        internal static Intent Lead(string text, IList<string> names, out string rest)
+        {
+            rest = "";
             if (String.IsNullOrEmpty(text)) return null;
             // "Lucy, apri…" or "apri Bianco e nero, poi…": try each joint until the words before it open an app.
             foreach (Match joint in LeadJoint.Matches(text))
@@ -463,7 +471,7 @@ namespace LucyAI
                 if (names != null)
                     foreach (string name in names)
                         if ((" " + Normalize(name) + " ").Contains(phrase)) named = true;
-                if (!named) return intent;
+                if (!named) { rest = text.Substring(joint.Index + joint.Length).Trim(); return intent; }
             }
             return null;
         }

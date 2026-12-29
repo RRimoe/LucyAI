@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Map = System.Collections.Generic.IDictionary<string, object>;
 
 namespace LucyAI
@@ -30,6 +31,28 @@ namespace LucyAI
             };
         }
 
+        private static readonly Regex Signed = new Regex(
+            @"(?i:\b(?:sono|mi chiamo|firma(?:la|to|ta)?(?: come)?|i'm|i am|my name is|sign(?:ed)?(?: it)?(?: as)?))\s+(?<n>\p{Lu}[\p{L}'’]+(?:\s\p{Lu}[\p{L}'’]+)?)\s*[.!]?\s*$", RegexOptions.CultureInvariant);
+        private static readonly Regex Wanted = new Regex(
+            @"(?:\b(?:mail|email|bozza|messaggio|message|draft|scrivi\w*|write|write it)\s+in\s+(?<l>" + Requests.Languages + @")\b)|(?:,\s*in\s+(?<l>" + Requests.Languages + @")[.!]?\s*$)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        // The name to sign with, only when the user ends with their own ("…, sono Elena").
+        internal string Sender { get { return Signed.Match(Instructions).Groups["n"].Value; } }
+
+        // The language the text itself must have, in English: the user's, unless they ask for another one.
+        internal string Language
+        {
+            get
+            {
+                string[] names = Requests.Languages.Split('|');
+                int at = Array.IndexOf(names, Wanted.Match(Instructions).Groups["l"].Value.ToLowerInvariant());
+                if (at < 0) return English ? "English" : "Italian";
+                string name = names[at % 6 + 6];
+                return Char.ToUpperInvariant(name[0]) + name.Substring(1);
+            }
+        }
+
         private string Shape
         {
             get
@@ -53,14 +76,15 @@ namespace LucyAI
                 "The request is an instruction typed in a hurry, not the email: never copy its wording (\"says that\", \"tell him that\"). Say its content the way the user would write it " +
                 "straight to the reader, in correct spelling. Keep every fact, day, time, number and name exactly; add no new facts, reasons or promises. " +
                 "Do not write any recipient address. Do not sign with a name unless the user gave their own name; never use placeholders such as [Name]. " +
-                "If the data has a recipient, you may greet them by that name." :
+                "If the data has a recipient, you may greet them by that name. If the data has a sender, that is the user: sign with it and never greet it." :
                 "Build the table the user asks for, using only values from the request or clearly implied by it; never invent amounts or entries. " +
                 "Write amounts as JSON numbers without currency symbols, e.g. 800 or 12.5. If the data has existing columns, reuse exactly those headers in the same order.") +
-                "\nWrite in " + (English ? "English" : "Italian") + " (the user's language), unless the request asks for another language.\n" +
+                "\nWrite every word in " + Language + ", also when the request is in another language.\n" +
                 "Reply with exactly one JSON object and nothing else: " + Shape + ". If the request is not something you can write, reply {\"refuse\":\"<short reason>\"}. " +
                 "No markdown, no reasoning.\n\nExample (made-up):\n" + Example(email);
             var lines = Facts.Select(f => (object)MiniJson.Map("remembered", f)).ToList();
             if (To.Length > 0) lines.Add(MiniJson.Map("recipient", To));
+            if (email && Sender.Length > 0) lines.Add(MiniJson.Map("sender", Sender));
             if (Columns.Count > 0) lines.Add(MiniJson.Map("existing_columns", Columns));
             return new object[] {
                 NativePlan.Message("system", system),
@@ -70,7 +94,7 @@ namespace LucyAI
 
         private string Example(bool email)
         {
-            if (email) return English ?
+            if (email) return Language != "Italian" ?
                 "Request \"write an email to Anna saying I will be late for the meeting, I'm Tom\", data {\"recipient\":\"Anna\"} -> " +
                 "{\"subject\":\"Running late for the meeting\",\"body\":\"Hi Anna,\\n\\nI'm sorry, I will be a few minutes late for the meeting.\\n\\nBest regards,\\nTom\"}\n" +
                 "Request \"make an email that says that the warehose closes at 6 and we need 4 pallets\" -> " +
@@ -117,7 +141,7 @@ namespace LucyAI
                 string subject = MiniJson.Str(reply, "subject"), body = MiniJson.Str(reply, "body");
                 if (subject == null || body == null || subject.Length > MaxSubject || body.Length > MaxBody) return null;
                 subject = PlanRequest.Line(subject, MaxSubject);
-                body = new string(body.Replace("\r\n", "\n").Where(c => PlanRequest.Printable(c) || c == '\n' || c == '\t').ToArray()).Trim();
+                body = new string(body.Replace("\r\n", "\n").Where(c => PlanRequest.Printable(c) || c == '\n' || c == '\t').ToArray()).Trim().TrimEnd(',');
                 return subject.Length == 0 || body.Length == 0 ? null : MiniJson.Map("kind", "email", "subject", subject, "body", body, "to", To);
             }
             List<object> columns = PlanRequest.List(reply, "columns"), rows = PlanRequest.List(reply, "rows");
