@@ -328,6 +328,28 @@ namespace LucyAI
             finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
         }
 
+        // Draws the window with two made-up servers.
+        internal static void Shot(string file)
+        {
+            Lang.English = false;
+            var tools = new McpClient(() => new Mock()).List(CancellationToken.None).Take(2).ToList();
+            var list = new List<McpServer> {
+                new McpServer { Name = "Meteo", Url = "https://meteo.example/mcp", Enabled = true, Tools = tools, Headers = { { "Authorization", "Bearer segreto" } } },
+                new McpServer { Name = "File", Command = "npx", Args = { "-y", "@modelcontextprotocol/server-filesystem", "C:\\Documenti" } } };
+            var window = new ServersWindow(list, new McpHub(), () => true, delegate { }) { Height = 900, WindowStartupLocation = System.Windows.WindowStartupLocation.Manual, Left = 0, Top = 0 };
+            window.Expand(list[0]);
+            window.Show();
+            window.UpdateLayout();
+            window.Dispatcher.Invoke(new Action(delegate { }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+            var root = (System.Windows.FrameworkElement)window.Content;
+            var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            image.Render(root);
+            var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+            using (var stream = File.Create(file)) encoder.Save(stream);
+            window.Close();
+        }
+
         // --tools <folder for d3-lite> <folder for Qwen>: which tool the real models pick and how they fill it in.
         internal static void Measure(string[] args)
         {

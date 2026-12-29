@@ -153,6 +153,8 @@ namespace LucyAI
             return expander;
         }
 
+        internal void Expand(McpServer server) { opened.Add(server); Refresh(); }
+
         private void Halt(McpServer server)
         {
             CancellationTokenSource test;
