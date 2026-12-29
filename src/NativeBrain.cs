@@ -193,6 +193,23 @@ namespace LucyAI
             }
         }
 
+        // 1.8: one short reply for an MCP tool, words or schema-bound JSON; null when the model could not answer.
+        internal static string Say(object[] messages, int tokens, object schema, Server server, CancellationToken token)
+        {
+            if (server == null) return null;
+            int seconds = Budget(server, messages, Math.Min(tokens, 80));
+            var call = new Call(server, schema == null ? "sum" : "fill", 0, seconds);
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                limit.CancelAfter(TimeSpan.FromSeconds(seconds));
+                string content = Ask(call, messages.ToList(), tokens, schema, limit.Token);
+                call.Log(content == null ? call.Error : "ok");
+                if (content == null) return null;
+                int end = content.LastIndexOf("</think>", StringComparison.Ordinal);
+                return (end >= 0 ? content.Substring(end + 8) : content).Trim();
+            }
+        }
+
         // Loads the weights and caches the task instructions, so the first request does not pay for them.
         internal static bool Warm(bool english, Server server, CancellationToken token)
         {

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8.0
+
+- Lucy può usare gli strumenti di altri server MCP: programmi sul PC o servizi con indirizzo https. Si aggiungono da **MCP → Server collegati**, incollando l’indirizzo, il comando o la configurazione `mcpServers`.
+- Ogni strumento ha il suo permesso: chiedi ogni volta (predefinito), mai, oppure senza chiedere. L’ultimo è disponibile solo per gli strumenti che dichiarano di leggere soltanto, e decade se lo strumento cambia.
+- Funziona solo in Agisci e solo per ciò che chiedi tu. Guidami mostra cosa farebbe, Osserva non usa server. Prima del «sì» Lucy mostra server, strumento e dati.
+- Lo strumento lo sceglie il modello decisionale, i dati li ricava Qwen dalla frase, e Lucy ricontrolla tutto. Le risposte dei server sono solo testo: non possono avviare azioni.
+- Chiavi e configurazioni sono cifrate sul PC e non passano ai modelli né ai registri. Nessun server è incluso o installato da solo.
+- Compatibile con la revisione MCP 2026-07-28 e con le precedenti fino alla 2024-11-05.
+
 ## 1.7.1
 
 - Installa.cmd dice perché Windows non ha avviato Lucy: regola aziendale, controllo delle app, antivirus, accesso negato, file mancante o cartella di rete. Prima mostrava sempre lo stesso messaggio.

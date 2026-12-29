@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, a little desktop cat"></p>
 
-**English** · [Italiano](README.it.md) · Windows 10/11 x64 · 1.7.1
+**English** · [Italiano](README.it.md) · Windows 10/11 x64 · 1.8.0
 
 # LucyAI
 
@@ -36,6 +36,7 @@ The distribution ZIP includes MiniLM. Source downloads fetch the weights on firs
 | Files | “Find the file invoice” · “Open the second one” · “Move invoice.pdf to Documents” · “Rename it to Report 2025” · “Undo that” |
 | Terminal (off by default) | Tray → Mode → **Comandi del terminale / Terminal commands** · “Run the command Get-Date” → “Yes” |
 | Long-term memory | “Remember that my wife is called Anna” · “What do you know about me?” · “What's my wife's name?” · “Forget number 2” · Tray → **What I remember…** |
+| Connected servers (Act) | “Ask Weather if it rains in Rome” · “Search GitHub for open bugs” → “Yes” |
 | Procedures | “Record a procedure” · “Save the procedure as …” · “Run the procedure …” · “What procedures do you know?” |
 | Change mode | Tray → **Modalità / Mode** · chat mode chip · “Act mode” · “Guide me” · “Observe mode” |
 | Confirm a risky step | “Yes” / “No” (within 10 seconds), spoken or typed |
@@ -45,6 +46,10 @@ The distribution ZIP includes MiniLM. Source downloads fetch the weights on firs
 ## Modes and data
 
 Lucy starts in **Guide me** mode. **Observe** describes actions. **Act** can perform them, with confirmation for sensitive actions. **Ctrl + Alt + X** stops the current task. MiniLM produces experimental suggestions only. The optional models run locally. Web searches open the browser. Cloud models, generative vision, duplex and neural voices are unavailable. Settings and saved data use the Windows user profile.
+
+## Connect other MCP servers
+
+Lucy can use the tools of other MCP servers, on this PC or at an https address: weather, GitHub, notes, home. Open **MCP → Connected servers**, paste the address, the command or the `mcpServers` configuration, then in Act mode try “ask Weather if it rains in Rome”. Every tool asks first and shows the data it sends. You can forbid it or, if it only reads, allow it without questions. Keys stay encrypted on the PC and are never given to the models.
 
 ## Search Microsoft Learn
 

@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("1.7.1.0")]
-[assembly: AssemblyInformationalVersion("1.7.1")]
+[assembly: AssemblyVersion("1.8.0.0")]
+[assembly: AssemblyInformationalVersion("1.8.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -231,11 +231,11 @@ namespace LucyAI
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             modelsItem = new Forms.MenuItem("", delegate { OpenModels(false); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   1.7.1") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   1.8.0") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), FactsItem() /* 1.2 memory */, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem, new Forms.MenuItem("-"), TerminalItem() }), // 1.2 files: terminal switch
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), modelsItem, BrainMenu(), SuggestMenu(), WebMenu() /* 1.2 web */,
-                logItem, modelLogItem, new Forms.MenuItem("MCP", new[] { LearnMenu(), new Forms.MenuItem("-"), mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
+                logItem, modelLogItem, new Forms.MenuItem("MCP", new[] { ServersItem(), LearnMenu(), new Forms.MenuItem("-"), mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
                 new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
             });
             menu.Popup += delegate { LocalizeMenu(); };
@@ -324,6 +324,7 @@ namespace LucyAI
             mcpItem.Text = Lang.T("Assistenti esterni (MCP)", "External assistants (MCP)");
             mcpItem.Checked = settings.Mcp;
             LocalizeLearn();
+            serversItem.Text = Lang.T("Server collegati…", "Connected servers…");
             mcpCopyItem.Text = Lang.T("Copia la configurazione per l’assistente", "Copy the assistant configuration");
             mcpCopyItem.Enabled = settings.Mcp;
             previewItem.Text = Lang.T("Prova la voce", "Try voice");
@@ -351,7 +352,7 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  1.7.1", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  1.8.0", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 canChat ? Lang.T("Premi Ctrl + Alt + C per scrivermi.", "Press Ctrl + Alt + C to chat.")
                         : Lang.T("Apri la chat dal menu vicino all’orologio.", "Open chat from the tray menu."),
                 Lang.T("Prova «Cosa puoi fare?»", "Try “What can you do?”"), 9);
@@ -490,6 +491,8 @@ namespace LucyAI
         private void Cancel()
         {
             CancelLearn();
+            DropServerQuestion();
+            CancelServers();
             executor.Abort();
             DropPending();
             told = null;
@@ -583,7 +586,7 @@ namespace LucyAI
             catch (FormatException) { return; }
             typed = false;
             chat.Add(true, heard);
-            if (!TryLearn(heard, false)) Heard(heard);
+            if (!TryLearn(heard, false) && !TryServers(heard, false)) Heard(heard);
         }
 
         // --- 0.7.1 written chat ----------------------------------------------------------------
@@ -606,7 +609,7 @@ namespace LucyAI
         {
             if (disposed) return;
             if (session.Paused) { chat.Add(false, Lang.T("Sono in pausa. Premi Ctrl + Alt + P per riprendere.", "I’m paused. Press Ctrl + Alt + P to resume.")); return; }
-            if (TryLearn(text, true)) return;
+            if (TryLearn(text, true) || TryServers(text, true)) return;
             var intent = DecisionRouter.Parse(text, Routing);
             if (Routing && DecisionRouter.Standalone(intent))
             {
@@ -711,7 +714,7 @@ namespace LucyAI
                 case "status": Reply(DecisionCatalog.Status(mode)); return;
                 case "clarify": Reply(Clarify(intent.Argument)); return;
                 case "help":
-                    if (Routing) { Reply(DecisionCatalog.Help(Capabilities(), mode)); return; }
+                    if (Routing) { Reply(DecisionCatalog.Help(Capabilities(), mode) + ServersHelp()); return; }
                     Reply(Lang.T("Chiedimi che tasto è, dove sei, oppure dov’è un comando: per esempio «dov’è Salva?». Ti mostro dove cliccare. " +
                                  "In modalità Agisci posso anche premere un pulsante, aprire un’app, cambiare finestra, scorrere, scrivere o premere tasti: per esempio «clicca Salva», «apri Calcolatrice», «scrivi Ciao» o «premi invio». " +
                                  "Posso leggere un testo con «leggi qui» e ricordare cosa è successo: «cosa diceva l’errore?». " +
@@ -784,6 +787,7 @@ namespace LucyAI
                     if (intent.Kind == "unknown") SampleUnknown(heard);
                     // 1.7: something to do in the window becomes a task, one step at a time; the rest is conversation.
                     if (voice.Planner && ModelRoute.IsTask(heard)) { StartMission(heard, true); return; }
+                    if (voice.Planner && TryTools(heard, delegate { Think(heard, null); })) return; // 1.8: maybe a connected server knows.
                     if (voice.Planner) { Think(heard, null); return; }
                     Reply(Lang.T("Prova «Cosa puoi fare?». Per la conversazione libera apri Impostazioni · Modelli dal menu vicino all’orologio.",
                                  "Try “What can you do?”. For open-ended chat, go to Settings · Models in the tray menu."));
@@ -1853,6 +1857,7 @@ namespace LucyAI
                     return;
                 case Gate.Confirm:
                     StopGuide();
+                    DropServerQuestion();
                     pending = plan;
                     confirmTimer.Stop();
                     confirmTimer.Start();
@@ -2586,6 +2591,7 @@ namespace LucyAI
             // One question at a time, and not over an action that is already waiting for a yes.
             if (taskAsk == null && !taskClearAsk && pending == null && mission == null && taskQueue.Count > 0)
             {
+                DropServerQuestion();
                 taskAsk = taskQueue.Dequeue();
                 taskAskEnd = now.AddSeconds(TaskAnswerSeconds);
                 TaskSay(Tasks.Question(taskAsk, now, TimeZoneInfo.Local), true);
@@ -3223,6 +3229,7 @@ namespace LucyAI
             if (proposal == null) return;
             if (proposal.Question)
             {
+                DropServerQuestion();
                 sensorAsk = proposal;
                 sensorAskEnd = DateTime.Now.AddSeconds(Governor.AnswerSeconds);
                 sensorTimer.Start();
@@ -3696,6 +3703,7 @@ namespace LucyAI
             recordTimer.Stop();
             if (jobs != null) jobs.Dispose();
             mcp.Dispose();
+            StopServers();
             if (modelsWindow != null) modelsWindow.Close();
             if (brainDialog != null) brainDialog.Close();
             voice.Dispose();
