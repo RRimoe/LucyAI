@@ -50,6 +50,7 @@ namespace LucyAI
             Background = new SolidColorBrush(Color.FromRgb(19, 23, 45));
             FontFamily = new FontFamily("Segoe UI");
             Content = body;
+            Topmost = true; // Lucy's chat stays on top too, and may be open behind an update.
             Closing += (_, e) => e.Cancel = working;
             Closed += delegate { if (removed) Install.RemoveRest(); };
             if (package == null) AskRemove(); else Ask();

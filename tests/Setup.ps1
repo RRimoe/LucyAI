@@ -106,8 +106,11 @@ try {
             Assert ($log -match 'Code: 1260' -and -not $log.Contains($env:USERPROFILE)) 'A blocked Lucy is explained with the Windows code'
         }
         finally { Remove-Item -Recurse -Force $safer }
-        Press $p.Id 'Try again'
-        Assert ($p.WaitForExit(60000) -and @(Get-Lucy).Count -eq 1) 'Try again works once she is allowed'
+        # Windows keeps this kind of rule in memory for each program: open the installer again.
+        $p.Kill(); $p.WaitForExit()
+        $p = Open-Setup
+        Press $p.Id 'Open Lucy'
+        Assert ($p.WaitForExit(60000) -and @(Get-Lucy).Count -eq 1) 'Lucy opens once she is allowed'
     }
 
     # From Windows settings: the entry's own command.
