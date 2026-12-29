@@ -102,6 +102,12 @@ namespace LucyAI
             check(fill.Words == DecisionPlan.Words.Text && fill.Field == "e2", "decide: a chosen text field is written in, not pressed");
             check(said("scrivi a anna@example.com che arrivo", "edit A", nothing) == "type:anna@example.com" && said("compila con i miei dati", "edit Nome", nothing) == "answer:", "decide: an address, and details Lucy does not have");
 
+            check(Action(Next(Request("elimina la riga", ""), "command=.9", "delete=.97"), "confidence") == "medium", "decide: a key that deletes always asks first");
+            check(said("start the presentation", "", nothing) == "asks" && said("apri Salva", "", nothing) == "asks" && said("prendi nota: chiamare Anna", "document Pagina", nothing) == "type:chiamare Anna", "decide: not every start is an app");
+            int questions = 0;
+            DecisionPlan.Next(PlanRequest.Read(save), (state, question, options) => { questions++; return options.Keys.ToDictionary(o => o, o => o == "e1" || o == "right" ? .99 : 0); });
+            check(questions == 2, "decide: two questions for a plain button");
+
             // The window before and after a press: what Lucy says about her own steps.
             var button = new Element { Id = "e1", Kind = "button", Name = "Salva", Enabled = true };
             Func<string, string, Snapshot> window = (name, focus) => { var s = new Snapshot { Focused = focus }; s.Elements.Add(button); s.Elements.Add(new Element { Id = "e2", Kind = "tab", Name = name, Enabled = true }); return s; };

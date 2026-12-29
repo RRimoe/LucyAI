@@ -30,5 +30,3 @@ jobs:
         shell: cmd
       - run: bin\Tests.exe --decide "%RUNNER_TEMP%\steps" 1 0 plans.jsonl
         shell: cmd
-      - run: bin\Tests.exe --plans "%RUNNER_TEMP%\qwen" 1 0 steps.jsonl
-        shell: cmd

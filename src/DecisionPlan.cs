@@ -44,10 +44,10 @@ namespace LucyAI
 
         private static readonly Regex Joint = new Regex(@"[\s,;]+(?:e poi|e dopo|poi|dopo|e quindi|quindi|and then|then|e|ed|and)[\s,]+",
                                                         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        private static readonly Regex Literal = new Regex(@"^(?:scrivi|digita|aggiungi|write|type|add)\b[^:«""“]*(?::\s*(?<t>.+)|[«""“](?<t>[^»""”]+)[»""”]\s*)\z",
+        private static readonly Regex Literal = new Regex(@"^(?:scrivi|digita|aggiungi|annota|prendi nota|write|type|add|take a note|note)\b[^:«""“]*(?::\s*(?<t>.+)|[«""“](?<t>[^»""”]+)[»""”]\s*)\z",
                                                           RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        private static readonly Regex Writes = new Regex(@"^(?:scrivi|digita|write|type)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex Writes = new Regex(@"^(?:scrivi|digita|annota|prendi nota|write|type|take a note)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         private const RegexOptions Plain = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
         private static readonly Regex Looks = new Regex(@"^(?:cerca(?:mi)?|ricerca|trova(?:mi)?|search(?: for)?|find(?: me)?|look (?:for|up)|google)\s+(?<q>.+)\z", Plain);
@@ -143,9 +143,11 @@ namespace LucyAI
         // "apri Excel" is an app; "passa alla canzone successiva" or "apri i contatti", with Contatti on screen, may not be.
         private static bool Surely(string app, string part, PlanRequest request)
         {
+            string name = Intent.Normalize(app);
+            if (request.Items.Any(i => Intent.Normalize(i.Name) == name)) return false;
             if (Char.IsUpper(app[0])) return true;
-            if (Intent.Parse(part).Kind != "open") return false;
-            var words = Intent.Normalize(app).Split(' ').Where(w => w.Length > 3).ToList();
+            if (!Regex.IsMatch(part, @"^(?:apri|open)\b", Plain)) return false; // "start the presentation"
+            var words = name.Split(' ').Where(w => w.Length > 3).ToList();
             return !request.Items.Any(i => words.Intersect(Intent.Normalize(i.Name).Split(' ')).Any());
         }
 
@@ -195,7 +197,15 @@ namespace LucyAI
         internal static Result Next(PlanRequest request, Judge ask)
         {
             if (!request.Task) return Point(request, ask);
-            var result = Step(request, ask);
+            // The same question is never asked twice for one step.
+            var known = new Dictionary<string, Dictionary<string, double>>();
+            Judge once = (state, question, options) => {
+                string id = state + "\n" + question;
+                Dictionary<string, double> answer;
+                if (!known.TryGetValue(id, out answer)) known[id] = answer = ask(state, question, options);
+                return answer == null ? null : new Dictionary<string, double>(answer);
+            };
+            var result = Step(request, once);
             if (result != null && result.Plan != null && (string)result.Plan["action"] == "done" && request.History.Count > 0 &&
                 request.History[request.History.Count - 1].EndsWith(": " + Unseen, StringComparison.Ordinal))
                 result.Plan["say"] = request.English ? "I did the last step, but I see no change in the window. Please check it worked." :
@@ -302,6 +312,14 @@ namespace LucyAI
                 if (field != null) search["target"] = field.Id;
                 return new Result { Plan = search };
             }
+            if (!write && !history.Any(h => Typed(h) || h.StartsWith("pressed ", StringComparison.Ordinal)))
+            {
+                // Most steps are one plain button: two questions instead of four or five.
+                bool failed;
+                var plain = Plainly(request, goal, state, items, ask, out failed);
+                if (failed) return null;
+                if (plain != null) return plain;
+            }
             string need = write ? "write" : Need(request, state, items, opened, ask);
             if (need == null) return null;
             if (need == "open") return Opens(goal) != null ? Open(Opens(goal), en) : new Result { Words = Words.App, Goal = goal };
@@ -378,17 +396,41 @@ namespace LucyAI
                 what.StartsWith("radio ", StringComparison.Ordinal) || Shortcuts.ContainsKey(what));
         }
 
+        private static Dictionary<string, double> Listed(string state, List<PlanRequest.Item> items, Judge ask)
+        {
+            return ask(state, "Which control carries out the goal? If none does it directly, which menu, tab or section leads to it?",
+                       Controls(items, "nothing listed helps with the goal"));
+        }
+
+        // One more question about the step just chosen: "stampa" is not the shortcut that saves. -1: no answer.
+        private static double Check(PlanRequest request, string state, string step, Judge ask)
+        {
+            var answer = ask(About(request, state) + "\nProposed step: press " + step, "Is the proposed step right?", new Dictionary<string, string> {
+                { "right", "it does what the goal asks or clearly leads there" }, { "wrong", "it does something else" } });
+            return answer == null ? -1 : answer["right"];
+        }
+
+        private static string About(PlanRequest request, string state) { return state + "\nFocused control: " + (request.Focused.Length > 0 ? request.Focused : "(none)"); }
+
+        // A button so clear that nothing else needs asking. Menus and tabs only lead to the command.
+        private static Result Plainly(PlanRequest request, string goal, string state, List<PlanRequest.Item> items, Judge ask, out bool failed)
+        {
+            failed = false;
+            if (items.Count == 0) return null;
+            var listed = Listed(state, items, ask);
+            if (listed == null) { failed = true; return null; }
+            var control = Top(listed);
+            if (control.Key == None || control.Value < .9) return null;
+            var item = items.First(i => i.Id == control.Key);
+            if (Array.IndexOf(Direct, item.Role) < 0) return null;
+            double right = Check(request, state, Label(item), ask);
+            failed = right < 0;
+            return Obvious(control.Value, right) ? Pick("invoke", item, control.Value, right >= Named && Names(goal, item.Name) ? 1 : right, request.English) : null;
+        }
+
         private static Result Command(PlanRequest request, string goal, string state, List<PlanRequest.Item> items, List<string> history, bool cursor, bool mayWrite, Judge ask)
         {
             bool en = request.English;
-            var keys = new Dictionary<string, double>();
-            if (!request.Blank)
-            {
-                var options = new Dictionary<string, string>(Shortcuts);
-                options[None] = "no shortcut does this";
-                keys = ask(state, "Which keyboard shortcut carries out the goal?", options);
-                if (keys == null) return null;
-            }
             // Steps that changed nothing are not proposed twice.
             Func<Dictionary<string, double>, Func<string, string>, bool> done = (answer, name) => {
                 for (int i = 0; i < history.Count; i++)
@@ -404,14 +446,8 @@ namespace LucyAI
                 }
                 return false;
             };
-            if (done(keys, k => k)) return Repeated(request);
-            // One more question about the step just chosen: "stampa" is not the shortcut that saves.
-            string about = state + "\nFocused control: " + (request.Focused.Length > 0 ? request.Focused : "(none)");
-            Func<string, double> check = step => {
-                var answer = ask(about + "\nProposed step: press " + step, "Is the proposed step right?", new Dictionary<string, string> {
-                    { "right", "it does what the goal asks or clearly leads there" }, { "wrong", "it does something else" } });
-                return answer == null ? -1 : answer["right"];
-            };
+            string about = About(request, state);
+            Func<string, double> check = step => Check(request, state, step, ask);
             // Whether the words belong where the cursor is; asked once, and only when a press is not obvious.
             double typing = -1;
             Func<double> type = () => {
@@ -426,6 +462,23 @@ namespace LucyAI
                     { "yes", "yes, they must be typed there" }, { "no", "no, the goal is a command" } });
                 return answer == null ? -1 : typing = answer["yes"];
             };
+            var listed = new Dictionary<string, double>();
+            if (items.Count > 0)
+            {
+                listed = Listed(state, items, ask);
+                if (listed == null) return null;
+                if (done(listed, k => { var item = items.First(i => i.Id == k); return item.Role + " " + item.Name; })) return Repeated(request);
+            }
+            var control = Top(listed);
+            var keys = new Dictionary<string, double>();
+            if (!request.Blank)
+            {
+                var options = new Dictionary<string, string>(Shortcuts);
+                options[None] = "no shortcut does this";
+                keys = ask(state, "Which keyboard shortcut carries out the goal?", options);
+                if (keys == null) return null;
+            }
+            if (done(keys, k => k)) return Repeated(request);
             var key = Top(keys);
             double right = -1;
             if (key.Key != None && key.Value >= SureKey)
@@ -434,15 +487,6 @@ namespace LucyAI
                 if (right < 0) return null;
                 if (right >= Wrong && (!cursor || Obvious(key.Value, right))) return Press(key, right, en);
             }
-            var listed = new Dictionary<string, double>();
-            if (items.Count > 0)
-            {
-                listed = ask(state, "Which control carries out the goal? If none does it directly, which menu, tab or section leads to it?",
-                             Controls(items, "nothing listed helps with the goal"));
-                if (listed == null) return null;
-                if (done(listed, k => { var item = items.First(i => i.Id == k); return item.Role + " " + item.Name; })) return Repeated(request);
-            }
-            var control = Top(listed);
             KeyValuePair<string, double> weak = control;
             for (int round = 0; round < 2; round++)
             {
@@ -492,6 +536,10 @@ namespace LucyAI
             return Intent.Normalize(name).Split(' ').Any(n => n.Length > 3 && words.Contains(n));
         }
 
+        private static readonly string[] Direct = { "button", "checkbox", "radio", "link" };
+        // Shortcuts that lose something when they are wrong: Lucy always asks first.
+        private static readonly string[] Careful = { "delete", "ctrl+x", "escape" };
+
         private static bool Obvious(double value, double right) { return (value >= .9 && right >= .95) || (value >= .95 && right >= .8); }
         private static string Chord(string keys) { return "the shortcut " + keys + " (" + Shortcuts[keys] + ")"; }
 
@@ -502,7 +550,7 @@ namespace LucyAI
         {
             var plan = Say("keys", (en ? "I use the shortcut " : "Uso la scorciatoia ") + key.Key + ".");
             plan["keys"] = key.Key;
-            plan["confidence"] = Sure(key.Value, right);
+            plan["confidence"] = Sure(key.Value, Array.IndexOf(Careful, key.Key) >= 0 ? 0 : right);
             return new Result { Plan = plan };
         }
 

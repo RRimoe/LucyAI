@@ -4,6 +4,8 @@
 
 - Lucy torna a guidare i compiti in più passaggi: «come faccio a…», «crea una tabella…», «apri Excel e…». Rilegge la finestra dopo ogni passo. Tutto in C#, senza Python.
 - I passi li sceglie un piccolo modello decisionale (d3-lite, derivato da Qwen 3.5 0.8B), che risponde solo con probabilità sulle opzioni offerte da Lucy. Lucy tiene il conto dei passi già fatti. Qwen viene avviato solo per conversare o scrivere un testo. [Misure](docs/DECISION.md).
+- Se il cursore è in un campo Lucy distingue «scrivi qui» da «premi quel pulsante», e una ricerca la scrive e la avvia da sola. Password, PIN e dati che non conosce non li scrive.
+- Prima di premere un comando Lucy fa al modello una seconda domanda di controllo. Se resta un dubbio ti chiede un «sì». Dopo ogni passo confronta la finestra: se un menu non si è aperto prova un’altra strada, se non vede cambiamenti lo dice invece di rispondere «Fatto».
 - Il modello può proporre solo comandi presenti nella finestra e tasti consentiti. Ogni proposta è verificata e passa da modalità e conferme. Se il modello è incerto Lucy indica senza cliccare, e se deduce quale pulsante intendi chiede prima di premerlo. La conversazione libera non può generare azioni.
 - Bozze e tabelle con formato verificato. Il destinatario viene solo dalla tua richiesta.
 - Tempo d’attesa calcolato sulla velocità del PC (fino a 150 secondi), motivo preciso quando il modello non risponde, registro dei tempi dal menu. I modelli liberano la memoria quando non servono.
