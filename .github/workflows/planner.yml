@@ -3,7 +3,7 @@ name: LucyAI Planner
 on:
   workflow_dispatch:
   push:
-    paths: ['src/NativePlan.cs', 'src/NativeBrain.cs', 'src/NativeCompose.cs', 'src/DecisionPlan.cs', 'src/NativeDecision.cs', 'tests/corpus/plans.jsonl', '.github/workflows/planner.yml']
+    paths: ['src/NativePlan.cs', 'src/NativeBrain.cs', 'src/NativeCompose.cs', 'src/DecisionPlan.cs', 'src/NativeDecision.cs', 'tests/corpus/*.jsonl', '.github/workflows/planner.yml']
 permissions:
   contents: read
 concurrency:
@@ -12,7 +12,7 @@ concurrency:
 jobs:
   measure:
     runs-on: windows-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v6
         with:
@@ -22,13 +22,13 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
       # Both models on the same machine: hosted runners differ in speed up to three times.
-      - run: bin\Tests.exe --decide "%RUNNER_TEMP%\steps" 3 0
+      - run: bin\Tests.exe --decide "%RUNNER_TEMP%\steps" 1 0 unseen.jsonl
         shell: cmd
-      - run: bin\Tests.exe --decide "%RUNNER_TEMP%\steps" 3 1
+      - run: bin\Tests.exe --plans "%RUNNER_TEMP%\qwen" 1 0 unseen.jsonl
         shell: cmd
-      - run: bin\Tests.exe --decide "%RUNNER_TEMP%\steps" 3 2
+      - run: bin\Tests.exe --decide "%RUNNER_TEMP%\steps" 1 0 steps.jsonl
         shell: cmd
-      - run: bin\Tests.exe --plans "%RUNNER_TEMP%\qwen" 3 0
+      - run: bin\Tests.exe --decide "%RUNNER_TEMP%\steps" 1 0 plans.jsonl
         shell: cmd
-      - run: bin\Tests.exe --plans "%RUNNER_TEMP%\qwen" 3 1
+      - run: bin\Tests.exe --plans "%RUNNER_TEMP%\qwen" 1 0 steps.jsonl
         shell: cmd

@@ -288,6 +288,8 @@ namespace LucyAI
                 case "unverified":
                     if (verb == Verb.Close)
                         return Lang.T("La finestra è ancora aperta: forse l’app ti chiede qualcosa.", "The window is still open: the app may be asking you something.");
+                    if (verb == Verb.Type)
+                        return Lang.T("Ho scritto, ma nel campo non vedo il testo. Clicca nel punto giusto e chiedimelo di nuovo.", "I typed it, but I don’t see the text in the field. Click in the right place and ask me again.");
                     return Lang.T("Ho provato a ", "I tried to ") + Phrase(verb, label) + Lang.T(", ma non vedo il risultato.", ", but I can’t see the result.");
                 case "aborted:foreground": return Lang.T("La finestra è cambiata, quindi mi sono fermata.", "The window changed, so I stopped.");
                 case "aborted:input": return Lang.T("Stai usando mouse o tastiera: mi fermo, decidi tu.", "You’re using the mouse or keyboard, so I stopped.");
@@ -884,11 +886,18 @@ namespace LucyAI
             var pieces = plan.Verb == Verb.Type ? Typing.Pieces(plan.Text) : new List<Piece> { new Piece { Key = plan.Keys } };
             if (pieces.Count == 0) { Finish(ticket, plan, "failed", report); return; }
             int index = 0;
-            bool check = true;
+            bool check = true, verify = plan.Verb == Verb.Type && plan.Text.IndexOfAny(new[] { '\n', '\r', '\t' }) < 0;
+            string before = null;
             Action next = null;
             next = delegate {
                 if (ticket != generation) return;
-                if (index >= pieces.Count) { Finish(ticket, plan, "done", report); return; }
+                if (index >= pieces.Count)
+                {
+                    if (!verify) { Finish(ticket, plan, "done", report); return; }
+                    // 1.7: a field that reads the same as before did not take the words.
+                    Later(150, delegate { Content(ticket, after => Finish(ticket, plan, before != null && before == after ? "unverified" : "done", report)); });
+                    return;
+                }
                 if (!Still(plan)) { Finish(ticket, plan, "aborted:foreground", report); return; }
                 if (Input.UserBusy()) { Finish(ticket, plan, "aborted:input", report); return; }
                 if (check)
@@ -897,6 +906,7 @@ namespace LucyAI
                     var field = index == 0 && plan.Element != null ? plan.Element.Ref : null;
                     CheckFocus(ticket, plan, field, delegate(string refusal) {
                         if (refusal != null) Finish(ticket, plan, refusal, report);
+                        else if (verify && index == 0) Content(ticket, value => { before = value; next(); });
                         else next();
                     });
                     return;
@@ -907,6 +917,26 @@ namespace LucyAI
                 Later(piece.Text == null ? 150 : 30, next);
             };
             next();
+        }
+
+        // The words in the focused text field, only to compare them before and after typing: never kept, logged or sent.
+        // Null when the control does not say, or takes longer than a second.
+        private void Content(long ticket, Action<string> then)
+        {
+            int settled = 0;
+            Later(1000, delegate { if (Interlocked.Exchange(ref settled, 1) == 0 && ticket == generation) then(null); });
+            ThreadPool.QueueUserWorkItem(delegate {
+                string value = null;
+                try
+                {
+                    var focused = AutomationElement.FocusedElement;
+                    object pattern;
+                    if (focused != null && !focused.Current.IsPassword && focused.Current.ControlType == ControlType.Edit &&
+                        focused.TryGetCurrentPattern(ValuePattern.Pattern, out pattern)) value = ((ValuePattern)pattern).Current.Value;
+                }
+                catch (Exception ex) { Debug.WriteLine(ex.GetType().Name); }
+                ui.BeginInvoke(new Action(delegate { if (Interlocked.Exchange(ref settled, 1) == 0 && ticket == generation) then(value); }));
+            });
         }
 
         private void CheckFocus(long ticket, Plan plan, AutomationElement field, Action<string> then)

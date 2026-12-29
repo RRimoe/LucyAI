@@ -71,8 +71,8 @@ namespace LucyAI
             if (writer == null) return Answer(request.English ? "Tell me the exact words, for example: write: buy milk." :
                 "Dimmi le parole esatte, per esempio: scrivi: comprare il latte.");
             request.Only = result.Words == DecisionPlan.Words.Text ? "type" : result.Words == DecisionPlan.Words.App ? "open" : "files";
-            // Without a focused control the text goes into the first listed field.
-            var field = request.Only == "type" && request.Focused.Length == 0 ? request.Items.FirstOrDefault(i => i.Role == "edit") : null;
+            // The text goes into the focused control, or into the listed field chosen for it.
+            var field = request.Only == "type" && result.Field != null ? request.Items.FirstOrDefault(i => i.Id == result.Field) : null;
             if (field != null) request.Focused = "edit " + field.Name;
             string reply = NativeBrain.Plan(request, writer, token, eta);
             if (field == null || !reply.StartsWith("plan ", StringComparison.Ordinal)) return reply;

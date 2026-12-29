@@ -5,16 +5,28 @@ on:
 permissions:
   contents: read
 jobs:
-  record:
+  before:
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          path: new
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: 87a7142e580822477c365b957bc5fee334b85eee
+          path: old
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
-      - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
-      - run: bin\Tests.exe --record "%RUNNER_TEMP%\steps"
-        shell: cmd
+      - run: dotnet build old/tests/Tests.csproj -c Release --nologo -v quiet
+      - run: |
+          cd old
+          head -1 tests/corpus/plans.jsonl > one.jsonl
+          for f in unseen steps; do
+            cat one.jsonl ../new/tests/corpus/$f.jsonl > tests/corpus/plans.jsonl
+            echo "== $f"; ./bin/Tests.exe --decide "$RUNNER_TEMP/steps" 1 0
+          done
+        shell: bash

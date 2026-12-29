@@ -234,7 +234,7 @@ namespace LucyAI
                   !text.Contains("Salva") && !text.Contains("salva") && !text.Contains("Mario") && !text.Contains("Eccolo"), "exchange: the log has numbers, never words");
         }
 
-        // bin\Tests.exe --plans <http://127.0.0.1:port/v1 or an empty folder> [every Nth case]: the corpus against a real
+        // bin\Tests.exe --plans <http://127.0.0.1:port/v1 or an empty folder> [every] [offset] [file]: the corpus against a real
         // local model. With a folder Lucy's own code downloads, verifies and starts Qwen there. No desktop actions.
         internal static void Measure(string[] args)
         {
@@ -253,7 +253,7 @@ namespace LucyAI
             var server = new NativeBrain.Server { Url = NativeBrain.Endpoint(args[1]), Model = "qwen3.5-2b" };
             int offset = args.Length > 3 ? Int32.Parse(args[3]) : 0;
             int every = args.Length > 2 ? Math.Max(1, Int32.Parse(args[2])) : 1;
-            var cases = File.ReadLines(Path.Combine("tests", "corpus", "plans.jsonl")).Where(l => l.Length > 0)
+            var cases = File.ReadLines(Path.Combine("tests", "corpus", args.Length > 4 ? args[4] : "plans.jsonl")).Where(l => l.Length > 0)
                 .Select(l => (Map)MiniJson.Parse(l)).Where((c, i) => i % every == offset)
                 .OrderBy(c => MiniJson.Str(c, "kind") + MiniJson.Str(c, "lang"), StringComparer.Ordinal).ToList(); // One set of instructions at a time.
             var times = new List<double>();

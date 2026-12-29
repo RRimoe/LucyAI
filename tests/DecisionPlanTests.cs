@@ -23,7 +23,7 @@ namespace LucyAI
         private static DecisionPlan.Result Next(string json, params string[] script)
         {
             return DecisionPlan.Next(PlanRequest.Read(json), (state, question, options) => {
-                var answer = options.Keys.ToDictionary(k => k, k => .01);
+                var answer = options.Keys.ToDictionary(k => k, k => k == "right" ? .99 : .01);
                 foreach (string line in script)
                 {
                     int at = line.IndexOf('=');
@@ -72,6 +72,49 @@ namespace LucyAI
             plan = Next(Request("scrivi: ciao", ""), "write=.9");
             check(Action(plan, "target") == "e2", "decide: without a focus the first field");
 
+            // What the goal's own words say needs no question to the model: any answer would be ignored here.
+            Func<string, string, string[], string> said = (goal, focus, history) => {
+                var next = DecisionPlan.Next(PlanRequest.Read(Request(goal, focus, history)), (state, question, options) => null);
+                return next == null ? "asks" : next.Plan == null ? next.Words.ToString() : Action(next) + ":" + (Action(next, "text") ?? Action(next, "keys"));
+            };
+            var nothing = new string[0];
+            check(said("cerca la chat con Luca", "edit Cerca", nothing) == "type:Luca" && said("search for Pink Floyd", "edit Search", nothing) == "type:Pink Floyd", "decide: a search goes into the search field");
+            check(said("cerca la fattura nei download", "edit Cerca in Download", nothing) == "type:fattura" && said("cerca le mail della banca", "", nothing) == "type:banca", "decide: only what is looked for");
+            check(said("vai su example.org", "edit Barra degli indirizzi", nothing) == "type:example.org" && said("cerca il meteo su Google", "edit Cerca un contatto", nothing) == "asks", "decide: addresses, and searches meant for another place");
+            check(said("cerca una mail", "edit Cerca", nothing) == "asks" && said("cerca Luca", "document Documento", nothing) == "type:Luca" && said("cerca Luca", "edit Nome", nothing) == "type:Luca", "decide: nothing to look for, or the listed search field");
+            check(said("cerca Luca", "edit Cerca", new[] { "typed 4 characters into edit Cerca" }) == "keys:enter" && said("cerca Luca", "edit Cerca", new[] { "typed 4 characters into edit Cerca", "pressed enter" }) == "done:", "decide: Enter starts the search, once");
+            check(said("scrivi un messaggio: arrivo", "edit Scrivi un messaggio", new[] { "typed 6 characters" }) == "done:", "decide: a message is never sent on its own");
+            check(said("scrivi in Blocco note: ciao", "document Documento", nothing) == "asks" && said("scrivi nel documento: ciao", "document Documento", nothing) == "type:ciao", "decide: words meant for another app wait");
+            check(said("fai una tabella con nomi e città", "dataitem B12", nothing) == "Text" && said("inserisci una tabella", "dataitem A1", nothing) == "asks" && said("scrivi una lettera", "document Documento", nothing) == "Text" &&
+                  said("scrivi una nuova mail", "document Documento", nothing) == "asks", "decide: a place for the text");
+            check(said("scrivi la mia password", "edit Cerca", nothing) == "answer:" && said("type my PIN", "document Documento", nothing) == "answer:", "decide: never writes secrets");
+            check(said("passa alla canzone successiva", "", nothing) == "asks" && said("apri la calcolatrice", "", nothing).StartsWith("open"), "decide: a command is not an app");
+
+            // A second look at the chosen step, and typing compared with pressing when the cursor is in a field.
+            check(Action(Next(save, "command=.9", "ctrl+s=.97", "right=.2", "none=.9")) == "answer", "decide: a step that fails the second look is dropped");
+            check(Action(Next(save, "command=.9", "ctrl+s=.97", "right=.7"), "confidence") == "medium", "decide: doubts are asked about");
+            check(Action(Next(save, "command=.9", "e1=.97", "right=.85"), "confidence") == "high", "decide: the user's own word is on the button");
+            check(Action(Next(save, "command=.9", "e1=.9", "right=.2")) == "highlight", "decide: a rejected control is only pointed at");
+            var fill = Next(Request("metti Torino", "edit Città"), "command=.9", "e1=.5", "type=.9", "yes=.9");
+            check(fill.Words == DecisionPlan.Words.Text && fill.Field == null, "decide: words for the field with the cursor");
+            check(Action(Next(Request("metti Torino", "edit Città"), "command=.9", "e1=.5", "type=.9", "yes=.2")) == "invoke" && Action(Next(Request("salva", "edit Città"), "write=.9", "e1=.99")) == "invoke", "decide: a button although the cursor is in a field");
+            fill = Next(Request("metti Torino", ""), "command=.9", "e2=.9");
+            check(fill.Words == DecisionPlan.Words.Text && fill.Field == "e2", "decide: a chosen text field is written in, not pressed");
+            check(said("scrivi a anna@example.com che arrivo", "edit A", nothing) == "type:anna@example.com" && said("compila con i miei dati", "edit Nome", nothing) == "answer:", "decide: an address, and details Lucy does not have");
+
+            // The window before and after a press: what Lucy says about her own steps.
+            var button = new Element { Id = "e1", Kind = "button", Name = "Salva", Enabled = true };
+            Func<string, string, Snapshot> window = (name, focus) => { var s = new Snapshot { Focused = focus }; s.Elements.Add(button); s.Elements.Add(new Element { Id = "e2", Kind = "tab", Name = name, Enabled = true }); return s; };
+            check(Mission.View(window("Home", ""), "a") == Mission.View(window("Home", ""), "a") && Mission.View(window("Home", ""), "a") != Mission.View(window("File", ""), "a") &&
+                  Mission.View(window("Home", ""), "a") != Mission.View(window("Home", ""), "b") && Mission.View(window("Home", ""), "a") != Mission.View(window("Home", "edit Nome"), "a") &&
+                  Mission.View(new Snapshot { Truncated = true }, "a") == null, "verify: what changed in the window");
+            Func<string, string, bool, string> compared = (step, outcome, same) => { var m = new Mission("salva", 1, DateTime.UtcNow) { Step = step }; m.Record(outcome); m.Compared(same); return m.History[0]; };
+            check(compared("pressed tab File", "Fatto: ho premuto «File».", true) == "pressed tab File: nothing changed" && compared("pressed button Salva", "Ho cliccato «Salva».", true) == "pressed button Salva: no visible change", "verify: a tab that did not open, a button out of sight");
+            check(compared("pressed ctrl+n", "", true) == "pressed ctrl+n: no visible change" && compared("pressed ctrl+c", "", true) == "pressed ctrl+c" && compared("typed 4 characters", "", true) == "typed 4 characters", "verify: some keys show nothing even when they work");
+            check(compared("pressed button Salva", "Ho provato a premere «Salva», ma non vedo il risultato.", false) == "pressed button Salva: done" && compared("pressed button Salva", "Non ci sono riuscita.", false).EndsWith("riuscita."), "verify: the window changed after all");
+            plan = Next(Request("salva il documento", "", "pressed button Salva: no visible change"), "command=.9", "e1=.9");
+            check(Action(plan) == "done" && Action(plan, "say").Contains("Controlla"), "verify: not pressed again, not called done");
+
             string two = "apri Paint e salva il documento";
             plan = Next(Request(two, ""), "command=.9", "ctrl+s=.97");
             check(Action(plan) == "open" && Action(plan, "app") == "Paint", "decide: first part");
@@ -102,74 +145,7 @@ namespace LucyAI
             check(LocalModel.Arguments(config).Contains("-ub 2048"), "decide: questions fit one batch");
         }
 
-        // Trial only: every question of every task step, whatever the earlier answers were, for offline comparison.
-        internal static void Record(string[] args)
-        {
-            string root = Path.GetFullPath(args[1]);
-            if (!File.Exists(Path.Combine(root, "models", NativeDecision.ConfigName))) ModelStore.AddSteps(root, CancellationToken.None, delegate { });
-            NativeBrain.LogFile = null;
-            using (var local = new LocalModel(root, NativeDecision.ConfigName))
-            {
-                if (!local.Start()) throw new Exception("llama-server did not start");
-                var server = new NativeBrain.Server { Url = NativeDecision.Endpoint(local.Load().Url), Model = "decision" };
-                if (!NativeDecision.Warm(server, CancellationToken.None)) throw new Exception("the model did not load");
-                string error;
-                var known = new Dictionary<string, Dictionary<string, double>>();
-                Func<string, string, string, Dictionary<string, string>, Dictionary<string, double>> real = (tag, state, question, options) => {
-                    string key = state + "\n" + question + "\n" + String.Join(",", options.Keys);
-                    Dictionary<string, double> answer;
-                    if (known.TryGetValue(key, out answer)) return new Dictionary<string, double>(answer);
-                    answer = NativeDecision.Ask(server, state, question, options, CancellationToken.None, out error);
-                    if (answer == null) { Console.WriteLine("FAILED " + tag); return null; }
-                    known[key] = answer;
-                    var map = new Dictionary<string, object>();
-                    foreach (var pair in answer) map[pair.Key] = Math.Round(pair.Value, 4);
-                    Console.WriteLine("ASK " + MiniJson.Write(MiniJson.Map("tag", tag, "key", key, "p", map)));
-                    return new Dictionary<string, double>(answer);
-                };
-                foreach (string file in new[] { "plans", "steps" })
-                foreach (var item in File.ReadLines(Path.Combine("tests", "corpus", file + ".jsonl")).Where(l => l.Length > 0).Select(l => (Map)MiniJson.Parse(l)))
-                {
-                    if (MiniJson.Str(item, "kind") != "mission") continue;
-                    var request = PlanRequest.Read(MiniJson.Write(MiniJson.Obj(item, "request")));
-                    if (request.Opening) continue;
-                    string id = MiniJson.Str(item, "id"), best = null, keys = null;
-                    DecisionPlan.Next(request, (state, question, options) => real(id, state, question, options));
-                    var again = PlanRequest.Read(MiniJson.Write(MiniJson.Obj(item, "request")));
-                    // The steps already done stay out, so that the key and control questions are always reached.
-                    again.History.RemoveAll(h => !h.StartsWith("opened ", StringComparison.Ordinal));
-                    DecisionPlan.Next(again, (state, question, options) => {
-                        var answer = real(id, state, question, options);
-                        if (answer == null) return null;
-                        if (options.ContainsKey("command")) return new Dictionary<string, double> { { "command", 1 } };
-                        string top = answer.Where(a => a.Key != "none").OrderByDescending(a => a.Value).Select(a => a.Key).FirstOrDefault();
-                        if (options.ContainsKey("ctrl+n")) { keys = top; return new Dictionary<string, double> { { "none", 1 } }; }
-                        best = options[top];
-                        return answer;
-                    });
-                    string part = DecisionPlan.Parts(request.Goal).Last(), about = "Application: " + request.App + "\nGoal: " + part;
-                    string focus = "\nFocused control: " + (request.Focused.Length > 0 ? request.Focused : "(none)");
-                    if (request.Focused.Length > 0)
-                    {
-                        real(id + " P1", about + focus, "The text cursor is in the focused control. What is the next step towards the goal?", new Dictionary<string, string> {
-                            { "type", "type words, a name, a number or a search in the focused control" }, { "press", "use a button, a menu or a shortcut of the application" },
-                            { "user", "ask the user for a password or a private detail" } });
-                        real(id + " P2", about + focus, "Do words from the goal, or words written for it, belong in the focused control?", new Dictionary<string, string> {
-                            { "yes", "yes, they must be typed there" }, { "no", "no, the goal is a command" } });
-                    }
-                    foreach (string step in new[] { best == null ? null : "press " + best, keys == null ? null : "press the shortcut " + keys + " (" + DecisionPlan.Shortcuts[keys] + ")" })
-                    {
-                        if (step == null) continue;
-                        real(id + " P3", about + focus + "\nProposed step: " + step, "Is the proposed step right?", new Dictionary<string, string> {
-                            { "right", "it does what the goal asks or clearly leads there" }, { "wrong", "it does something else" } });
-                        real(id + " P4", about + focus + "\nProposed step: " + step, "What would the user say about the proposed step?", new Dictionary<string, string> {
-                            { "right", "yes, this is what I asked" }, { "leads", "yes, it leads to what I asked" }, { "wrong", "no, I did not ask for this" }, { "missing", "no, something must be typed first" } });
-                    }
-                }
-            }
-        }
-
-        // bin\Tests.exe --decide <empty folder> [every] [offset]: the corpus against the real decision model, through
+        // bin\Tests.exe --decide <empty folder> [every] [offset] [file]: the corpus against the real decision model, through
         // Lucy's own download, server and plan code. No desktop actions.
         internal static void Measure(string[] args)
         {
@@ -189,8 +165,9 @@ namespace LucyAI
                     if (hit) pair[0]++;
                     pair[1]++;
                 };
+                int asked = 0;
                 var times = new Dictionary<string, List<double>> { { "plan", new List<double>() }, { "mission", new List<double>() } };
-                foreach (var item in File.ReadLines(Path.Combine("tests", "corpus", "plans.jsonl")).Where(l => l.Length > 0)
+                foreach (var item in File.ReadLines(Path.Combine("tests", "corpus", args.Length > 4 ? args[4] : "plans.jsonl")).Where(l => l.Length > 0)
                     .Select(l => (Map)MiniJson.Parse(l)).Where((c, i) => i % every == offset))
                 {
                     var expect = MiniJson.Obj(item, "expect");
@@ -198,7 +175,7 @@ namespace LucyAI
                     string kind = MiniJson.Str(item, "kind"), error = "";
                     var watch = Stopwatch.StartNew();
                     DecisionPlan.Result result = request.Opening ? new DecisionPlan.Result { Plan = MiniJson.Map("action", "wait") } :
-                        DecisionPlan.Next(request, (state, question, options) => NativeDecision.Ask(server, state, question, options, CancellationToken.None, out error));
+                        DecisionPlan.Next(request, (state, question, options) => { asked++; return NativeDecision.Ask(server, state, question, options, CancellationToken.None, out error); });
                     if (!request.Opening) times[kind].Add(watch.Elapsed.TotalSeconds);
                     count(kind + " answered", result != null);
                     if (result == null) { Console.WriteLine("MISS {0} {1}", MiniJson.Str(item, "id"), error); continue; }
@@ -217,11 +194,18 @@ namespace LucyAI
                         right &= wanted.Contains(value);
                     }
                     count(kind + " right", right);
+                    if (kind == "mission" && (action == "invoke" || action == "keys"))
+                    {
+                        bool asks = MiniJson.Str(result.Plan, "confidence") != "high";
+                        count("mission press asks first", asks);
+                        if (!asks) count("mission press on its own right", right);
+                    }
                     if (!actions.Contains("invoke")) count(kind + " wrong press", action == "invoke");
                     if (!right) Console.WriteLine("MISS {0} {1} {2}", MiniJson.Str(item, "id"), action, result.Plan == null ? "" : MiniJson.Write(result.Plan));
                 }
                 foreach (var pair in totals) Console.WriteLine("{0}: {1}/{2}", pair.Key, pair.Value[0], pair.Value[1]);
-                foreach (var pair in times)
+                Console.WriteLine("questions asked {0}", asked);
+                foreach (var pair in times.Where(t => t.Value.Count > 0))
                 {
                     pair.Value.Sort();
                     Console.WriteLine("{0} seconds p50={1:F1} p95={2:F1}", pair.Key, pair.Value[pair.Value.Count / 2], pair.Value[pair.Value.Count * 95 / 100]);

@@ -39,7 +39,6 @@ namespace LucyAI
                 PlanTests.Measure(args);
                 return;
             }
-            if (args.Length > 1 && args[0] == "--record") { DecisionPlanTests.Record(args); return; }
             if (args.Length > 1 && args[0] == "--decide")
             {
                 DecisionPlanTests.Run(Check);

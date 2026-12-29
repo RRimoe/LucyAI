@@ -893,6 +893,22 @@ namespace LucyAI
             var current = mission;
             if (current == null) return;
             if (snapshot == null) { EndMission(Unreadable()); return; }
+            if (current.Before != null)
+            {
+                // 1.7: did Lucy's last press do anything? Slow windows get a second look before she says no.
+                bool same = current.Before == Mission.View(snapshot, Desktop.Title(snapshot.Window));
+                if (same && !current.LookedAgain && words.Length == 0)
+                {
+                    current.LookedAgain = true;
+                    seen = null;
+                    stepTimer.Stop();
+                    stepTimer.Interval = TimeSpan.FromMilliseconds(1200);
+                    stepTimer.Start();
+                    return;
+                }
+                current.Before = null;
+                current.Compared(same);
+            }
             pondering = snapshot;
             ponderingAct = current.MayAct || current.Hands;
             ponderingMission = true;
@@ -1900,6 +1916,12 @@ namespace LucyAI
             if (task != null && (plan.Verb == Verb.Open || plan.Verb == Verb.Switch))
                 task.Expect(plan.Label, plan.Verb == Verb.Switch ? plan.DestinationPid : 0,
                             DateTime.UtcNow.AddSeconds(plan.Verb == Verb.Open ? 30 : 10));
+            if (task != null)
+            {
+                task.LookedAgain = false;
+                task.Before = (plan.Verb == Verb.Invoke || plan.Verb == Verb.Keys) && seen != null && seen.Window == plan.Window ?
+                    Mission.View(seen, Desktop.Title(plan.Window)) : null;
+            }
             // The chat box must not sit over what Lucy is about to press.
             bool chatShown = chat.IsVisible;
             if (chatShown) chat.Hide();
@@ -1911,7 +1933,8 @@ namespace LucyAI
                 Reply(report);
                 if (task == null || task != mission) return;
                 // The user's hands win: a step that was stopped or refused ends the task.
-                if (outcome.StartsWith("aborted", StringComparison.Ordinal) || outcome.StartsWith("refused", StringComparison.Ordinal)) { EndMission(null); return; }
+                if (outcome.StartsWith("aborted", StringComparison.Ordinal) || outcome.StartsWith("refused", StringComparison.Ordinal) ||
+                    (plan.Verb == Verb.Type && outcome == "unverified")) { EndMission(null); return; }
                 if (!Hand(plan.Verb)) { StepDone(report); return; }
                 if (task.Step.Length == 0) task.Step = Handed(plan, false);
                 StepDone(outcome == "done" ? "" : outcome);
@@ -2075,7 +2098,7 @@ namespace LucyAI
             {
                 var invoke = NewPlan(Verb.Invoke, element.Name);
                 invoke.Element = element;
-                invoke.Ask = guess;
+                invoke.Ask = guess || Doubtful(plan);
                 if (step) mission.Begin("pressed", element);
                 Propose(invoke, say, hands ? Mode.Act : mode);
                 return;
@@ -2089,6 +2112,13 @@ namespace LucyAI
         {
             string confidence;
             return plan.TryGetValue("confidence", out confidence) && confidence == "low";
+        }
+
+        // 1.7: likely but not clear. In Act mode Lucy asks for a yes before pressing.
+        private static bool Doubtful(Dictionary<string, string> plan)
+        {
+            string confidence;
+            return plan.TryGetValue("confidence", out confidence) && confidence == "medium";
         }
 
         // 1.0 hands from the model: type, keys, open, wait. The same gates as spoken commands: Observe
@@ -2124,6 +2154,7 @@ namespace LucyAI
             {
                 hand = NewPlan(Verb.Keys, Keys.Say(Keys.Exact(value)));
                 hand.Keys = Keys.Exact(value);
+                hand.Ask = Doubtful(plan);
             }
             else if (action == "open" && plan.TryGetValue("app", out value) && Target.Clean(value).Length > 0 && value.Length <= Typing.MaxApp)
                 hand = NewPlan(Verb.Open, Target.Clean(value));
