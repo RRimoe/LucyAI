@@ -45,7 +45,6 @@ namespace LucyAI
                 DecisionPlanTests.Measure(args);
                 return;
             }
-            if (args.Length == 2 && args[0] == "--shot") { ServersTests.Shot(args[1]); return; }
             if (args.Length > 2 && args[0] == "--tools")
             {
                 ServersTests.Run(Check);

@@ -3,17 +3,6 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
-  shot:
-    runs-on: windows-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v6
-      - run: |
-          dotnet build mcp/LucyMcp.csproj -c Release --nologo -v quiet
-          dotnet build tests/Tests.csproj -c Release --nologo -v quiet
-          bin\Tests.exe --shot "$env:RUNNER_TEMP\s.png"
-          [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\s.png"), 'InsertLineBreaks') -split "`r`n" | % { "PNG:$_" }
-        shell: pwsh
   installer:
     runs-on: windows-latest
     timeout-minutes: 10
