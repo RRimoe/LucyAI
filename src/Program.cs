@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("1.7.0.0")]
-[assembly: AssemblyInformationalVersion("1.7.0")]
+[assembly: AssemblyVersion("1.7.1.0")]
+[assembly: AssemblyInformationalVersion("1.7.1")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -120,6 +120,20 @@ namespace LucyAI
                 Environment.ExitCode = 0;
                 return;
             }
+            AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs e) { Startup.Write(e.ExceptionObject as Exception); };
+            try { Open(); }
+            catch (Exception ex)
+            {
+                // Without this Windows only says that the program stopped working.
+                Startup.Write(ex);
+                Environment.ExitCode = 1;
+                MessageBox.Show(Lang.T("Lucy non è riuscita ad aprirsi o si è interrotta. I dettagli sono in:\n", "Lucy could not open or stopped. Details are in:\n") +
+                    Startup.File + "\n\n" + ex.GetType().Name + ": " + ex.Message, "LucyAI", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private static void Open()
+        {
             bool first;
             using (var mutex = new Mutex(true, @"Local\LucyAI.Desktop", out first))
             {
@@ -133,6 +147,7 @@ namespace LucyAI
                 {
                     application.Startup += delegate {
                         program.OpenChat();
+                        Startup.Clear();
                         if (!OnnxDecisionEngine.Installed(Voice.Root)) program.OpenModels(true);
                     };
                     application.Run();
@@ -216,7 +231,7 @@ namespace LucyAI
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             modelsItem = new Forms.MenuItem("", delegate { OpenModels(false); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   1.7.0") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   1.7.1") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), FactsItem() /* 1.2 memory */, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem, new Forms.MenuItem("-"), TerminalItem() }), // 1.2 files: terminal switch
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), modelsItem, BrainMenu(), SuggestMenu(), WebMenu() /* 1.2 web */,
@@ -336,7 +351,7 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  1.7.0", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  1.7.1", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 canChat ? Lang.T("Premi Ctrl + Alt + C per scrivermi.", "Press Ctrl + Alt + C to chat.")
                         : Lang.T("Apri la chat dal menu vicino all’orologio.", "Open chat from the tray menu."),
                 Lang.T("Prova «Cosa puoi fare?»", "Try “What can you do?”"), 9);

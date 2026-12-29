@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.1
+
+- Installa.cmd dice perché Windows non ha avviato Lucy: regola aziendale, controllo delle app, antivirus, accesso negato, file mancante o cartella di rete. Prima mostrava sempre lo stesso messaggio.
+- Quando l’avvio fallisce crea `Diagnosi.txt`, da inoltrare all’IT: codice di Windows, impronta del file e protezioni attive, senza nomi utente né cartelle.
+- Se Lucy si interrompe mostra l’errore e lo salva, invece di chiudersi senza spiegazioni.
+- L’avvio con doppio clic è provato su Windows a ogni modifica, anche con un blocco aziendale simulato.
+
 ## 1.7.0
 
 - Lucy torna a guidare i compiti in più passaggi: «come faccio a…», «crea una tabella…», «apri Excel e…». Rilegge la finestra dopo ogni passo. Tutto in C#, senza Python.

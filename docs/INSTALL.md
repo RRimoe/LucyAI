@@ -28,6 +28,19 @@ Lucy supporta un solo servizio remoto e un solo strumento, `microsoft_docs_searc
 
 ## Problemi di avvio
 
+Se Lucy non parte, **Installa.cmd** mostra il motivo e un codice, e crea `Diagnosi.txt` nella stessa cartella.
+
+| Codice | Significato | Cosa fare |
+| --- | --- | --- |
+| 1260 | Una regola aziendale (AppLocker o simili) consente solo programmi approvati | Serve l’autorizzazione dell’IT |
+| 4551, 577 | Il controllo delle app di Windows blocca i programmi senza firma | Sul PC aziendale decide l’IT. Microsoft non permette eccezioni per una singola app |
+| 225, 226 | L’antivirus ha fermato il file | Lascialo attivo e segnala il file |
+| 5 | Accesso negato | Regola aziendale, antivirus o permessi della cartella |
+| missing | Manca `bin\LucyAI.exe` | Estrai tutto lo ZIP. Se era già estratto controlla la quarantena |
+| closed | Lucy si è aperta e chiusa | Invia `Diagnosi.txt` |
+
+**Per l’IT.** Lucy è un’app desktop .NET Framework 4.8 senza firma digitale. Gira con i permessi dell’utente, non installa servizi o driver e non modifica il sistema. Per autorizzarla usa l’impronta SHA-256 riportata in `Diagnosi.txt`, che cambia a ogni versione. I file da autorizzare sono `bin\LucyAI.exe`, `bin\lucy_decision.dll` e le librerie `onnxruntime*.dll`. Il file `bin\LucyMcp.exe` e i modelli con `llama-server.exe` sono facoltativi. Lucy legge i comandi della finestra attiva, registra scorciatoie globali e, con il consenso dell’utente, può cliccare e scrivere al suo posto. È utile dirlo a chi valuta la richiesta.
+
 Il solo eseguibile desktop è `bin\LucyAI.exe`. Il bridge `bin\LucyMcp.exe` è riservato ai client MCP. Se Windows nega l’accesso, comunica all’IT il nome del file, il percorso, l’orario e il messaggio. Gli eseguibili non sono firmati. Non disabilitare le protezioni. Se MiniLM non si carica, chiedi all’IT di controllare le autorizzazioni delle librerie e il runtime Microsoft Visual C++ x64. La chat di base resta utilizzabile se è consentito l’avvio di LucyAI.
 
 Le preferenze restano in `%APPDATA%\LucyAI\native-settings.json`. Memoria, procedure, promemoria e registri possono essere condivisi con una versione precedente nelle cartelle LucyAI del profilo. La nuova versione non rimuove i vecchi ambienti sul disco. Per rimuovere l’app, esci dal menu e cancella la sola cartella estratta.

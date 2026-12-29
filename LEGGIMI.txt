@@ -1,4 +1,4 @@
-LucyAI 1.7.0  |  Windows 10 e 11 x64
+LucyAI 1.7.1  |  Windows 10 e 11 x64
 
 1. Estrai l'intera cartella in una posizione autorizzata.
 2. Fai doppio clic su Installa.cmd. La chat si apre automaticamente.
@@ -19,7 +19,8 @@ e consenti le ricerche in sola lettura. Prova «Cerca su Microsoft Learn tabelle
 pivot Excel». In Agisci i termini vengono inviati a Microsoft. In Guidami
 e Osserva vedi solo un’anteprima. Evita dati riservati.
 
-Se Windows blocca un file, segnala il nome e il messaggio al supporto IT.
+Se Lucy non parte, Installa.cmd mostra il motivo e crea Diagnosi.txt: sul PC
+aziendale mandalo all'IT, che può autorizzare il programma.
 I file di questa versione non sono firmati. Lascia attive le protezioni.
 
 English
