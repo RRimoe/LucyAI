@@ -46,7 +46,7 @@ try {
         Set-ItemProperty $rule SaferFlags 0 -Type DWord
         try { $r = Invoke-Installer } finally { Remove-Item -Recurse -Force $key }
         Assert ($r.Code -eq 1 -and $r.Text -match '1260' -and (Test-Path $report)) 'A blocked start names the company rule and writes the report'
-        Assert (-not (Get-Content $report -Raw).Contains($env:USERNAME + '\')) 'The report has no user folder'
+        Assert (-not (Get-Content $report -Raw).Contains($folder)) 'The report has no user folder'
     }
 
     Set-Content -LiteralPath $exe -Value 'not a program'

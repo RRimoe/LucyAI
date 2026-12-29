@@ -89,7 +89,7 @@ break > "%REPORT%" 2>nul || set "REPORT=%TEMP%\LucyAI-Diagnosi.txt"
 > "%REPORT%" 2>&1 call :facts
 echo.
 echo  Dettagli tecnici / Technical details:
-echo  %REPORT%
+echo  "%REPORT%"
 :end
 echo.
 pause
@@ -103,7 +103,7 @@ if not "%CODE%"=="missing" if not "%CODE%"=="closed" "%SystemRoot%\System32\net.
 ver
 echo.
 echo [File] bin\LucyAI.exe, senza firma digitale / not digitally signed
-"%SystemRoot%\System32\certutil.exe" -hashfile "%EXE%" SHA256
+"%SystemRoot%\System32\certutil.exe" -hashfile "%EXE%" SHA256 | "%SystemRoot%\System32\findstr.exe" /v ":"
 echo.
 echo [Provenienza / Mark of the Web] ZoneId 3 = Internet
 "%SystemRoot%\System32\findstr.exe" /b "ZoneId" < "%EXE%:Zone.Identifier"

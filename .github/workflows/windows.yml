@@ -3,6 +3,16 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Double-click path - healthy, blocked by policy, damaged and missing
+        run: ./tests/Installer.ps1 -AllowPolicyChange
+        shell: pwsh
   desktop:
     runs-on: windows-latest
     timeout-minutes: 20
