@@ -102,6 +102,73 @@ namespace LucyAI
             check(LocalModel.Arguments(config).Contains("-ub 2048"), "decide: questions fit one batch");
         }
 
+        // Trial only: every question of every task step, whatever the earlier answers were, for offline comparison.
+        internal static void Record(string[] args)
+        {
+            string root = Path.GetFullPath(args[1]);
+            if (!File.Exists(Path.Combine(root, "models", NativeDecision.ConfigName))) ModelStore.AddSteps(root, CancellationToken.None, delegate { });
+            NativeBrain.LogFile = null;
+            using (var local = new LocalModel(root, NativeDecision.ConfigName))
+            {
+                if (!local.Start()) throw new Exception("llama-server did not start");
+                var server = new NativeBrain.Server { Url = NativeDecision.Endpoint(local.Load().Url), Model = "decision" };
+                if (!NativeDecision.Warm(server, CancellationToken.None)) throw new Exception("the model did not load");
+                string error;
+                var known = new Dictionary<string, Dictionary<string, double>>();
+                Func<string, string, string, Dictionary<string, string>, Dictionary<string, double>> real = (tag, state, question, options) => {
+                    string key = state + "\n" + question + "\n" + String.Join(",", options.Keys);
+                    Dictionary<string, double> answer;
+                    if (known.TryGetValue(key, out answer)) return new Dictionary<string, double>(answer);
+                    answer = NativeDecision.Ask(server, state, question, options, CancellationToken.None, out error);
+                    if (answer == null) { Console.WriteLine("FAILED " + tag); return null; }
+                    known[key] = answer;
+                    var map = new Dictionary<string, object>();
+                    foreach (var pair in answer) map[pair.Key] = Math.Round(pair.Value, 4);
+                    Console.WriteLine("ASK " + MiniJson.Write(MiniJson.Map("tag", tag, "key", key, "p", map)));
+                    return new Dictionary<string, double>(answer);
+                };
+                foreach (string file in new[] { "plans", "steps" })
+                foreach (var item in File.ReadLines(Path.Combine("tests", "corpus", file + ".jsonl")).Where(l => l.Length > 0).Select(l => (Map)MiniJson.Parse(l)))
+                {
+                    if (MiniJson.Str(item, "kind") != "mission") continue;
+                    var request = PlanRequest.Read(MiniJson.Write(MiniJson.Obj(item, "request")));
+                    if (request.Opening) continue;
+                    string id = MiniJson.Str(item, "id"), best = null, keys = null;
+                    DecisionPlan.Next(request, (state, question, options) => real(id, state, question, options));
+                    var again = PlanRequest.Read(MiniJson.Write(MiniJson.Obj(item, "request")));
+                    // The steps already done stay out, so that the key and control questions are always reached.
+                    again.History.RemoveAll(h => !h.StartsWith("opened ", StringComparison.Ordinal));
+                    DecisionPlan.Next(again, (state, question, options) => {
+                        var answer = real(id, state, question, options);
+                        if (answer == null) return null;
+                        if (options.ContainsKey("command")) return new Dictionary<string, double> { { "command", 1 } };
+                        string top = answer.Where(a => a.Key != "none").OrderByDescending(a => a.Value).Select(a => a.Key).FirstOrDefault();
+                        if (options.ContainsKey("ctrl+n")) { keys = top; return new Dictionary<string, double> { { "none", 1 } }; }
+                        best = options[top];
+                        return answer;
+                    });
+                    string part = DecisionPlan.Parts(request.Goal).Last(), about = "Application: " + request.App + "\nGoal: " + part;
+                    string focus = "\nFocused control: " + (request.Focused.Length > 0 ? request.Focused : "(none)");
+                    if (request.Focused.Length > 0)
+                    {
+                        real(id + " P1", about + focus, "The text cursor is in the focused control. What is the next step towards the goal?", new Dictionary<string, string> {
+                            { "type", "type words, a name, a number or a search in the focused control" }, { "press", "use a button, a menu or a shortcut of the application" },
+                            { "user", "ask the user for a password or a private detail" } });
+                        real(id + " P2", about + focus, "Do words from the goal, or words written for it, belong in the focused control?", new Dictionary<string, string> {
+                            { "yes", "yes, they must be typed there" }, { "no", "no, the goal is a command" } });
+                    }
+                    foreach (string step in new[] { best == null ? null : "press " + best, keys == null ? null : "press the shortcut " + keys + " (" + DecisionPlan.Shortcuts[keys] + ")" })
+                    {
+                        if (step == null) continue;
+                        real(id + " P3", about + focus + "\nProposed step: " + step, "Is the proposed step right?", new Dictionary<string, string> {
+                            { "right", "it does what the goal asks or clearly leads there" }, { "wrong", "it does something else" } });
+                        real(id + " P4", about + focus + "\nProposed step: " + step, "What would the user say about the proposed step?", new Dictionary<string, string> {
+                            { "right", "yes, this is what I asked" }, { "leads", "yes, it leads to what I asked" }, { "wrong", "no, I did not ask for this" }, { "missing", "no, something must be typed first" } });
+                    }
+                }
+            }
+        }
+
         // bin\Tests.exe --decide <empty folder> [every] [offset]: the corpus against the real decision model, through
         // Lucy's own download, server and plan code. No desktop actions.
         internal static void Measure(string[] args)
