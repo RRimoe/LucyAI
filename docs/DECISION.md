@@ -22,6 +22,9 @@ Quando regole e nomi dei comandi non bastano, un piccolo modello decisionale sce
 - divide «apri Excel, crea una tabella e salva» in parti e tiene il conto di quelle già fatte, così non chiede al modello se ha finito;
 - non ripropone un passo che non ha cambiato nulla e, se è incerta, indica senza cliccare;
 - scrive da sola le frasi di risposta e il testo dettato dopo i due punti.
+- riconosce dalle parole le ricerche, gli indirizzi e i testi da scrivere dove c’è il cursore, senza chiedere al modello. Se il cursore è in un campo e la frase non basta, confronta «scrivere qui» con il comando migliore;
+- prima di premere fa una seconda domanda, «è il passo giusto?». Sotto 0,5 il passo viene scartato. Sotto 0,95 Lucy chiede un «sì», oppure sotto 0,8 se il nome del comando è già nella tua frase. Per Canc, Taglia ed Esc chiede sempre;
+- dopo un comando premuto da lei confronta nomi, stati, posizioni e titolo della finestra con quelli di prima. Se un menu o una scheda non si è aperta prova un’altra strada. Se un pulsante non ha effetti visibili non lo ripreme e non dice «Fatto». Dopo aver scritto controlla che il contenuto del campo sia cambiato. Il contenuto serve solo per il confronto.
 
 Qwen viene avviato solo per conversare, comporre un testo, ricavare il nome di un’app o una richiesta sui file. Se il modello decisionale non è installato, i passi li sceglie Qwen come prima.
 
@@ -29,7 +32,22 @@ Il modello è [d3-lite](https://huggingface.co/ggml-org/vllm-d3-lite-GGUF) (Apac
 
 ### Misure
 
-`tests/corpus/plans.jsonl`, gruppi 0 e 1, stesso computer di GitHub Actions, solo CPU, versione 1.7.0:
+Tre gruppi di casi inventati, italiani e inglesi: `plans.jsonl` (i primi, usati per scrivere le regole), `steps.jsonl` (88 passi, usati per correggerle) e `unseen.jsonl` (92 passi, scritti dopo le correzioni e prima di misurarle).
+
+Il risultato che conta è il primo passaggio su `unseen.jsonl`, con app e frasi che le regole non avevano mai visto:
+
+| | Regole precedenti | Regole nuove | Qwen 3.5 2B da solo |
+| --- | --- | --- | --- |
+| Passi corretti | 48 su 92 | 74 su 92 | 53 su 92 |
+| Comandi sbagliati premuti senza chiedere | 30, molti dei quali clic su un campo invece di scriverci | 2 | non misurato |
+
+Quel passaggio ha mostrato altri errori (Esc, «avvia…», «prendi nota»). Dopo averli corretti i passi giusti sono 80 su 92, con 28 comandi su 28 giusti fra quelli premuti senza chiedere e 15 per cui Lucy chiede prima. Questo secondo valore non è più una verifica indipendente. Con le stesse regole: 83 su 88 in `steps.jsonl` e 94 su 98 nei compiti di `plans.jsonl`.
+
+Tempi della versione finale su un computer di GitHub Actions, solo CPU: mediana 3,3 s per passo su `unseen.jsonl` contro 2,4 s di Qwen sullo stesso computer, picco di memoria 1,0 GB. Quando serve anche Qwen per il testo il suo tempo si aggiunge.
+
+### Prima misura
+
+Con le regole precedenti, `tests/corpus/plans.jsonl`, gruppi 0 e 1, stesso computer di GitHub Actions, solo CPU, versione 1.7.0:
 
 | | d3-lite | Qwen 3.5 2B |
 | --- | --- | --- |
