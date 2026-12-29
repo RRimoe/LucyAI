@@ -262,6 +262,10 @@ namespace LucyAI
             var offers = new McpClient(() => new Mock()).List(CancellationToken.None).Take(2).Select(t => new McpChoice.Offer { Server = meteo, Tool = t }).ToList();
             check(McpChoice.Pick("weather in Rome", offers, true, null).Tool.Name == "get_weather" && McpChoice.Pick("create issue broken door", offers, true, null).Tool.Name == "create_issue" &&
                 McpChoice.Pick("something else", offers, true, null) == null && McpChoice.Pick("weather in Rome", offers, false, null) == null, "Servers: picks by words without the model");
+            foreach (var pair in new Dictionary<string, string> { { "spegni la luce", "turn_on" }, { "turn the lamp off", "turnOn" }, { "accendere il forno", "switch_off" }, { "chiudi la tapparella", "open_cover" }, { "rimuovi la pagina", "create_page" }, { "unlock the door", "lock_door" } })
+                check(McpChoice.Opposite(pair.Key, pair.Value), "Servers: never the opposite of " + pair.Key);
+            foreach (var pair in new Dictionary<string, string> { { "spegni la luce", "turn_off" }, { "chiudi la issue 12", "update_issue" }, { "bug aperti", "search_issues" }, { "crea una pagina", "create_page" }, { "metti 20 gradi", "turn_on" }, { "lock the door", "lock_door" } })
+                check(!McpChoice.Opposite(pair.Key, pair.Value), "Servers: still offered for " + pair.Key);
             int asked = 0;
             DecisionPlan.Judge sure = (state, question, options) => { asked++; return options.ToDictionary(o => o.Key, o => o.Key == "t1" || o.Key == "yes" ? .97 : .01); };
             DecisionPlan.Judge unsure = (state, question, options) => options.ToDictionary(o => o.Key, o => o.Key == "t1" ? .6 : .2);
@@ -274,7 +278,7 @@ namespace LucyAI
         {
             List<string> missing;
             var one = new McpArgs(Mock.Text("query"));
-            check((string)one.Direct("bug aperti di Lucy")["query"] == "bug aperti di Lucy" && new McpArgs(Mock.Text("city")).Direct("che tempo fa a Roma") == null &&
+            check((string)one.Direct("cerca bug aperti di Lucy")["query"] == "bug aperti di Lucy" && new McpArgs(Mock.Text("city")).Direct("che tempo fa a Roma") == null &&
                 (string)new McpArgs(Mock.Text("city")).Direct("Roma")["city"] == "Roma" && new McpArgs(MiniJson.Map("type", "object")).Direct("x").Count == 0, "Servers: words go straight into a search, a city must be read");
             var schema = (Map)MiniJson.Parse("{\"type\":\"object\",\"properties\":{\"title\":{\"type\":\"string\"},\"count\":{\"type\":\"integer\"},\"kind\":{\"type\":\"string\",\"enum\":[\"bug\",\"idea\"]}," +
                 "\"tags\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"when\":{\"anyOf\":[{\"type\":\"string\"},{\"type\":\"null\"}]},\"deep\":{\"type\":\"object\"}},\"required\":[\"title\"]}");
@@ -398,7 +402,7 @@ namespace LucyAI
                     count("values: right", right);
                     if (values != null) count("values: may skip the question", McpArgs.Grounded(values, request));
                     if (values != null && McpArgs.Grounded(values, request)) count("values: right when skipping", right);
-                    Console.WriteLine("{0} {1} -> {2}", right ? "ok  " : "MISS", text, said);
+                    Console.WriteLine("{0} {1} -> {2}", right ? "ok  " : "MISS", text, values != null ? MiniJson.Write(values) : McpTool.Clean(said, 200));
                 }
                 times.Sort();
                 if (times.Count > 0) Console.WriteLine("values seconds p50={0:F1} p95={1:F1}", times[times.Count / 2], times[times.Count * 95 / 100]);

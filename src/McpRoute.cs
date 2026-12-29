@@ -69,8 +69,9 @@ namespace LucyAI
         // named: the user said which server to use. Without that, only a clear and confirmed match counts.
         internal static Offer Pick(string request, IList<Offer> offers, bool named, DecisionPlan.Judge judge)
         {
-            if (offers.Count == 0) return null;
             string said = " " + Intent.Normalize(request) + " ";
+            offers = offers.Where(o => !Opposite(said, o.Tool.Name)).ToList();
+            if (offers.Count == 0) return null;
             var spoken = offers.Where(o => said.Contains(" " + Intent.Normalize(o.Tool.Name) + " ")).ToArray();
             if (named && spoken.Length == 1) return spoken[0];
             var ranked = offers.Select((o, i) => new { Offer = o, Hits = Hits(said, o.Tool), Index = i }).OrderByDescending(x => x.Hits).ThenBy(x => x.Index).ToArray();
@@ -94,6 +95,28 @@ namespace LucyAI
             if (offers.Count == 1) return offers[0];
             return ranked[0].Hits > 0 && ranked[0].Hits > ranked[1].Hits ? ranked[0].Offer : null;
         }
+
+        // A small model easily takes "turn off" for "turn on". A tool named after the opposite of what the user said is never offered.
+        private static readonly string[][] Opposites = {
+            new[] { "accend[a-z]*|attiv[a-z]*|abilit[a-z]*|turn (?:[a-z]+ )*on|switch (?:[a-z]+ )*on|enable", "on|enable|activate", "spegn[a-z]*|spengi|disattiv[a-z]*|disabilit[a-z]*|turn (?:[a-z]+ )*off|switch (?:[a-z]+ )*off|disable", "off|disable|deactivate" },
+            new[] { "apri[a-z]*|open", "open", "chiud[a-z]*|close", "close" },
+            new[] { "sblocc[a-z]*|unlock", "unlock", "blocc[a-z]*|lock", "lock" },
+            new[] { "aggiung[a-z]*|crea|creare|add|create", "add|create|insert", "cancell[a-z]*|elimin[a-z]*|rimuov[a-z]*|togli[a-z]*|delete|remove", "delete|remove" },
+            new[] { "avvi[a-z]*|start", "start|resume", "ferm[a-z]*|interromp[a-z]*|stop|pause", "stop|pause" }
+        };
+
+        internal static bool Opposite(string request, string tool)
+        {
+            string said = Intent.Normalize(request), name = Intent.Normalize(Regex.Replace(tool, "(?<=[a-z])(?=[A-Z])", " "));
+            foreach (var pair in Opposites)
+            {
+                bool first = Word(said, pair[0]), second = Word(said, pair[2]), isFirst = Word(name, pair[1]), isSecond = Word(name, pair[3]);
+                if ((first && !second && isSecond && !isFirst) || (second && !first && isFirst && !isSecond)) return true;
+            }
+            return false;
+        }
+
+        private static bool Word(string text, string words) { return Regex.IsMatch(text, @"\b(?:" + words + @")\b"); }
 
         private static string Say(Offer offer, bool server)
         {
@@ -178,6 +201,8 @@ namespace LucyAI
             if (needed.Length == 0 && Fields.Count == 0) return new Dictionary<string, object>();
             var only = needed.Length == 1 ? needed[0] : needed.Length == 0 && Fields.Count == 1 ? Fields[0] : null;
             if (only == null || only.Type != "string" || only.Choices != null || request.Length == 0) return null;
+            string bare = Regex.Replace(request, @"^(?:cerca(?:re|mi)?|trova(?:re|mi)?|search|find|look up)\s+(?:for\s+)?", "", RegexOptions.IgnoreCase);
+            if (bare.Length > 0) request = bare;
             // A free search text takes the words as they are; a city or an id must be picked out of them.
             return Regex.IsMatch(only.Name, "^(?:q|query|search|search_?query|search_?term|question|prompt|text|message|input|topic|keywords?)$", RegexOptions.IgnoreCase) ||
                 request.IndexOf(' ') < 0 ? MiniJson.Map(only.Name, request) : null;
