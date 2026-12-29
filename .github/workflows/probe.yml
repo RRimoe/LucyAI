@@ -1,0 +1,17 @@
+name: probe
+on:
+  push:
+    branches: ['claude/project-thread-3e30uj']
+permissions:
+  contents: read
+jobs:
+  p:
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-latest, windows-2022] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+      - run: ./tests/Installer.ps1 -AllowPolicyChange
+        shell: pwsh

@@ -120,6 +120,20 @@ namespace LucyAI
                 Environment.ExitCode = 0;
                 return;
             }
+            AppDomain.CurrentDomain.UnhandledException += delegate(object sender, UnhandledExceptionEventArgs e) { Startup.Write(e.ExceptionObject as Exception); };
+            try { Open(); }
+            catch (Exception ex)
+            {
+                // Without this Windows only says that the program stopped working.
+                Startup.Write(ex);
+                Environment.ExitCode = 1;
+                MessageBox.Show(Lang.T("Lucy non è riuscita ad aprirsi o si è interrotta. I dettagli sono in:\n", "Lucy could not open or stopped. Details are in:\n") +
+                    Startup.File + "\n\n" + ex.GetType().Name + ": " + ex.Message, "LucyAI", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private static void Open()
+        {
             bool first;
             using (var mutex = new Mutex(true, @"Local\LucyAI.Desktop", out first))
             {
@@ -133,6 +147,7 @@ namespace LucyAI
                 {
                     application.Startup += delegate {
                         program.OpenChat();
+                        Startup.Clear();
                         if (!OnnxDecisionEngine.Installed(Voice.Root)) program.OpenModels(true);
                     };
                     application.Run();
