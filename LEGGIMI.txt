@@ -1,4 +1,4 @@
-LucyAI 1.9.0  |  Windows 10 e 11 x64
+LucyAI 1.9.1  |  Windows 10 e 11 x64
 
 1. Estrai l'intera cartella in una posizione autorizzata.
 2. Fai doppio clic su Installa.cmd. La chat si apre automaticamente.

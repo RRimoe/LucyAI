@@ -8,7 +8,7 @@ using System.Text;
 namespace LucyAI
 {
     // 1.0 background jobs, the Windows side: classic Outlook and Excel through late-bound COM, on the job
-    // thread (STA). Nothing here shows, activates or focuses a window, moves the mouse or presses keys,
+    // thread (STA). Nothing here moves the mouse or presses keys, a window opens only when the user asked to see the draft,
     // and nothing is ever sent: a mail is only saved (Drafts). Kept thin: the rules live in Sheets.cs and
     // Background.cs, where they are tested.
     internal static class Com
@@ -62,12 +62,30 @@ namespace LucyAI
 
     internal sealed class DraftResult
     {
+        internal bool Shown;         // Its window was opened.
         internal string To = "";     // The address put in To, "" when left empty.
+        internal string Id = "";     // Outlook's own id, to open the draft later.
         internal string Note = "";   // "ambiguous" or "unknown" when a spoken name was not resolved.
     }
 
     internal static class OutlookDrafts
     {
+        // Opens a saved draft for the user to read. Call on an STA thread.
+        internal static bool Show(string id)
+        {
+            dynamic outlook = null, space = null, item = null;
+            try
+            {
+                outlook = Activator.CreateInstance(Type.GetTypeFromProgID("Outlook.Application"));
+                space = outlook.GetNamespace("MAPI");
+                item = space.GetItemFromID(id);
+                item.Display(false);
+                return true;
+            }
+            catch (Exception) { return false; }
+            finally { Com.Release(item); Com.Release(space); Com.Release(outlook); }
+        }
+
         // Classic Outlook with a mail profile. The new Outlook has no COM: then the .eml fallback is used.
         internal static bool Available()
         {
@@ -83,7 +101,7 @@ namespace LucyAI
         }
 
         // Saves a new mail in Drafts. Never calls Send. Null when Outlook could not be used.
-        internal static DraftResult Save(Job job, string to, string subject, string body)
+        internal static DraftResult Save(Job job, string to, string subject, string body, bool show)
         {
             if (!Available()) return null;
             dynamic outlook = null, mail = null;
@@ -104,6 +122,8 @@ namespace LucyAI
                 });
                 job.Check();
                 Com.Retry(job, delegate { item.Save(); }); // Lands in Drafts.
+                try { result.Id = Convert.ToString(item.EntryID) ?? ""; } catch (Exception) { }
+                if (show) try { Com.Retry(job, delegate { item.Display(false); }); result.Shown = true; } catch (OperationCanceledException) { throw; } catch (Exception) { }
                 return result;
             }
             catch (OperationCanceledException) { throw; }

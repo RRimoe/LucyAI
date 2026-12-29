@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.9.1
+
+- Se manca il modello per i testi, Lucy lo dice e chiede se scaricarlo. Dopo il «sì» lo scarica e poi scrive da sola la mail o la tabella richiesta. Con «no» prepara una bozza con le tue parole.
+- Quando una bozza contiene solo le tue parole, Lucy spiega perché: modello mancante, non partito, troppo lento o risposta non valida.
+- «Apri Outlook e scrivi una mail in cui…»: se nomini il programma di posta del PC, Lucy scrive la mail e ti apre la bozza già compilata. L’invio resta a te. Negli altri casi, quando ha finito, chiede se aprirla.
+- «Scrivi la mail» riprende ciò che hai già detto negli ultimi dieci minuti. Se manca il contenuto Lucy lo chiede, e la risposta successiva diventa il testo.
+- Un compito in più passaggi non si ferma più in silenzio quando clicchi nella chat: Lucy rilegge la finestra e continua. Se deve fermarsi dice perché.
+- Le bozze non riportano più «dice che» o «in cui spiego che». Il modello riceve istruzioni più precise: correggere i refusi, mantenere giorni, numeri e nomi, non aggiungere altro. Firma con il tuo nome solo se lo dici («…, sono Elena») e scrive in un’altra lingua se la chiedi.
+
 ## 1.9.0
 
 - Installer vero: un solo file `LucyAI-1.9.0-Windows-x64.exe`. Doppio clic, **Installa**, e Lucy si apre. Niente ZIP da estrarre e niente permessi di amministratore.

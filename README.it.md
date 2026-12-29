@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, una gattina con una stellina"></p>
 
-[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.9.0
+[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.9.1
 
 # LucyAI
 

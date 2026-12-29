@@ -104,9 +104,13 @@ namespace LucyAI
             cancel.Visibility = bar.Visibility = active == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
-        internal async void Begin(int kind)
+        internal bool Busy { get { return active != null; } }
+
+        // done hears whether everything was installed, also when the window was closed meanwhile.
+        internal async void Begin(int kind, Action<bool> done = null)
         {
             if (closing || active != null) return;
+            bool ready = false;
             var target = kind == Talk ? note : kind == Steps ? stepsNote : status;
             var operation = active = new CancellationTokenSource();
             UpdateState();
@@ -126,6 +130,7 @@ namespace LucyAI
                     else if (kind == Steps) ModelStore.AddSteps(Voice.Root, operation.Token, report);
                     else ModelStore.Prepare(Voice.Root, operation.Token, report);
                 });
+                ready = true;
                 message = kind == Talk ? Lang.T("Qwen configurato. Scrivimi in chat.", "Qwen configured. Send me a message.")
                     : kind == Steps ? Lang.T("Modello decisionale pronto. Chiedimi un’attività.", "Decision model ready. Give me a task.")
                                : Lang.T("MiniLM verificato e pronto.", "MiniLM verified and ready.");
@@ -145,6 +150,7 @@ namespace LucyAI
                 active = null;
                 if (!closing) { UpdateState(); target.Text = message; refresh(); }
             }
+            if (done != null) done(ready);
         }
     }
 }

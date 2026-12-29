@@ -93,6 +93,7 @@ namespace LucyAI
         // 1.7: what Lucy's last press left on screen, compared with the window before it. Null when not to be checked.
         internal string Before;
         internal bool LookedAgain;
+        internal int Unread; // Readings of the window in a row that came too late.
 
         // The names, states and places of the controls: whatever a button, a menu or a dialog changes.
         internal static string View(Snapshot snapshot, string title)

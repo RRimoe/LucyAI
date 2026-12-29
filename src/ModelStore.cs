@@ -68,7 +68,7 @@ namespace LucyAI
             cancel.ThrowIfCancellationRequested();
             if (Valid(path, size, hash)) { report(size); return; }
             var request = WebRequest.CreateHttp(url);
-            request.UserAgent = "LucyAI/1.9.0";
+            request.UserAgent = "LucyAI/1.9.1";
             request.Timeout = request.ReadWriteTimeout = 60000;
             using (cancel.Register(request.Abort))
             using (var response = (HttpWebResponse)request.GetResponse())

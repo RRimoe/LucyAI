@@ -549,13 +549,15 @@ namespace LucyAI
     {
         private const string MailNoun = @"(?:mail|email|e mail|meil|messaggio di posta|messaggio email|posta elettronica)";
         private const string MailVerb = @"(?:scrivi|scrivimi|scrivere|prepara|preparami|componi|componimi|redigi|fai|fammi|crea|creami|manda|mandami|invia|write|draft|compose|prepare|make|send)";
+        internal const string Languages = "inglese|italiano|francese|spagnolo|tedesco|portoghese|english|italian|french|spanish|german|portuguese";
+        private const string InLanguage = "(?: (?:in|en) (?:" + Languages + "))?";
         private const string Tail = @"(?:per|che|dicendo|dicendogli|dicendole|dicendo loro|in cui|con|su|sul|sulla|sullo|riguardo|circa|chiedendo|chiedendogli|chiedendole|e digli|e dille|e chiedi|" +
                                     @"about|saying|telling|that|to|regarding|with|asking|and tell|and ask|on)";
         // "per dire che…" is the message, not a recipient called "dire".
         private const string Recipient = @"(?<to>(?!(?:dir|dire|dirgli|dirle|digli|dille|chieder\w*|chiedi\w*|avvisar\w*|informar\w*|ricordar\w*|comunicar\w*|ringraziar\w*|invitar\w*|confermar\w*|" +
                                          @"tell|say|ask|let|remind|thank|invite|confirm|inform)\b).+?)";
         private static readonly Regex MailPattern = new Regex(
-            @"^(?:(?:metti|salva) (?:in|come) bozza )?" + MailVerb + @"(?: me)?(?: (?:una|un|la|a|an|the))?(?: (?:bozza|draft)(?: (?:di|of|for))?(?: (?:una|un|a|an))?)? " + MailNoun +
+            @"^(?:(?:metti|salva) (?:in|come) bozza )?" + MailVerb + @"(?: me)?(?: (?:una|un|la|a|an|the))?(?: (?:bozza|draft)(?: (?:di|of|for))?(?: (?:una|un|a|an))?)? " + MailNoun + InLanguage +
             @"(?: (?:a|ad|al|alla|allo|ai|agli|alle|per|to|for) " + Recipient + @")?(?: " + Tail + @" (?<what>.+))?$");
         private static readonly Regex Draft = new Regex(
             @"^(?:metti|salva|save|put)(?: (?:in|come|as|in the|into))? (?:bozza|bozze|draft|drafts)(?: (?:una|un|la|a|an|the))?(?: " + MailNoun + @")?" +
@@ -588,6 +590,27 @@ namespace LucyAI
         }
 
         private static readonly Regex AnyAddress = new Regex(@"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}");
+
+        // "apri Outlook e scrivi una mail…": the app that was named and the mail request, or false.
+        internal static bool Led(string raw, out string app, out string request)
+        {
+            app = "";
+            var lead = Intent.Lead(raw, null, out request);
+            if (lead == null || Kind(Intent.Normalize(request)) != "draft") return false;
+            app = Intent.Normalize(lead.Argument);
+            return true;
+        }
+
+        // Whether the app the user named is the one that opens drafts on this PC.
+        internal static bool IsMailApp(string app, IEnumerable<string> handlers)
+        {
+            app = Regex.Replace(app ?? "", @"^(?:il|lo|la|l|i|the|my|mia|mio) ", "");
+            if (Regex.IsMatch(app, @"^(?:posta|posta elettronica|programma di posta|app di posta|mail|email|e mail|mail app|email app)$")) return true;
+            if (app.Length < 3) return false;
+            foreach (string handler in handlers)
+                if ((" " + Intent.Normalize(handler) + " ").Contains(" " + app + " ")) return true;
+            return false;
+        }
 
         internal static MailRequest Mail(string raw)
         {
@@ -731,9 +754,15 @@ namespace LucyAI
             @"tell (?:him|her|them)|telling (?:him|her|them)|let (?:him|her|them) know|saying|say|to say|to tell (?:him|her|them)|remind (?:him|her|them))\s+(?:che\s+|di\s+|that\s+)?|^(?:che|that)\s+",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+        // "…che dice che", "in cui spiego che", "saying that": how the user describes the message, not the message.
+        private static readonly Regex Reported = new Regex(
+            @"^(?:(?:in cui|dove|nella quale|where|in which)\s+)?(?:(?:si|gli|le|li|i|you|it)\s+)?(?:dic[ae]|dico|dici|diciamo|dicendo|scriv[eoi]|scriviamo|spieg(?:a|o|hi|hiamo)|comunic(?:a|o|hi|hiamo)|inform[aoi]|informiamo|avvis[aoi]|avvisiamo|avvert[eoi]|avvertiamo|ricord[aoi]|ricordiamo|" +
+            @"says?|tells?|explains?|informs?|reminds?)\s+(?:(?:a\s+)?(?:loro|lui|lei|tutti|him|her|them|everyone)\s+)?(?:che|that)\s+",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         internal static void Fallback(MailRequest request, out string subject, out string body)
         {
-            string what = Lead.Replace(request.What ?? "", "").Trim();
+            string what = Reported.Replace(Lead.Replace(request.What ?? "", ""), "").Trim();
             if (what.Length == 0) what = (request.What ?? "").Trim();
             string name = Eml.IsAddress(request.To) ? "" : request.To;
             string sentence = what.Length == 0 ? "" : Char.ToUpper(what[0], CultureInfo.CurrentCulture) + what.Substring(1);
