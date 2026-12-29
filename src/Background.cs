@@ -731,9 +731,15 @@ namespace LucyAI
             @"tell (?:him|her|them)|telling (?:him|her|them)|let (?:him|her|them) know|saying|say|to say|to tell (?:him|her|them)|remind (?:him|her|them))\s+(?:che\s+|di\s+|that\s+)?|^(?:che|that)\s+",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+        // "…che dice che", "in cui spiego che", "saying that": how the user describes the message, not the message.
+        private static readonly Regex Reported = new Regex(
+            @"^(?:(?:in cui|dove|nella quale|where|in which)\s+)?(?:(?:si|gli|le|li|i|you|it)\s+)?(?:dic[ae]|dico|dici|dicendo|scriv[eoi]|spieg(?:a|o|hi)|comunic(?:a|o|hi)|inform[aoi]|avvis[aoi]|avvert[eoi]|ricord[aoi]|" +
+            @"says?|tells?|explains?|informs?|reminds?)\s+(?:(?:a\s+)?(?:loro|lui|lei|tutti|him|her|them|everyone)\s+)?(?:che|that)\s+",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         internal static void Fallback(MailRequest request, out string subject, out string body)
         {
-            string what = Lead.Replace(request.What ?? "", "").Trim();
+            string what = Reported.Replace(Lead.Replace(request.What ?? "", ""), "").Trim();
             if (what.Length == 0) what = (request.What ?? "").Trim();
             string name = Eml.IsAddress(request.To) ? "" : request.To;
             string sentence = what.Length == 0 ? "" : Char.ToUpper(what[0], CultureInfo.CurrentCulture) + what.Substring(1);

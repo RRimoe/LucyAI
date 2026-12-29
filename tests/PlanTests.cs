@@ -6,6 +6,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Map = System.Collections.Generic.IDictionary<string, object>;
 
@@ -302,6 +303,42 @@ namespace LucyAI
                 string reply = NativeBrain.Compose(request, server, CancellationToken.None);
                 Console.WriteLine("compose: " + (reply.StartsWith("composed ") ? Encoding.UTF8.GetString(Convert.FromBase64String(reply.Substring(9))) : reply));
             }
+        }
+
+        // Tests.exe --mails <folder or url>: real drafts, checked for the facts they must keep and the words they must not copy.
+        internal static void MeasureMails(string[] args)
+        {
+            NativeBrain.LogFile = null;
+            if (!args[1].StartsWith("http", StringComparison.OrdinalIgnoreCase))
+            {
+                string root = Path.GetFullPath(args[1]);
+                if (!File.Exists(Path.Combine(root, "models", "llm.json"))) ModelStore.AddChat(root, CancellationToken.None, delegate { });
+                using (var local = new LocalModel(root))
+                {
+                    if (!local.Start()) throw new Exception("llama-server did not start");
+                    MeasureMails(new[] { args[0], local.Load().Url });
+                }
+                return;
+            }
+            var server = new NativeBrain.Server { Url = NativeBrain.Endpoint(args[1]), Model = "qwen3.5-2b" };
+            NativeBrain.Warm(false, server, CancellationToken.None);
+            int good = 0, all = 0;
+            foreach (var item in File.ReadLines(Path.Combine("tests", "corpus", "mails.jsonl")).Where(l => l.Length > 0).Select(l => (Map)MiniJson.Parse(l)))
+            {
+                var watch = Stopwatch.StartNew();
+                var request = new MailRequest { Raw = MiniJson.Str(item, "text"), To = MiniJson.Str(item, "to") ?? "" };
+                string reply = NativeBrain.Compose(Requests.EmailJson(request, MiniJson.Str(item, "lang")), server, CancellationToken.None), subject = "", body = "";
+                bool written = reply.StartsWith("composed ") && Requests.ParseEmail(Encoding.UTF8.GetString(Convert.FromBase64String(reply.Substring(9))), out subject, out body);
+                string text = subject + "\n" + body;
+                var lost = PlanRequest.List(item, "keep").Cast<string>().Where(p => !Regex.IsMatch(text, p, RegexOptions.IgnoreCase)).ToList();
+                var copied = PlanRequest.List(item, "avoid").Cast<string>().Where(p => Regex.IsMatch(text, p, RegexOptions.IgnoreCase | RegexOptions.Multiline)).ToList();
+                bool ok = written && lost.Count == 0 && copied.Count == 0;
+                all++;
+                if (ok) good++;
+                Console.WriteLine("{0} {1} {2:F1}s{3}{4}\n  {5}\n  {6}", ok ? "OK  " : "MISS", MiniJson.Str(item, "id"), watch.Elapsed.TotalSeconds,
+                    lost.Count > 0 ? " lost: " + String.Join(" ", lost) : "", copied.Count > 0 ? " copied: " + String.Join(" ", copied) : "", written ? subject : reply, body.Replace("\n", "\n  "));
+            }
+            Console.WriteLine("mails: {0}/{1}", good, all);
         }
     }
 }

@@ -167,6 +167,13 @@ namespace LucyAI
             check(parsed != null && (string)parsed["kind"] == "email" && (string)parsed["to"] == "Mario" && ((string)parsed["instructions"]).Contains("arrivo tardi"), "compose: email request");
             Requests.Fallback(request, out s, out b);
             check(b.StartsWith("Ciao Mario,\r\n\r\nDomani arrivo tardi.", StringComparison.Ordinal) && s == "Domani arrivo tardi", "compose: plain draft from the user's words");
+            foreach (var pair in new[] { new[] { "scrivi una bozza di email, che dice che la settimana prossima abbiamo 3 colloqui da fare", "La settimana prossima abbiamo 3 colloqui da fare." },
+                new[] { "scrivi una mail ad Anna in cui spiego che il corso slitta", "Il corso slitta." }, new[] { "write an email to Tom that says that the office is closed", "The office is closed." },
+                new[] { "scrivi una mail a Mario per dirgli che dice la verità", "Dice la verità." } })
+            {
+                Requests.Fallback(Requests.Mail(pair[0]), out s, out b);
+                check(b.Contains("\r\n\r\n" + pair[1] + "\r\n"), "compose: the message, not its description: " + pair[1]);
+            }
             var sheet = Requests.Sheet("Crea un file excel budget con colonne Data, Voce e Importo");
             parsed = MiniJson.Parse(Requests.TableJson(sheet, "it")) as Dictionary<string, object>;
             check(parsed != null && (string)parsed["kind"] == "table" && ((List<object>)parsed["columns"]).Count == 3, "compose: table request with columns");

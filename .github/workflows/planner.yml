@@ -30,6 +30,29 @@ jobs:
         shell: cmd
       - run: bin\Tests.exe --decide "%RUNNER_TEMP%\steps" 1 0 plans.jsonl
         shell: cmd
+  mails:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      # TEMP baseline
+      - run: |
+          git fetch --depth 1 origin main
+          cp src/NativeCompose.cs new.cs.txt
+          git checkout FETCH_HEAD -- src/NativeCompose.cs
+          dotnet build tests/Tests.csproj -c Release --nologo -v quiet
+          bin/Tests.exe --mails "$RUNNER_TEMP/qwen"
+          echo ======== NEW
+          cp new.cs.txt src/NativeCompose.cs
+        shell: bash
+      - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
+      - run: bin\Tests.exe --mails "%RUNNER_TEMP%\qwen"
+        shell: cmd
   tools:
     runs-on: windows-latest
     timeout-minutes: 60

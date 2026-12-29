@@ -39,6 +39,7 @@ namespace LucyAI
                 PlanTests.Measure(args);
                 return;
             }
+            if (args.Length > 1 && args[0] == "--mails") { PlanTests.MeasureMails(args); return; }
             if (args.Length > 1 && args[0] == "--decide")
             {
                 DecisionPlanTests.Run(Check);

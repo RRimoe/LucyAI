@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("1.9.0.0")]
-[assembly: AssemblyInformationalVersion("1.9.0")]
+[assembly: AssemblyVersion("1.9.1.0")]
+[assembly: AssemblyInformationalVersion("1.9.1")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -243,7 +243,7 @@ namespace LucyAI
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             modelsItem = new Forms.MenuItem("", delegate { OpenModels(false); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   1.9.0") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   1.9.1") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), FactsItem() /* 1.2 memory */, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem, new Forms.MenuItem("-"), TerminalItem() }), // 1.2 files: terminal switch
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), modelsItem, BrainMenu(), SuggestMenu(), WebMenu() /* 1.2 web */,
@@ -364,7 +364,7 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  1.9.0", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  1.9.1", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 canChat ? Lang.T("Premi Ctrl + Alt + C per scrivermi.", "Press Ctrl + Alt + C to chat.")
                         : Lang.T("Apri la chat dal menu vicino all’orologio.", "Open chat from the tray menu."),
                 Lang.T("Prova «Cosa puoi fare?»", "Try “What can you do?”"), 9);
@@ -598,7 +598,7 @@ namespace LucyAI
             catch (FormatException) { return; }
             typed = false;
             chat.Add(true, heard);
-            if (!TryLearn(heard, false) && !TryServers(heard, false)) Heard(heard);
+            if (!TryWriter(heard, false) && !TryLearn(heard, false) && !TryServers(heard, false)) Heard(heard);
         }
 
         // --- 0.7.1 written chat ----------------------------------------------------------------
@@ -621,7 +621,7 @@ namespace LucyAI
         {
             if (disposed) return;
             if (session.Paused) { chat.Add(false, Lang.T("Sono in pausa. Premi Ctrl + Alt + P per riprendere.", "I’m paused. Press Ctrl + Alt + P to resume.")); return; }
-            if (TryLearn(text, true) || TryServers(text, true)) return;
+            if (TryWriter(text, true) || TryLearn(text, true) || TryServers(text, true)) return;
             var intent = DecisionRouter.Parse(text, Routing);
             if (Routing && DecisionRouter.Standalone(intent))
             {
@@ -2708,6 +2708,7 @@ namespace LucyAI
         private void KillSwitch()
         {
             shadow.Stop();
+            writerAsk = null;
             if (jobs != null) jobs.Cancel();
             StopCommand(); // 1.2 files
             Web.Cancel(); webGeneration++; // 1.2 web
@@ -2760,12 +2761,12 @@ namespace LucyAI
             var job = new Job("email", request.To.Length > 0 ? Lang.T("Bozza mail a ", "Mail draft to ") + request.To : Lang.T("Bozza mail", "Mail draft"));
             string lang = Lang.T("it", "en");
             job.Work = delegate(Job self) {
-                string subject, body;
-                bool composed = Requests.ParseEmail(ComposeWait(self, Facts.Attach(Requests.EmailJson(request, lang), remembered)), out subject, out body);
+                string subject, body, reason;
+                bool composed = Requests.ParseEmail(ComposeWait(self, Facts.Attach(Requests.EmailJson(request, lang), remembered), out reason), out subject, out body);
                 if (!composed) Requests.Fallback(request, out subject, out body);
-                return SaveDraft(self, request.To, subject, body, !composed);
+                return SaveDraft(self, request.To, subject, body, composed ? null : reason);
             };
-            StartJob(job);
+            WithWriter(Lang.T("scrivere bene una mail", "write a good email"), delegate { StartJob(job); });
         }
 
         private void StartSheet(string heard)
@@ -2785,7 +2786,8 @@ namespace LucyAI
             string lang = Lang.T("it", "en");
             var remembered = FactsFor(heard); // 1.2 memory
             job.Work = delegate(Job self) {
-                var rows = Requests.ParseTable(ComposeWait(self, Facts.Attach(Requests.TableJson(request, lang), remembered)));
+                string reason;
+                var rows = Requests.ParseTable(ComposeWait(self, Facts.Attach(Requests.TableJson(request, lang), remembered), out reason));
                 bool plain = rows == null;
                 if (plain)
                 {
@@ -2797,7 +2799,9 @@ namespace LucyAI
                 var outcome = ExcelFiles.Write(self, new SheetTask { Path = path, Rows = rows, AsTable = !csv, IsNew = !System.IO.File.Exists(path) });
                 return SheetDone(self, path, rows, outcome, plain);
             };
-            StartJob(job);
+            // With the columns given, Lucy can prepare the file without a model.
+            if (request.Columns.Count > 0) StartJob(job);
+            else WithWriter(Lang.T("riempire una tabella", "fill in a table"), delegate { StartJob(job); });
         }
 
         // A file by spoken name (searched in Documents, Desktop, Downloads and OneDrive), by path, or new in
@@ -2845,7 +2849,7 @@ namespace LucyAI
         }
 
         // Runs on the job thread. Classic Outlook's Drafts, otherwise a .eml file in Documents\LucyAI\Bozze.
-        private static string SaveDraft(Job job, string to, string subject, string body, bool plain)
+        private static string SaveDraft(Job job, string to, string subject, string body, string plain)
         {
             to = (to ?? "").Trim();
             string forWhom = to.Length > 0 ? Lang.T(" per ", " for ") + to : "";
@@ -2871,7 +2875,7 @@ namespace LucyAI
                        System.IO.Path.GetFileName(path) + Lang.T("): doppio clic per aprirla nella tua posta. Non l’ho inviata.", "): double-click it to open it in your mail app. I didn’t send it.");
                 if (to.Length > 0 && addresses == null) text += Lang.T(" Il destinatario l’ho lasciato vuoto: aggiungilo tu.", " I left the recipient empty: please add it.");
             }
-            if (plain) text += Lang.T(" È una bozza semplice fatta con le tue parole: rileggila.", " It’s a simple draft made from your words: read it over.");
+            if (plain != null) text += PlainNote(plain);
             return text;
         }
 
@@ -2896,25 +2900,26 @@ namespace LucyAI
             return text;
         }
 
-        // Asks for the content on the desktop thread and waits on the job thread. Null when there is none.
-        private string ComposeWait(Job job, string requestJson)
+        // Asks for the content on the desktop thread and waits on the job thread. Null when there is none: reason says why.
+        private string ComposeWait(Job job, string requestJson, out string reason)
         {
-            string answer = null;
+            string answer = null, why = "timeout";
             using (var done = new ManualResetEvent(false))
             {
                 dispatcher.BeginInvoke(new Action(delegate {
-                    try { Compose(requestJson, delegate(string reply) { answer = reply; try { done.Set(); } catch (ObjectDisposedException) { } }); }
+                    try { Compose(requestJson, delegate(string reply, string failure) { answer = reply; why = failure; try { done.Set(); } catch (ObjectDisposedException) { } }); }
                     catch (Exception) { try { done.Set(); } catch (ObjectDisposedException) { } }
                 }));
                 WaitHandle.WaitAny(new[] { done, job.Stopped }, TimeSpan.FromSeconds(ComposeSeconds));
             }
             job.Check();
+            reason = why;
             return answer;
         }
 
         // The content of a draft or table, written by the local model (or the optional external brain) in its
         // own short-lived worker. Null when there is no model or it failed: the job then uses the user's own words.
-        private void Compose(string requestJson, Action<string> done)
+        private void Compose(string requestJson, Action<string, string> done)
         {
             if (!brain.Active) StartWords();
             Voice.Compose(requestJson, delegate(string reply) {
@@ -2924,7 +2929,7 @@ namespace LucyAI
                     try { json = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(reply.Substring(9).Trim())); }
                     catch (FormatException) { json = null; }
                 }
-                done(json);
+                done(json, json != null ? null : reply != null && reply.StartsWith("compose-none ") ? reply.Substring(13).Trim() : "invalid");
             });
         }
 
@@ -3033,7 +3038,7 @@ namespace LucyAI
             {
                 string to = Eml.Line(MiniJson.Str(args, "to") ?? ""), subject = Eml.Line(MiniJson.Str(args, "subject")), body = MiniJson.Str(args, "body");
                 var job = new Job("email", to.Length > 0 ? Lang.T("Bozza mail a ", "Mail draft to ") + to : Lang.T("Bozza mail", "Mail draft"));
-                job.Work = delegate(Job self) { return SaveDraft(self, to, subject, body, false); };
+                job.Work = delegate(Job self) { return SaveDraft(self, to, subject, body, null); };
                 External(job.Title);
                 StartMcpJob(job, reply);
                 return;
@@ -3526,12 +3531,12 @@ namespace LucyAI
             string lang = Lang.T("it", "en");
             var remembered = FactsFor(words); // 1.2 memory
             job.Work = delegate(Job self) {
-                string subject, body;
-                bool composed = Requests.ParseEmail(ComposeWait(self, Facts.Attach(Requests.EmailJson(request, lang), remembered)), out subject, out body);
+                string subject, body, reason;
+                bool composed = Requests.ParseEmail(ComposeWait(self, Facts.Attach(Requests.EmailJson(request, lang), remembered), out reason), out subject, out body);
                 if (!composed) Requests.Fallback(request, out subject, out body);
-                return SaveDraft(self, request.To, subject, body, !composed);
+                return SaveDraft(self, request.To, subject, body, composed ? null : reason);
             };
-            StartJob(job);
+            WithWriter(Lang.T("scrivere bene una mail", "write a good email"), delegate { StartJob(job); });
         }
 
         // --- 1.2 web (Web.cs, the optional component) -------------------------------------------------------

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.1
+
+- Se manca il modello per i testi, Lucy lo dice e chiede se scaricarlo. Dopo il «sì» lo scarica e poi scrive da sola la mail o la tabella richiesta. Con «no» prepara una bozza con le tue parole.
+- Quando una bozza contiene solo le tue parole, Lucy spiega perché: modello mancante, non partito, troppo lento o risposta non valida.
+- Le bozze non riportano più «dice che» o «in cui spiego che». Il modello riceve istruzioni più precise: correggere i refusi e mantenere giorni, numeri e nomi.
+
 ## 1.9.0
 
 - Installer vero: un solo file `LucyAI-1.9.0-Windows-x64.exe`. Doppio clic, **Installa**, e Lucy si apre. Niente ZIP da estrarre e niente permessi di amministratore.
