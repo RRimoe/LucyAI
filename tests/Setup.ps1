@@ -37,12 +37,17 @@ function Shot([string] $name) {
     $g = [Drawing.Graphics]::FromImage($image); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $g.Dispose()
     $image.Save((Join-Path $Shots "$name.png")); $image.Dispose()
 }
+# Started directly: with Start-Process, Windows first asks "Do you want to run this file?" for a downloaded
+# exe, and nobody is there to answer.
+function Open-Setup([string] $option = '') {
+    [Diagnostics.Process]::Start([Diagnostics.ProcessStartInfo]@{ FileName = $setup; Arguments = $option; UseShellExecute = $false })
+}
 function Get-Lucy { Get-Process LucyAI -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } }
 
 try {
     # As downloaded by a browser.
     Set-Content -LiteralPath $setup -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3"
-    $p = Start-Process $setup -PassThru
+    $p = Open-Setup
     $null = Wait-For { Find $p.Id 'Install' } 40 'install page'
     Shot 'install'
     Press $p.Id 'Install'
@@ -62,7 +67,7 @@ try {
     Set-Content (Join-Path $folder 'models\llm.json') '{"kept":true}'
     Set-Content (Join-Path $folder 'LEGGIMI.txt') 'old'
     $before = (Get-Lucy).Id
-    $p = Start-Process $setup -PassThru
+    $p = Open-Setup
     $null = Wait-For { Find $p.Id 'Update' } 40 'update page'
     Shot 'update'
     Press $p.Id 'Update'
@@ -92,7 +97,7 @@ try {
         Set-ItemProperty $rule ItemData $exe
         Set-ItemProperty $rule SaferFlags 0 -Type DWord
         try {
-            $p = Start-Process $setup -PassThru
+            $p = Open-Setup
             Press $p.Id 'Open Lucy'
             $null = Wait-For { Find $p.Id 'Copy details' } 40 'reason for the block'
             Shot 'blocked'
@@ -115,7 +120,7 @@ try {
     Assert (-not (Get-Lucy) -and -not (Test-Path $menu) -and -not (Test-Path $desk) -and -not (Test-Path $key)) 'Removed without a trace'
     Assert (Test-Path (Join-Path $env:LOCALAPPDATA 'LucyAI')) 'Personal settings stay unless asked'
 
-    Assert ((Start-Process $setup '--quiet' -Wait -PassThru).ExitCode -eq 0 -and (Test-Path $exe)) 'Quiet installation'
+    Assert (($p = Open-Setup '--quiet').WaitForExit(60000) -and $p.ExitCode -eq 0 -and (Test-Path $exe)) 'Quiet installation'
     Assert ((Start-Process $exe '--uninstall --quiet' -Wait -PassThru).ExitCode -eq 0) 'Quiet removal'
     $null = Wait-For { -not (Test-Path $folder) } 60 'folder deleted'
 }
