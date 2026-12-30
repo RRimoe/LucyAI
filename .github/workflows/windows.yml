@@ -52,7 +52,7 @@ jobs:
           $p = Start-Process $app -ArgumentList '--check' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw 'Built-in commands need to work offline without the classifier' }
       - name: Installer - install, open, update, blocked, damaged, remove
-        timeout-minutes: 5
+        timeout-minutes: 9
         shell: powershell
         run: ./tests/Setup.ps1 -AllowPolicyChange
       - uses: actions/upload-artifact@v6

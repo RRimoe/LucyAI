@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Media;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
 using Forms = System.Windows.Forms;
 
 namespace LucyAI
@@ -11,6 +13,7 @@ namespace LucyAI
     {
         private Forms.MenuItem wakeItem;
         private bool locked;
+        private Window wakeWindow;
 
         private Forms.MenuItem WakeItem()
         {
@@ -27,6 +30,7 @@ namespace LucyAI
 
         private void ToggleWake()
         {
+            if (wakeWindow != null) wakeWindow.Close(); // The click is the answer.
             settings.Wake = !settings.Wake;
             settings.WakeAsked = true;
             Persist();
@@ -79,7 +83,11 @@ namespace LucyAI
             }));
         }
 
-        private void StopWake() { Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch; }
+        private void StopWake()
+        {
+            Microsoft.Win32.SystemEvents.SessionSwitch -= OnSessionSwitch;
+            if (wakeWindow != null) wakeWindow.Close();
+        }
 
         // At startup: what is missing for the basic commands, then the voice, offered by itself only once.
         private void PrepareModels()
@@ -113,17 +121,36 @@ namespace LucyAI
 
         private void AskWake()
         {
-            if (settings.WakeAsked) return;
-            var answer = MessageBox.Show(
-                Lang.T("Vuoi chiamarmi dicendo «Ehi Lucy»?\n\nCon «Sì» il microfono resta in ascolto mentre sono aperta. Aspetto solo il mio nome: l’audio non lascia il PC e non viene salvato.\n\nPuoi cambiare idea dal mio menu vicino all’orologio. Con «No» resta Ctrl + Alt + V.",
-                       "Would you like to call me by saying “Hey Lucy”?\n\nWith “Yes” the microphone keeps listening while I’m open. I only wait for my name: the audio never leaves this PC and is not saved.\n\nYou can change your mind from my menu near the clock. With “No” there is still Ctrl + Alt + V."),
-                "LucyAI", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
-            if (disposed) return;
-            settings.WakeAsked = true;
-            settings.Wake = answer == MessageBoxResult.Yes;
-            Persist();
-            ApplyWake();
-            LocalizeWake();
+            if (settings.WakeAsked || wakeWindow != null) return;
+            // A window of its own, not a message box: that would keep Lucy open when the installer asks her to close.
+            var body = new StackPanel { Margin = new Thickness(24) };
+            var window = wakeWindow = new Window { Title = "LucyAI", Width = 440, SizeToContent = SizeToContent.Height, ResizeMode = ResizeMode.NoResize,
+                WindowStartupLocation = WindowStartupLocation.CenterScreen, Topmost = true, Content = body, FontFamily = new FontFamily("Segoe UI"),
+                Background = new SolidColorBrush(Color.FromRgb(19, 23, 45)) };
+            body.Children.Add(ModelsWindow.Label(Lang.T("Vuoi chiamarmi dicendo «Ehi Lucy»?", "Would you like to call me by saying “Hey Lucy”?"), 20, ModelsWindow.White));
+            body.Children.Add(ModelsWindow.Label(Lang.T("Con «Sì» il microfono resta in ascolto mentre sono aperta. Aspetto solo il mio nome: l’audio non lascia il PC e non viene salvato.",
+                "With “Yes” the microphone keeps listening while I’m open. I only wait for my name: the audio never leaves this PC and is not saved."), 13, ModelsWindow.White));
+            body.Children.Add(ModelsWindow.Label(Lang.T("Puoi spegnerlo quando vuoi con l’icona del microfono accanto a me. Con «No» resta Ctrl + Alt + V.",
+                "You can turn it off at any time with the microphone icon next to me. With “No” there is still Ctrl + Alt + V."), 13, ModelsWindow.Muted));
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+            body.Children.Add(row);
+            bool yes = false;
+            var accept = ModelsWindow.ButtonFor(Lang.T("Sì, ascolta il mio «Ehi Lucy»", "Yes, listen for “Hey Lucy”"), delegate { yes = true; window.Close(); });
+            var refuse = ModelsWindow.ButtonFor("No", delegate { window.Close(); });
+            refuse.Background = ModelsWindow.Muted;
+            refuse.Margin = new Thickness(12, 10, 0, 0);
+            row.Children.Add(accept);
+            row.Children.Add(refuse);
+            window.Closed += delegate {
+                wakeWindow = null;
+                if (disposed) return; // Lucy is closing: ask again next time.
+                settings.WakeAsked = true;
+                settings.Wake = yes;
+                Persist();
+                ApplyWake();
+                LocalizeWake();
+            };
+            window.Show();
         }
 
         private void OnWoken(string request)

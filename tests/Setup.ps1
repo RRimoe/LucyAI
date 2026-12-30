@@ -62,7 +62,19 @@ try {
         Assert ((Start-Process $exe $option -Wait -PassThru).ExitCode -eq 0) "Installed copy passes $option"
     }
 
-    # Update over a running, older Lucy: she closes, the downloaded models stay.
+    # First start: Lucy downloads the speech model by herself, then asks about the microphone.
+    $question = {
+        $id = (Get-Lucy).Id
+        foreach ($window in $ui::RootElement.FindAll('Children', [Windows.Automation.PropertyCondition]::new($ui::ProcessIdProperty, $id))) {
+            $no = $window.FindFirst('Descendants', [Windows.Automation.PropertyCondition]::new($ui::NameProperty, 'No'))
+            if ($no) { return $no }
+        }
+    }
+    $null = Wait-For $question 180 'microphone question'
+    Assert (Test-Path (Join-Path $folder 'models\speech\encoder.int8.onnx')) 'The speech model is ready after the first start'
+    Shot 'microphone'
+
+    # Update over a running, older Lucy, with that question still open: she closes, the downloaded models stay.
     Set-ItemProperty $key DisplayVersion '1.0.0'
     Set-Content (Join-Path $folder 'models\llm.json') '{"kept":true}'
     Set-Content (Join-Path $folder 'LEGGIMI.txt') 'old'
@@ -74,6 +86,7 @@ try {
     Assert ($p.WaitForExit(120000) -and $p.ExitCode -eq 0) 'The update finishes'
     Assert (@(Get-Lucy).Count -eq 1 -and (Get-Lucy).Id -ne $before) 'The old Lucy closed and the new one opened'
     Assert ((Get-Content (Join-Path $folder 'models\llm.json') -Raw) -match 'kept') 'Downloaded models and settings stay'
+    Assert (Test-Path (Join-Path $folder 'models\speech\encoder.int8.onnx')) 'The speech model stays'
     Assert ((Get-Content (Join-Path $folder 'LEGGIMI.txt') -Raw) -notmatch '^old') 'Program files are replaced'
     Assert (-not (Get-ChildItem $folder -Recurse -Include *.new, *.old)) 'No leftovers'
 
