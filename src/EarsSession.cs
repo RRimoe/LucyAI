@@ -110,9 +110,12 @@ namespace LucyAI
                 if (command == "") { Listen(true); return; } // Only the name: keep listening for the request.
                 text = command ?? text;                      // «Ehi Lucy, apri…» works after the shortcut too.
                 if (String.IsNullOrWhiteSpace(text) || WakeWord.Foreign(text)) tell("silence", "");
-                else tell("text", text);
+                else tell("text", Plain(text));
             }
-            else if (command != null) tell("wake", WakeWord.Foreign(command) ? "" : command);
+            else if (command != null) tell("wake", WakeWord.Foreign(command) ? "" : Plain(command));
         }
+
+        // The recognizer closes every phrase with a full stop: «Apri Chrome.» is about Chrome, not "Chrome.".
+        private static string Plain(string text) { return text.TrimEnd(' ', '.', '!', ',', '…'); }
     }
 }

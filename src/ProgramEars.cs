@@ -129,12 +129,6 @@ namespace LucyAI
         private void OnWoken(string request)
         {
             if (disposed || session.Paused || locked) return;
-            // Lucy's own chat in front: the request is for the window behind it, as for a typed one.
-            if (Desktop.ProcessId(Native.GetForegroundWindow()) == Input.Self)
-            {
-                IntPtr target = ChatTarget();
-                if (target != IntPtr.Zero) Input.Bring(target);
-            }
             Tone();
             if (request.Length == 0) { Listen(true); return; }
             Sync(false);

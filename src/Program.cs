@@ -562,7 +562,7 @@ namespace LucyAI
                     Lang.T("Scrivimi con Ctrl + Alt + C", "Use Ctrl + Alt + C to type"), 8);
                 return;
             }
-            if (session.Window == IntPtr.Zero) return;
+            if (session.Window == IntPtr.Zero && !OwnWindowInFront()) return;
             typed = false;
             overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Un attimo…", "Just a moment…"), Lang.T("Preparo il microfono.", "Preparing the microphone."), Lang.T("Attendi il segnale di ascolto", "Wait for the listening indicator"), 45);
             voice.Listen(follow);
@@ -574,7 +574,7 @@ namespace LucyAI
             if (disposed) return;
             if (BrainMessage(message)) return; // 1.0 external brain: status and Test replies, also while paused.
             if (session.Paused) return;
-            if (session.Window != Native.GetForegroundWindow()) { Sync(false); return; }
+            if (session.Window != Native.GetForegroundWindow() && !OwnWindowInFront()) { Sync(false); return; }
             if (message == "no-voice") {
                 Notify(Lang.T("Voce italiana Windows non disponibile.", "No English Windows voice available."));
                 return;
@@ -620,8 +620,16 @@ namespace LucyAI
             Spoken(heard);
         }
 
+        private static bool OwnWindowInFront() { return Desktop.ProcessId(Native.GetForegroundWindow()) == Input.Self; }
+
         private void Spoken(string heard)
         {
+            // Lucy's own chat in front: the request is for the window behind it, as for a typed one.
+            if (OwnWindowInFront())
+            {
+                IntPtr target = ChatTarget();
+                if (target != IntPtr.Zero && Input.Bring(target)) Sync(false);
+            }
             typed = false;
             chat.Add(true, heard);
             if (!TryWriter(heard, false) && !TryMail(heard, false) && !TryLearn(heard, false) && !TryServers(heard, false)) Heard(heard);

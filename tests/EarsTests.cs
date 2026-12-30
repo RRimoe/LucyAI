@@ -57,7 +57,7 @@ namespace LucyAI
             fake.Text = "Ehi Lucy";
             hear(.9f, .1); hear(.5f, .7); hear(0, .5);
             check(all() == "wake:", "ears: the name alone answers quickly");
-            fake.Text = "Apri Excel";
+            fake.Text = "Apri Excel.";
             session.Listen(false); hear(0, .5); hear(.5f, 2); hear(0, 2);
             check(all() == "listening:|thinking:|text:Apri Excel" && session.Wake && !session.Listening, "ears: request after the name");
             session.Listen(true); hear(0, 9);
@@ -75,6 +75,9 @@ namespace LucyAI
             check(all() == "listening:", "ears: stop");
             session.SetWake(false); hear(.9f, 1); hear(0, 2);
             check(all() == "" && !session.Needed, "ears: off");
+
+            foreach (string words in new[] { "Che ore sono?", "Sì", "No", "Annulla", "Apri Chrome", "Cosa puoi fare?", "Continua" })
+                check(Intent.Parse(words).Kind == Intent.Parse(words.ToLowerInvariant().TrimEnd('?')).Kind && Intent.Parse(words).Kind != "unknown", "ears: written like the recognizer does: " + words);
 
             var settings = Settings.Parse("{}");
             check(!settings.Wake && !settings.WakeAsked, "ears: the microphone is off by default");
