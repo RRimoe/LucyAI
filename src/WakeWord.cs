@@ -67,7 +67,8 @@ namespace LucyAI
                 int at = Cyrillic.IndexOf(raw);
                 if (at >= 0) { text.Append(Latin[at]); continue; }
                 foreach (char c in raw.ToString().Normalize(NormalizationForm.FormD))
-                    if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) text.Append(c);
+                    if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark &&
+                        (text.Length == 0 || text[text.Length - 1] != c)) text.Append(c); // «illusi» sounds like «ilusi».
             }
             return text.ToString();
         }
