@@ -54,5 +54,3 @@ jobs:
       - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
       - run: bin\Tests.exe --mic "%RUNNER_TEMP%\mic"
         shell: cmd
-      - shell: pwsh
-        run: Get-ChildItem "$env:RUNNER_TEMP/mic" | ForEach-Object { "PNG $($_.Name) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)) }
