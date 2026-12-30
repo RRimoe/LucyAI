@@ -22,12 +22,54 @@ namespace LucyAI
             catch (Exception) { return null; }
         }
 
-        internal bool Ready { get { return Recognizer() != null; } }
+        private EarsClient ears;
+        private long request; // The ticket the listening process is working for, 0 when none.
+        internal Action<string> Woken; // «Ehi Lucy», with the request said in the same breath or "".
+
+        internal bool Ready { get { return Ears.Installed(Root) || Recognizer() != null; } }
+        internal bool Wake
+        {
+            get { return ears != null && ears.Wake; }
+            set { if ((value || ears != null) && !disposed) Hearing.Wake = value; }
+        }
+
+        private EarsClient Hearing
+        {
+            get { return ears ?? (ears = new EarsClient(line => ui.BeginInvoke(new Action(() => Heard(line))))); }
+        }
+
+        // One line from the listening process. Replies to a request that was cancelled meanwhile are ignored.
+        private void Heard(string line)
+        {
+            if (disposed) return;
+            string[] part = line.Split(' ');
+            if (part[0] == "wake")
+            {
+                if (Wake && Woken != null) Woken(part.Length > 1 ? Ears.Decode(part[1]) : "");
+                return;
+            }
+            long id = request;
+            if (part[0] == "ended") { if (id != 0) CompleteNative(id, "error microphone"); return; }
+            if (part.Length < 2 || id == 0 || part[1] != id.ToString(System.Globalization.CultureInfo.InvariantCulture) || !Active || id != ticket) return;
+            if (part[0] == "listening") receive("listening");
+            else if (part[0] == "thinking")
+            {
+                // The first time the model is loaded from disk: on a slow PC it takes a while.
+                watchdog.Stop();
+                watchdog.Interval = TimeSpan.FromSeconds(60);
+                watchdog.Start();
+                receive("thinking");
+            }
+            else if (part[0] == "text" && part.Length > 2) CompleteNative(id, "text " + part[2]);
+            else if (part[0] == "silence") CompleteNative(id, "silence");
+            else if (part[0] == "error") CompleteNative(id, "error microphone");
+        }
         internal bool Planner { get { return NativeDecision.Configured || NativeBrain.Configured; } }
         internal Func<bool> StartWords; // Starts the language model (desktop thread) when a step needs its words.
 
         private void CancelNative()
         {
+            if (request != 0) { request = 0; ears.Send("stop"); }
             var old = recognizer;
             recognizer = null;
             if (old != null)
@@ -59,8 +101,17 @@ namespace LucyAI
             receive(message);
         }
 
-        internal void Listen()
+        // follow: right after «Ehi Lucy», when the user may already be saying the request.
+        internal void Listen(bool follow = false)
         {
+            if (Ears.Installed(Root))
+            {
+                long mine = BeginNative(90); // Longer than the listening process's own limits.
+                request = mine;
+                if (Hearing.Send((follow ? "follow " : "listen ") + mine.ToString(System.Globalization.CultureInfo.InvariantCulture))) return;
+                request = 0;
+                if (Recognizer() == null) { CompleteNative(mine, "error microphone"); return; }
+            }
             long id = BeginNative(20);
             try
             {

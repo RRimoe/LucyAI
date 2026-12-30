@@ -120,6 +120,12 @@ namespace LucyAI
                 Environment.ExitCode = 0;
                 return;
             }
+            if (args.Length == 1 && args[0] == Ears.Option)
+            {
+                try { Environment.ExitCode = Ears.Run(Voice.Root); }
+                catch (Exception) { Environment.ExitCode = 1; }
+                return;
+            }
             if (args.Length > 0 && args[0] == "--uninstall")
             {
                 Environment.ExitCode = args.Length > 1 && args[1] == "--quiet" ? SetupWindow.Quiet(null) : SetupWindow.Show(null);
@@ -160,7 +166,7 @@ namespace LucyAI
                         Startup.Clear();
                         EventWaitHandle ready;
                         if (EventWaitHandle.TryOpenExisting(Install.ReadyEvent, out ready)) using (ready) ready.Set();
-                        if (!OnnxDecisionEngine.Installed(Voice.Root)) program.OpenModels(true);
+                        program.PrepareModels();
                     };
                     application.Run();
                 }
@@ -188,6 +194,7 @@ namespace LucyAI
             Lang.English = settings.Language == "en";
             voice = new Voice(OnVoice);
             voice.StartWords = StartWords;
+            voice.Woken = OnWoken;
             memoryWatch = new MemoryWatch(memory);
             voice.Speaker = settings.Speaker;
             settings.WebSearch = false;
@@ -247,7 +254,7 @@ namespace LucyAI
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), FactsItem() /* 1.2 memory */, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem, new Forms.MenuItem("-"), TerminalItem() }), // 1.2 files: terminal switch
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), modelsItem, BrainMenu(), SuggestMenu(), WebMenu() /* 1.2 web */,
-                logItem, modelLogItem, new Forms.MenuItem("MCP", new[] { ServersItem(), LearnMenu(), new Forms.MenuItem("-"), mcpItem, mcpCopyItem }), previewItem, muteItem, duplexItem,
+                logItem, modelLogItem, new Forms.MenuItem("MCP", new[] { ServersItem(), LearnMenu(), new Forms.MenuItem("-"), mcpItem, mcpCopyItem }), previewItem, muteItem, WakeItem(), duplexItem,
                 new Forms.MenuItem("-"), pauseItem, corner, new Forms.MenuItem("-"), quitItem
             });
             menu.Popup += delegate { LocalizeMenu(); };
@@ -325,6 +332,7 @@ namespace LucyAI
             LocalizeSensors(); // 1.1 sensors
             LocalizeFiles(); // 1.2 files
             LocalizeWeb(); // 1.2 web
+            LocalizeWake();
             italianItem.Checked = !Lang.English;
             englishItem.Checked = Lang.English;
             inspectItem.Text = Lang.T("Ispeziona tra 3 secondi", "Inspect in 3 seconds");
@@ -442,6 +450,7 @@ namespace LucyAI
             if (hook == IntPtr.Zero) refresh.Start();
             StartMemory();
             ApplySensors(); // 1.1 sensors
+            ApplyWake();
             Sync(true);
         }
 
@@ -455,6 +464,7 @@ namespace LucyAI
             memoryWatch.Stop(); // Pause also stops recording.
             session.SetPaused(true);
             ApplySensors(); // 1.1 sensors: watchers off while paused.
+            ApplyWake(); // Paused: the microphone is off.
             app = "";
             overlay.Clear();
         }
@@ -531,7 +541,7 @@ namespace LucyAI
             if (!disposed) overlay.Audio(null);
         }
 
-        private void Listen()
+        private void Listen(bool follow = false)
         {
             if (disposed || session.Paused) return;
             Sync(false);
@@ -539,14 +549,14 @@ namespace LucyAI
             if (!voice.Ready)
             {
                 overlay.Message("LUCY", Lang.T("Dettatura non disponibile", "Dictation unavailable"),
-                    Lang.T("Manca il riconoscimento vocale Windows per questa lingua.", "Windows speech recognition is missing for this language."),
+                    Lang.T("Scarica la voce da Impostazioni · Modelli nel mio menu.", "Download voice from Settings · Models in my menu."),
                     Lang.T("Scrivimi con Ctrl + Alt + C", "Use Ctrl + Alt + C to type"), 8);
                 return;
             }
             if (session.Window == IntPtr.Zero) return;
             typed = false;
             overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Un attimo…", "Just a moment…"), Lang.T("Preparo il microfono.", "Preparing the microphone."), Lang.T("Attendi il segnale di ascolto", "Wait for the listening indicator"), 45);
-            voice.Listen();
+            voice.Listen(follow);
             if (!Routing) WarmBrain(); // The rule-first path loads the planner only on demand.
         }
 
@@ -598,6 +608,11 @@ namespace LucyAI
             string heard;
             try { heard = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.Substring(5))); }
             catch (FormatException) { return; }
+            Spoken(heard);
+        }
+
+        private void Spoken(string heard)
+        {
             typed = false;
             chat.Add(true, heard);
             if (!TryWriter(heard, false) && !TryMail(heard, false) && !TryLearn(heard, false) && !TryServers(heard, false)) Heard(heard);
@@ -3755,6 +3770,7 @@ namespace LucyAI
             if (jobs != null) jobs.Dispose();
             mcp.Dispose();
             StopServers();
+            StopWake();
             if (modelsWindow != null) modelsWindow.Close();
             if (brainDialog != null) brainDialog.Close();
             voice.Dispose();

@@ -82,9 +82,13 @@ namespace LucyAI
 
         private static void Runtime(string root, string dll, long size, string hash, CancellationToken token)
         {
-            string target = Path.Combine(root, "bin", dll);
+            Unpack(root, "onnxruntime-win-x64.zip", dll, Path.Combine(root, "bin", dll), size, hash, token);
+        }
+
+        private static void Unpack(string root, string archive, string dll, string target, long size, string hash, CancellationToken token)
+        {
             if (Valid(target, size, hash)) return;
-            using (var stream = File.OpenRead(Path.Combine(root, "resources", "onnxruntime-win-x64.zip")))
+            using (var stream = File.OpenRead(Path.Combine(root, "resources", archive)))
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
             {
                 var member = zip.GetEntry(dll);
@@ -99,6 +103,7 @@ namespace LucyAI
                 throw new DllNotFoundException();
             Runtime(root, "onnxruntime.dll", 14186016, RuntimeHash, token);
             Runtime(root, "onnxruntime_providers_shared.dll", 22088, ProviderHash, token);
+            PrepareEars(root, token);
             string folder = Path.Combine(root, "models", "decision");
             Fetch(Mini + "tokenizer.json", Path.Combine(folder, "tokenizer.json"), 17082913, TokenHash,
                   token, n => progress((int)(n * 12 / 17082913)));
@@ -112,6 +117,47 @@ namespace LucyAI
                 if (answer.Abstained || answer.Scores[0] < .99) throw new DllNotFoundException();
             }
             progress(100);
+        }
+
+        // 1.11: the voice detector and the «Ehi Lucy» spotter travel with Lucy (resources\ears.zip).
+        private static readonly object[][] EarFiles = {
+            new object[] { "sherpa-onnx-c-api.dll", 4013056, "01021605e2186fc81301f78e224438183fb01576c21db2952ddf0322aa820da8" },
+            new object[] { "encoder.onnx", 4807159, "1e721676515bcd42a186979733981213c66c80db680e1cc582dfedf3be76e678" },
+            new object[] { "decoder.onnx", 277985, "e40ff43297abe815e8898494c17e71bba2152d9d40fa3eb803f75d0f7533329a" },
+            new object[] { "joiner.onnx", 163380, "eae9da0c7e1e6c6a3f4cc42d167899c388f6c6701b94cb96320e4f55df79624c" },
+            new object[] { "tokens.txt", 5006, "fd2ded4050a55d2b1578870ba8697d02371980217806b7558bd0a5cc60f3ba53" },
+            new object[] { "vad.onnx", 643854, "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6" },
+        };
+
+        internal static void PrepareEars(string root, CancellationToken token)
+        {
+            foreach (var file in EarFiles)
+            {
+                string name = (string)file[0];
+                string target = name.EndsWith(".dll", StringComparison.Ordinal) ? Path.Combine(root, "bin", name) : Path.Combine(root, "models", SherpaEars.Folder, name);
+                Unpack(root, "ears.zip", name, target, (int)file[1], (string)file[2], token);
+            }
+        }
+
+        // Speech recognition: NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), 25 European languages, converted for sherpa-onnx.
+        private const string Parakeet = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/2bda32ec70b097a55adaa07d9a7173915b43cc78/";
+        internal static void AddSpeech(string root, CancellationToken token, Action<int> progress)
+        {
+            if (!Ears.Small(root))
+            {
+                Runtime(root, "onnxruntime.dll", 14186016, RuntimeHash, token);
+                PrepareEars(root, token);
+            }
+            string folder = Path.Combine(root, "models", SherpaEars.Speech);
+            // Leftovers of a download that Windows interrupted.
+            if (Directory.Exists(folder)) foreach (string part in Directory.GetFiles(folder, "*.part")) try { File.Delete(part); } catch (IOException) { }
+            Fetch(Parakeet + "tokens.txt", Path.Combine(folder, "tokens.txt"), 93939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d", token, delegate { });
+            Fetch(Parakeet + "joiner.int8.onnx", Path.Combine(folder, "joiner.int8.onnx"), 6355277,
+                  "3164c13fc2821009440d20fcb5fdc78bff28b4db2f8d0f0b329101719c0948b3", token, delegate { });
+            Fetch(Parakeet + "decoder.int8.onnx", Path.Combine(folder, "decoder.int8.onnx"), 11845275,
+                  "179e50c43d1a9de79c8a24149a2f9bac6eb5981823f2a2ed88d655b24248db4e", token, n => progress((int)(n * 3 / 11845275)));
+            Fetch(Parakeet + "encoder.int8.onnx", Path.Combine(folder, "encoder.int8.onnx"), 652184281,
+                  "acfc2b4456377e15d04f0243af540b7fe7c992f8d898d751cf134c3a55fd2247", token, n => progress(3 + (int)(n * 97 / 652184281)));
         }
 
         // Opt-in models, each with its own llama-server. Existing server configurations stay as they are.

@@ -54,6 +54,8 @@ namespace LucyAI
         // 1.2 web: answers from the web (html.duckduckgo.com) off by default; the engine «cerca su internet» opens.
         internal bool WebSearch;
         internal string SearchEngine = Web.Google;
+        // 1.11 «Ehi Lucy»: the microphone waits for the name only after the user said yes. WakeAsked: already asked.
+        internal bool Wake, WakeAsked, SpeechOffered;
 
         internal static string FilePath
         {
@@ -131,6 +133,9 @@ namespace LucyAI
             settings.SuggestClipboard = Flag(values, "suggestClipboard", false);
             if (values.TryGetValue("suggestMutedOn", out value) && IsDay(value)) settings.SuggestMutedOn = value;
             settings.LearnSearch = Flag(values, "learnSearch", false);
+            settings.Wake = Flag(values, "wake", false);
+            settings.WakeAsked = Flag(values, "wakeAsked", false);
+            settings.SpeechOffered = Flag(values, "speechOffered", false);
             settings.WebSearch = Flag(values, "webSearch", false); // 1.2 web
             if (values.TryGetValue("searchEngine", out value) && Web.IsEngine(value)) settings.SearchEngine = value;
             return settings;
@@ -200,6 +205,9 @@ namespace LucyAI
                 "  \"suggestDownloads\": " + Bool(SuggestDownloads) + ",\n" +
                 "  \"suggestErrors\": " + Bool(SuggestErrors) + ",\n" +
                 "  \"suggestClipboard\": " + Bool(SuggestClipboard) + ",\n" +
+                "  \"wake\": " + Bool(Wake) + ",\n" +
+                "  \"wakeAsked\": " + Bool(WakeAsked) + ",\n" +
+                "  \"speechOffered\": " + Bool(SpeechOffered) + ",\n" +
                 "  \"webSearch\": " + Bool(WebSearch) + ",\n" +
                 "  \"learnSearch\": " + Bool(LearnSearch) + ",\n" +
                 "  \"searchEngine\": " + Json.Quote(SearchEngine) + ",\n" +    // 1.2 web
