@@ -104,7 +104,8 @@ namespace LucyAI
             var view = new StringBuilder();
             view.Append(snapshot.Window).Append('\n').Append(title).Append('\n').Append(snapshot.Focused);
             foreach (var element in snapshot.Elements)
-                view.Append('\n').Append(element.Kind).Append(' ').Append(element.Name).Append(element.Enabled ? " " : " off ").Append(element.Bounds.ToString(CultureInfo.InvariantCulture));
+                if (!element.Far)
+                    view.Append('\n').Append(element.Kind).Append(' ').Append(element.Name).Append(element.Enabled ? " " : " off ").Append(element.Bounds.ToString(CultureInfo.InvariantCulture));
             return view.ToString();
         }
 

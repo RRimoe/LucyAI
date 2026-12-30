@@ -71,7 +71,7 @@ setTimeout(function () {
     New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
     [IO.File]::WriteAllText($settings, '{"language":"it","mode":"act","mute":true,"firstRunDone":true}')
 
-    function Open-Chrome([string] $url) { Start-Process $chrome "--user-data-dir=`"$temp\profile`" --no-first-run --no-default-browser-check --disable-sync --lang=it --start-maximized `"$url`"" }
+    function Open-Chrome([string] $url, [string] $who = 'profile') { Start-Process $chrome "--user-data-dir=`"$temp\$who`" --no-first-run --no-default-browser-check --disable-sync --lang=it --start-maximized `"$url`"" }
     Open-Chrome $start
     $null = Wait-For { (Titles) -match 'migliori modelli' } 40 'Chrome shows the search page'
     Start-Process $Lucy
@@ -91,9 +91,21 @@ setTimeout(function () {
     $null = Wait-For { (Said) -match 'La mail è scritta' } 20 'she says it is written and leaves the sending to the user'
     Assert ((Titles) -notmatch 'SENT') 'nothing was sent'
 
-    # The bar hidden on ordinary pages: a new tab shows it.
     Ask 'vai su claude'
     $null = Wait-For { (Titles) -match '^Claude - ' } 40 'another bookmark from the mailbox'
+
+    # Bookmarks hidden on ordinary pages: a new tab shows them. The advertised results on the page are left alone.
+    Get-Process chrome | Stop-Process -Force; Start-Sleep 2
+    $hidden = New-Item -ItemType Directory (Join-Path $temp 'hidden\Default')
+    Copy-Item "$data\Bookmarks" $hidden
+    [IO.File]::WriteAllText("$hidden\Preferences", '{"bookmark_bar":{"show_on_all_tabs":false},"browser":{"has_seen_welcome_page":true}}')
+    Open-Chrome $start 'hidden'
+    $null = Wait-For { (Titles) -match 'migliori modelli' } 40 'Chrome with the bookmarks hidden'
+    Start-Sleep 3
+    Ask 'puoi andare su gmail?'
+    $null = Wait-For { (Titles) -match 'Gmail - Google Chrome' } 40 'the bookmark in a new tab'
+    Ask 'vai su zanzibarnet'
+    $null = Wait-For { (Said) -match 'ho aperto la ricerca' } 60 'an unknown name becomes a search, not a guess'
     Write-Host "`nBrowser checks passed"
 }
 finally {
