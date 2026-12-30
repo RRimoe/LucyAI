@@ -83,7 +83,7 @@ namespace LucyAI
             same(Next(argos, bar), "invoke Claude");
             same(Next(argos, "button:Excel|edit:Casella nome", "", "Cartel1 - Excel", "EXCEL", false), "open google chrome");
             same(Next(argos, bar, "opened Google Chrome"), "invoke Claude");
-            same(Next(argos, "button:Claude|link:Chat|link:Projects|button:Altre opzioni per Argos", "pressed button Claude: done|waited|waited|waited|waited", "Claude - Google Chrome"), "invoke Projects");
+            same(Next(argos, "button:Claude|link:Chat|link:Projects|button:Altre opzioni per Argos", "pressed button Claude: done|waited", "Claude - Google Chrome"), "invoke Projects");
             same(Next(argos, "button:Claude|link:Projects|link:Argos Aggiornato 2 giorni fa|link:Argos Due", "pressed button Claude: done|pressed link Projects: done", "Projects - Claude - Google Chrome"), "invoke Argos Due");
             same(Next(argos, "button:Claude|link:Projects|link:Argos|link:Argos Due", "pressed button Claude: done|pressed link Projects: done"), "invoke Argos");
             same(Next(argos, "button:Claude|link:Argos", "pressed button Claude: done|pressed link Argos: done"), "done");

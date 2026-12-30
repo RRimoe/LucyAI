@@ -1035,6 +1035,12 @@ namespace LucyAI
             if (!info.IsEnabled) return "refused:disabled";
             if (Native.GetForegroundWindow() != window) return "aborted:foreground";
             object pattern;
+            // Further down in the page: bring it into view, so the user sees what is pressed.
+            if (info.IsOffscreen && element.TryGetCurrentPattern(ScrollItemPattern.Pattern, out pattern))
+            {
+                ((ScrollItemPattern)pattern).ScrollIntoView();
+                bounds = element.Current.BoundingRectangle;
+            }
             if (element.TryGetCurrentPattern(InvokePattern.Pattern, out pattern))
             {
                 ((InvokePattern)pattern).Invoke();

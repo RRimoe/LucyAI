@@ -111,8 +111,11 @@ namespace LucyAI
             var request = PlanRequest.Read(current.Payload(words, app, snapshot, 60000));
             if (request == null) return false;
             var step = Reach.Next(request, LookAround(snapshot.Window));
+            // Nothing on screen with that name: in a browser the next look covers the whole page.
+            current.Far = step.Kind == Reach.Kind.Plan && Equals(step.Plan["action"], "wait") && mode == Mode.Act && IsBrowser(app);
             if (step.Kind == Reach.Kind.Model)
             {
+                snapshot.Elements.RemoveAll(e => e.Far); // A model only chooses among what the user sees.
                 goal = step.Goal;
                 history = step.History;
                 return false;

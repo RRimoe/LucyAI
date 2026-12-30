@@ -177,13 +177,14 @@ namespace LucyAI
                 int waits = 0;
                 while (waits < history.Count && history[history.Count - 1 - waits].StartsWith("waited", StringComparison.Ordinal)) waits++;
                 bool moving = reached || history.Count > waits;
-                if (moving && waits < (site ? SitePatience : Patience)) return Wait(en);
+                if (moving && waits == 0) return Wait(en);
                 if (place.Sort.Length > 0)
                 {
                     // Not on screen: the section where things of this kind are, once.
                     var section = Section(place.Sort, request.Items);
                     if (section != null && !history.Any(h => h.StartsWith("pressed " + section.Role + " " + section.Name, StringComparison.Ordinal))) return Pick(section, en);
                 }
+                if (moving && waits < (site ? SitePatience : Patience)) return Wait(en);
                 if (!site) return Rest(parts, i, history);
                 if (place.Verb == "open" && around.Near(place.Name)) return Open(place.Name, en);
                 if (!around.Browser) return new Step { Kind = Kind.Browser, Name = place.Name, Goal = String.Join(", ", parts.Skip(i + 1).ToArray()) };

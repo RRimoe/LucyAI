@@ -2055,6 +2055,7 @@ namespace LucyAI
             }
             var request = session.Next();
             var epoch = session.Epoch;
+            bool far = mission != null && mission.Far;
             overlay.Message(Lang.T("FINESTRA ATTIVA", "ACTIVE WINDOW"), app, Lang.T("Guardo i comandi…", "Looking at the commands…"), "", 3);
             var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             timeout.Tick += delegate {
@@ -2067,7 +2068,7 @@ namespace LucyAI
             timeout.Start();
             ThreadPool.QueueUserWorkItem(delegate {
                 Snapshot snapshot = null;
-                try { snapshot = Perception.Capture(hwnd, pid, epoch); }
+                try { snapshot = Perception.Capture(hwnd, pid, epoch, far); }
                 catch (Exception ex)
                 {
                     // Same policy as inspection: a failing provider must not take down the UI.
@@ -2212,6 +2213,7 @@ namespace LucyAI
                 if (!step) { Reply(say); return; }
                 // The app is still loading: look again in about a second and a half.
                 mission.Step = "waited";
+                seen = null; // Look again, not at the same reading.
                 mission.Record("");
                 overlay.Message("LUCY", app, say, Lang.T("Aspetto un attimo…", "Waiting a moment…"), 2);
                 stepTimer.Stop();
