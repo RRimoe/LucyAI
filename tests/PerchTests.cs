@@ -148,22 +148,52 @@ namespace LucyAI
             chat.Quitting = true;
             chat.Close();
             lucy.Close();
+            paper.WindowState = Forms.FormWindowState.Minimized;
+            using (var notes = System.Diagnostics.Process.Start("notepad.exe"))
+            {
+                Pump(2500); // Lucy follows windows of other programs, not her own.
+                try { Real(folder); }
+                finally { if (!notes.HasExited) notes.Kill(); }
+            }
+            paper.Close();
+        }
+
+        // The whole app under a real pointer: right click, click, drag.
+        private static void Real(string folder)
+        {
             using (var desktop = new Program())
             {
-                Pump(500);
+                Pump(800);
+                IntPtr window = Native.GetForegroundWindow();
                 var body = Side.Parse(desktop.Spot).Value;
-                Forms.Cursor.Position = new Point(body.X + 60, body.Y + 80);
-                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
-                timer.Tick += delegate { timer.Stop(); Grab(folder, "4-menu"); EndMenu(); };
+                var paw = new Point(body.X + 66, body.Y + 100);
+                Console.WriteLine("active {0}, Lucy at {1}, on top at the pointer: {2}", Desktop.AppName(window), body,
+                    Desktop.ProcessId(Input.RootAt(paw.X, paw.Y)) == Input.Self);
+                Forms.Cursor.Position = paw;
+                Pump(200);
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1200) };
+                timer.Tick += delegate {
+                    timer.Stop();
+                    IntPtr menu = FindWindow("#32768", null);
+                    Console.WriteLine("right click opens the menu: {0}", menu != IntPtr.Zero && IsWindowVisible(menu));
+                    Grab(folder, "4-menu");
+                    EndMenu();
+                };
                 timer.Start();
-                Click(0x0008); // Right button down, then up: the real path, through the character's window.
+                Click(0x0008);
                 Click(0x0010);
                 Pump(1800);
+                Console.WriteLine("the active window has the keyboard back: {0}", Native.GetForegroundWindow() == window);
                 Click(0x0002);
                 Click(0x0004);
                 Shot(folder, "5-clic-apre-la-chat");
+                Click(0x0002);
+                for (int i = 1; i <= 10; i++) { Forms.Cursor.Position = new Point(paw.X - 40 * i, paw.Y - 12 * i); Pump(30); }
+                Click(0x0004);
+                var after = Side.Parse(desktop.Spot).Value;
+                Console.WriteLine("dragged by {0},{1} (expected -400,-120)", after.X - body.X, after.Y - body.Y);
+                Shot(folder, "6-trascinata");
             }
-            paper.Close();
         }
 
         [DllImport("user32.dll")] private static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
