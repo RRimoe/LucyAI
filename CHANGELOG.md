@@ -7,6 +7,15 @@
 - Accanto al personaggio c’è l’icona del microfono: barrata quando è spento, accesa quando aspetta il nome, dorata mentre registra una richiesta. Un clic lo spegne e lo riaccende.
 - L’audio resta in memoria solo mentre qualcuno parla, non viene salvato né inviato. In pausa e con il PC bloccato il microfono è spento.
 
+## 1.10.0
+
+- Lucy lavora nel browser che hai aperto. «Vai su Gmail» e «da Chrome apri Claude» usano i preferiti, le schede e i link che si vedono nella finestra, senza elenchi di siti nel programma e senza bisogno di un modello.
+- Se il nome non si vede, apre una nuova scheda, dove i preferiti ci sono sempre. Se non c’è nemmeno lì, apre la ricerca e ti lascia scegliere il sito, perché tra i risultati possono esserci annunci.
+- Le richieste con più luoghi vanno avanti da sole: «apri Claude e vai nel progetto Argos» aspetta che la pagina si carichi, cerca «Argos» e, se serve, passa prima dalla sezione dei progetti.
+- «Vai su Gmail e scrivi una mail…» scrive oggetto e testo dentro la pagina. Il destinatario e l’invio restano a te.
+- «Ora», «adesso», «poi» all’inizio della frase e «puoi aprire…» non trasformano più un comando in una chiacchierata, e Lucy non risponde più di non poter vedere o fare qualcosa.
+- Legge anche le pagine con centinaia di comandi e riprova quando il browser risponde in ritardo.
+
 ## 1.9.2
 
 - La chat si apre attaccata al personaggio, non più dal lato opposto dello schermo. Trascinando la chat o il personaggio si spostano insieme, e Lucy ricorda il posto anche dopo il riavvio.

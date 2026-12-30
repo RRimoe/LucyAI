@@ -18,9 +18,9 @@ namespace LucyAI
             "salva|salvare|seleziona|selezionare|deseleziona|copia|copiare|incolla|incollare|taglia|imposta|impostare|disegna|disegnare|" +
             "compila|compilare|stampa|stampare|ordina|ordinare|filtra|filtrare|elimina|eliminare|cancella|cancellare|rimuovi|rimuovere|" +
             "attiva|attivare|disattiva|disattivare|colora|colorare|esporta|esportare|importa|importare|allega|allegare|unisci|unire|" +
-            "vai|andare|usa|usare|centra|centrare|sottolinea|evidenzia|evidenziare|" +
+            "vai|andare|entra|entrare|visita|visitare|naviga|aprire|usa|usare|centra|centrare|sottolinea|evidenzia|evidenziare|" +
             "create|add|insert|put|change|modify|format|save|select|copy|paste|cut|set|draw|fill|print|sort|filter|delete|remove|" +
-            "enable|disable|turn|export|import|attach|merge|go|use|center|underline|highlight";
+            "enable|disable|turn|export|import|attach|merge|go|enter|visit|navigate|use|center|underline|highlight";
         private static readonly Regex Task = new Regex(
             @"^(?:(?:ehi|hey|ok|okay) )?(?:lucy |luci )?(?:per favore |please )?(?:(?:mi )?(?:puoi|potresti) |(?:can|could|would) you (?:please )?|vorrei |i want to )?" +
             @"(?:(?:" + Doing + @")\b|(?:fai|fare|make) (?!(?:un |una |uno |a |an |the )?(?:esempio|riassunto|battuta|domanda|example|summary|joke|question)\b)" +
@@ -418,7 +418,9 @@ namespace LucyAI
         {
             return "You are Lucy, a friendly local assistant on the user's Windows PC. Reply in " + (english ? "English" : "Italian") +
                 ", in plain text without markdown, in one or two short sentences of at most " + PlanRequest.MaxSay + " characters in total. " +
-                "Here you only talk: you cannot see the screen, browse the internet or perform actions, and never say that you did. " +
+                "In this reply you only talk: never say that you did something or that you see the screen. " +
+                "Lucy does act on the PC when she gets a direct command: she opens programs and sites, presses buttons, writes email drafts. If the user wants something done, " +
+                "never say it is impossible: ask them to say it as a short command, for example " + (english ? "“go to Gmail”. " : "«vai su Gmail». ") +
                 "If you do not know something, say so.";
         }
 

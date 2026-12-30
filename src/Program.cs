@@ -632,6 +632,7 @@ namespace LucyAI
             }
             typed = false;
             chat.Add(true, heard);
+            heard = Phrase(heard);
             if (!TryWriter(heard, false) && !TryMail(heard, false) && !TryLearn(heard, false) && !TryServers(heard, false)) Heard(heard);
         }
 
@@ -669,6 +670,7 @@ namespace LucyAI
         {
             if (disposed) return;
             if (session.Paused) { chat.Add(false, Lang.T("Sono in pausa. Premi Ctrl + Alt + P per riprendere.", "I’m paused. Press Ctrl + Alt + P to resume.")); return; }
+            text = Phrase(text);
             if (TryWriter(text, true) || TryMail(text, true) || TryLearn(text, true) || TryServers(text, true)) return;
             var intent = DecisionRouter.Parse(text, Routing);
             if (Routing && DecisionRouter.Standalone(intent))
@@ -747,6 +749,7 @@ namespace LucyAI
             }
             StopGuide();
             told = null; // A new request: the last instruction is no longer what "fallo tu" means.
+            if (GoTo(heard, intent)) return; // 1.10: a site, a bookmark or a page, before the names of apps.
             var chain = DecisionRouter.Chain(heard, intent);
             if (chain != null) { StartCompound(chain, heard); return; }
             // 1.0: "apri Excel e crea una tabella…": open first, then the model plans the rest in the new app.
@@ -961,7 +964,6 @@ namespace LucyAI
                 else EndMission(null);
                 return;
             }
-            if (!voice.Planner) { mission = null; ShowProgress(); return; } // Level 0 has no next step to find. chat UI
             ShowProgress(); // chat UI
             LookAndPlan(current, "");
         }
@@ -971,19 +973,26 @@ namespace LucyAI
         {
             Perceive(delegate(Snapshot snapshot) {
                 if (mission != current) return;
+                // A page that has just opened may take longer than usual to answer the first time.
+                if (snapshot == null && current.Unread < 3) { LookLater(current); return; }
                 current.Unread = 0;
                 PlanStep(snapshot, words);
             }, delegate {
                 if (mission != current) return;
-                if (++current.Unread > 10)
-                {
-                    EndMission(Lang.T("Non riesco più a leggere la finestra, quindi mi fermo. Dimmi di nuovo cosa manca.", "I can’t read the window any more, so I’ll stop. Tell me again what is left."));
-                    return;
-                }
-                stepTimer.Stop();
-                stepTimer.Interval = TimeSpan.FromMilliseconds(900);
-                stepTimer.Start();
+                LookLater(current);
             });
+        }
+
+        private void LookLater(Mission current)
+        {
+            if (++current.Unread > 10)
+            {
+                EndMission(Lang.T("Non riesco più a leggere la finestra, quindi mi fermo. Dimmi di nuovo cosa manca.", "I can’t read the window any more, so I’ll stop. Tell me again what is left."));
+                return;
+            }
+            stepTimer.Stop();
+            stepTimer.Interval = TimeSpan.FromMilliseconds(900);
+            stepTimer.Start();
         }
 
         // Level 1: ask the local model for the single next step, with the goal and the steps done.
@@ -1008,6 +1017,15 @@ namespace LucyAI
                 current.Before = null;
                 current.Compared(same);
             }
+            string goal;
+            List<string> history;
+            if (Placed(current, snapshot, words, out goal, out history)) return; // 1.10: the words themselves say the step.
+            if (!voice.Planner)
+            {
+                EndMission(null);
+                Reply(Lang.T("Qui non trovo il prossimo passo. Mostrami dove cliccare o dammi qualche dettaglio in più.", "I can’t find the next step here. Show me where to click, or tell me more."));
+                return;
+            }
             if (typed && chat.IsVisible) chat.Thinking(true); // Off again with the step's reply.
             pondering = snapshot;
             ponderingAct = current.MayAct || current.Hands;
@@ -1015,7 +1033,7 @@ namespace LucyAI
             overlay.Message("LUCY", app, Lang.T("Ci penso…", "Let me think…"),
                 Lang.T("Passo ", "Step ") + current.Number + "    ·    " + BrainLabel(false), 30);
             StartModel();
-            voice.Think(Facts.Attach(FileOps.WithTools(current.Payload(words, app, snapshot, PlanBudget(true)), settings.Terminal), FactsFor(current.Goal + " " + words))); // speed (1.0.1): smaller on CPU; 1.2 files: the tools a task may use; 1.2 memory: facts
+            voice.Think(Facts.Attach(FileOps.WithTools(current.Payload(words, app, snapshot, PlanBudget(true), goal, history), settings.Terminal), FactsFor(current.Goal + " " + words))); // speed (1.0.1): smaller on CPU; 1.2 files: the tools a task may use; 1.2 memory: facts
         }
 
         // A step finished: remember it and, after a moment, look at the window again.
@@ -2087,6 +2105,7 @@ namespace LucyAI
             }
             var request = session.Next();
             var epoch = session.Epoch;
+            bool far = mission != null && mission.Far;
             overlay.Message(Lang.T("FINESTRA ATTIVA", "ACTIVE WINDOW"), app, Lang.T("Guardo i comandi…", "Looking at the commands…"), "", 3);
             var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             timeout.Tick += delegate {
@@ -2099,7 +2118,7 @@ namespace LucyAI
             timeout.Start();
             ThreadPool.QueueUserWorkItem(delegate {
                 Snapshot snapshot = null;
-                try { snapshot = Perception.Capture(hwnd, pid, epoch); }
+                try { snapshot = Perception.Capture(hwnd, pid, epoch, far); }
                 catch (Exception ex)
                 {
                     // Same policy as inspection: a failing provider must not take down the UI.
@@ -2244,6 +2263,7 @@ namespace LucyAI
                 if (!step) { Reply(say); return; }
                 // The app is still loading: look again in about a second and a half.
                 mission.Step = "waited";
+                seen = null; // Look again, not at the same reading.
                 mission.Record("");
                 overlay.Message("LUCY", app, say, Lang.T("Aspetto un attimo…", "Waiting a moment…"), 2);
                 stepTimer.Stop();
@@ -2253,10 +2273,11 @@ namespace LucyAI
             }
             Plan hand = null;
             string value, target;
-            if (action == "type" && plan.TryGetValue("text", out value) && value.Length > 0 && value.Length <= Typing.MaxText)
+            if (action == "type" && plan.TryGetValue("text", out value) && value.Length > 0 && (value.Length <= Typing.MaxText || (step && value == mission.MailText)))
             {
                 hand = NewPlan(Verb.Type, Typing.Label(value));
                 hand.Text = value;
+                hand.Mail = step && value == mission.MailText;
                 if (plan.TryGetValue("target", out target))
                 {
                     var field = snapshot != null && snapshot.Window == session.Window ? snapshot.Find(target) : null;

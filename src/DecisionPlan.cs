@@ -154,7 +154,7 @@ namespace LucyAI
         private static readonly string[] Did = { "pressed ", "highlighted ", "asked the user to press " };
 
         // "pressed button Salva: Fatto: ho premuto «Salva»." -> the control or key, and whether it did something.
-        private static string Pressed(string line, out bool worked)
+        internal static string Pressed(string line, out bool worked)
         {
             worked = false;
             string lead = Did.FirstOrDefault(d => line.StartsWith(d, StringComparison.Ordinal));

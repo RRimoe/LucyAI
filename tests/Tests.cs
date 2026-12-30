@@ -64,6 +64,7 @@ namespace LucyAI
             LearnTests.Run(Check);
             PlanTests.Run(Check);
             DecisionPlanTests.Run(Check);
+            ReachTests.Run(Check);
             ServersTests.Run(Check);
             ServersTests.Programs(Check);
             var a = new IntPtr(7);
