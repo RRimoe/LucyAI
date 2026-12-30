@@ -37,6 +37,7 @@ namespace LucyAI
         internal IntPtr Destination;   // Switch / Focus.
         internal uint DestinationPid;
         internal string Text = "";     // Type: the text, "\t" = Tab, "\n" = Enter. Never logged; Element = the field, if any.
+        internal bool Mail;            // Type: a mail Lucy wrote for this task, longer than ordinary text.
         internal string Keys = "";     // Keys: one entry of Keys.Allowed.
         internal Reason Why;           // 1.1 why: who asked and how, appended to the log line (Why.cs).
     }
@@ -795,7 +796,7 @@ namespace LucyAI
                 // Enter in a console runs a command: Lucy's hands stay out of terminals.
                 if (Typing.CommandWindow(Input.ClassName(plan.Window), plan.App)) return "refused:console";
                 if (plan.Verb == Verb.Keys) return Keys.IsAllowed(plan.Keys) ? null : "failed";
-                if (String.IsNullOrEmpty(plan.Text) || plan.Text.Length > Typing.MaxText) return "failed";
+                if (String.IsNullOrEmpty(plan.Text) || plan.Text.Length > (plan.Mail ? Typing.MaxMail : Typing.MaxText)) return "failed";
                 if (plan.Element != null && (plan.Element.Ref == null || plan.Element.Kind != "edit")) return "refused:field";
                 return null;
             }

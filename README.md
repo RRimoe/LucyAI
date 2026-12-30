@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, a little desktop cat"></p>
 
-**English** · [Italiano](README.it.md) · Windows 10/11 x64 · 1.9.1
+**English** · [Italiano](README.it.md) · Windows 10/11 x64 · 1.10.0
 
 # LucyAI
 

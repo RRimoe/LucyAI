@@ -63,7 +63,7 @@ namespace LucyAI
             request.Timeout = request.ReadWriteTimeout = 12000;
             request.Accept = "application/json, text/event-stream";
             request.ContentType = "application/json";
-            request.UserAgent = "LucyAI/1.9.1";
+            request.UserAgent = "LucyAI/1.10.0";
             request.Headers["MCP-Protocol-Version"] = McpSession.Protocol;
             if (session != null) request.Headers["Mcp-Session-Id"] = session;
             byte[] data = Encoding.UTF8.GetBytes(json);
@@ -123,7 +123,7 @@ namespace LucyAI
         internal void Discover(CancellationToken token)
         {
             var hello = Request("initialize", MiniJson.Map("protocolVersion", Protocol, "capabilities", MiniJson.Map(),
-                "clientInfo", MiniJson.Map("name", "LucyAI", "version", "1.9.1")), token);
+                "clientInfo", MiniJson.Map("name", "LucyAI", "version", "1.10.0")), token);
             if (MiniJson.Str(hello, "protocolVersion") != Protocol ||
                 MiniJson.Obj(MiniJson.Obj(hello, "capabilities"), "tools") == null) throw new InvalidDataException();
             transport.Exchange(MiniJson.Write(MiniJson.Map("jsonrpc", "2.0", "method", "notifications/initialized")), true, token);

@@ -13,6 +13,22 @@ jobs:
       - name: Double-click path - healthy, blocked by policy, damaged and missing
         run: ./tests/Installer.ps1 -AllowPolicyChange
         shell: pwsh
+  browser:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build
+        run: dotnet build LucyAI.csproj -c Release --nologo -v quiet
+      - name: Lucy uses a real Chrome - bookmarks, slow pages, a mail in the page
+        timeout-minutes: 8
+        shell: powershell
+        run: ./tests/Browser.ps1 -Lucy "$PWD/bin/LucyAI.exe"
   desktop:
     runs-on: windows-latest
     timeout-minutes: 20

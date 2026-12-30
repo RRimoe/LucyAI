@@ -59,7 +59,7 @@ namespace LucyAI
 
     internal static class Perception
     {
-        internal const int Limit = 400, BudgetMs = 1500;
+        internal const int Limit = 1200, BudgetMs = 1500;
         internal const double Lifetime = 3;
 
         private static readonly ControlType[] Kinds = {
