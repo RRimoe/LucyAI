@@ -4,8 +4,9 @@ LucyAI 1.10.0  |  Windows 10 e 11 x64
 2. Fai doppio clic su Installa.cmd. La chat si apre automaticamente.
 3. Scrivi «Cosa puoi fare?» o «Che ore sono?».
 
-Per riaprire la chat premi Ctrl + Alt + C. Ctrl + Alt + X interrompe il compito.
-Per uscire fai clic destro sull'icona accanto all'orologio e scegli Esci.
+Per riaprire la chat clicca Lucy o premi Ctrl + Alt + C. Ctrl + Alt + X interrompe il compito.
+Per il menu fai clic destro su Lucy o sull'icona accanto all'orologio.
+Da lì scegli Esci per chiuderla. Per spostarla trascinala.
 
 MiniLM è incluso nello ZIP completo. Nella copia del codice da GitHub Lucy
 lo scarica al primo avvio. In caso di errore puoi usare i comandi integrati
@@ -29,8 +30,8 @@ I file di questa versione non sono firmati. Lascia attive le protezioni.
 English
 Extract the entire folder and double-click Installa.cmd. The chat opens
 automatically. Try “What can you do?” or “What time is it?”. Ctrl + Alt + C
-reopens chat. Ctrl + Alt + X stops the current task. Right-click the tray
-icon for Settings · Models, or choose Quit. Source downloads fetch MiniLM
+reopens chat. Ctrl + Alt + X stops the current task. Right-click Lucy or the
+tray icon for Settings · Models, or choose Quit. Source downloads fetch MiniLM
 on first launch. The complete package comes with MiniLM. The decision
 model for multi-step tasks and Qwen for conversation are optional downloads. Report blocked files to IT.
 

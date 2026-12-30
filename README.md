@@ -10,9 +10,9 @@ A local Windows assistant for finding controls, opening apps, preparing drafts, 
 
 1. Download `LucyAI-<version>-Windows-x64.exe` from the [latest release](https://github.com/RRimoe/LucyAI/releases/latest).
 2. Double-click it and press **Install**. No admin rights needed. If SmartScreen stops it: **More info › Run anyway**.
-3. Ask **What can you do?**. Press **Ctrl + Alt + C** to reopen chat.
+3. Ask **What can you do?**. Click Lucy or press **Ctrl + Alt + C** to reopen chat. Right-click her for the menu, drag her to move her.
 
-The installer includes MiniLM. Lucy stays in the Start menu and is removed from **Settings › Apps**. A ZIP to extract and open with **Installa.cmd** is available too. Source downloads fetch the weights on first use (135 MB). Built-in commands work offline. Right-click the tray icon and open **Settings · Models** to verify MiniLM or add the decision model for multi-step tasks (1.11 GB) and Qwen for conversation and writing (1.31 GB). These unsigned builds require .NET Framework 4.8. Report blocked files to IT. Windows speech and OCR depend on installed language components.
+The installer includes MiniLM. Lucy stays in the Start menu and is removed from **Settings › Apps**. A ZIP to extract and open with **Installa.cmd** is available too. Source downloads fetch the weights on first use (135 MB). Built-in commands work offline. Right-click Lucy or the tray icon and open **Settings · Models** to verify MiniLM or add the decision model for multi-step tasks (1.11 GB) and Qwen for conversation and writing (1.31 GB). These unsigned builds require .NET Framework 4.8. Report blocked files to IT. Windows speech and OCR depend on installed language components.
 
 ## Everyday use
 

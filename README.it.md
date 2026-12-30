@@ -10,9 +10,9 @@ Un assistente locale per Windows. Scrivi in chat o usa la voce per trovare coman
 
 1. Scarica `LucyAI-<versione>-Windows-x64.exe` dall’[ultima release](https://github.com/RRimoe/LucyAI/releases/latest).
 2. Fai doppio clic e premi **Installa**. Non servono permessi di amministratore. Se SmartScreen lo ferma: **Ulteriori informazioni › Esegui comunque**.
-3. Scrivi **Cosa puoi fare?**. Per riaprire la chat premi **Ctrl + Alt + C**.
+3. Scrivi **Cosa puoi fare?**. Per riaprire la chat clicca Lucy o premi **Ctrl + Alt + C**. Con il clic destro su Lucy apri il menu, e trascinandola la sposti.
 
-L’installer include MiniLM. Lucy resta nel menu Start e si rimuove da **Impostazioni › App**. In alternativa c’è lo ZIP, da estrarre e aprire con **Installa.cmd**. La copia del codice da GitHub scarica i pesi al primo avvio (135 MB). Le regole funzionano anche senza rete. Dal menu dell’icona vicino all’orologio apri **Impostazioni · Modelli** per verificare MiniLM o aggiungere il modello decisionale per i compiti in più passaggi (1,11 GB) e Qwen per conversare e scrivere testi (1,31 GB). [Guida e risoluzione dei problemi](docs/INSTALL.md) · [Decision Engine](docs/DECISION.md)
+L’installer include MiniLM. Lucy resta nel menu Start e si rimuove da **Impostazioni › App**. In alternativa c’è lo ZIP, da estrarre e aprire con **Installa.cmd**. La copia del codice da GitHub scarica i pesi al primo avvio (135 MB). Le regole funzionano anche senza rete. Dal menu di Lucy (clic destro sul personaggio o sull’icona vicino all’orologio) apri **Impostazioni · Modelli** per verificare MiniLM o aggiungere il modello decisionale per i compiti in più passaggi (1,11 GB) e Qwen per conversare e scrivere testi (1,31 GB). [Guida e risoluzione dei problemi](docs/INSTALL.md) · [Decision Engine](docs/DECISION.md)
 
 ## Uso quotidiano
 

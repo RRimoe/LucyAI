@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Markup;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
@@ -17,8 +15,9 @@ using Forms = System.Windows.Forms;
 namespace LucyAI
 {
     // 0.7.1: a small window to write to Lucy when speaking is not possible (Ctrl + Alt + C).
-    // 1.0: a glass card in Lucy's colours with her mini mascot, message bubbles, a "thinking" row,
+    // 1.0: a glass card in Lucy's colours, message bubbles, a "thinking" row,
     // the task in progress with a Stop button, the current mode and quick suggestions.
+    // 1.9.2: it opens attached to the character (Perch.cs), which is the only Lucy on the screen.
     // It never acts by itself: Program hands each line to the same path as a spoken request,
     // after giving the foreground back to the window the user was working in.
     // Privacy: the transcript and the recent lines live in memory only, never in a file.
@@ -59,14 +58,15 @@ namespace LucyAI
         private readonly WrapPanel chips = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
         private readonly Button modeButton, stopButton, sendButton, closeButton;
         private readonly Ellipse[] dots = new Ellipse[3];
-        private readonly TranslateTransform mascotFloat;
-        private readonly ScaleTransform mascotBlink;
+        private readonly Thumb grip;
+        private bool gripAbove = true, gripRight = true;
+        private Size wanted = new Size(StartW, StartH); // The size the user chose; a small screen may allow less.
         private readonly DispatcherTimer thinkingTimer = new DispatcherTimer();
         // 1.0.1: "Sta pensando… 12 s" while a slow local model works; ticks once a second while thinking.
         private readonly DispatcherTimer elapsedTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         private DateTime thinkingSince;
         private readonly ChatHistory history = new ChatHistory();
-        private bool thinking, placed;
+        private bool thinking;
         private string goal;
         private int step, maxSteps;
         private string lastStep;
@@ -77,6 +77,10 @@ namespace LucyAI
         internal event Action Stop;
         // The mode chip in the header: Program picks the next mode and calls SetMode.
         internal event Action ModeClicked;
+        // About to appear, dragged by its header, and resized (the wanted size): Perch decides where it goes.
+        internal event Action Placing, Grabbed, Dropped;
+        internal event Action<double, double> Resizing;
+        internal bool Opening { get; private set; }
 
         internal ChatBox()
         {
@@ -97,21 +101,17 @@ namespace LucyAI
             UseLayoutRounding = true;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
-            // --- header: mini Lucy, name and state, mode chip, close ---------------------------
-            FrameworkElement avatar = Mascot(out mascotFloat, out mascotBlink);
-            statusDot = new Ellipse { Width = 9, Height = 9, Fill = Accent, Stroke = Field, StrokeThickness = 1.5,
-                                      HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
-                                      Margin = new Thickness(0, 0, 1, 1) };
-            var avatarBox = new Grid { Width = 40, Height = 40, Margin = new Thickness(0, 0, 10, 0) };
-            avatarBox.Children.Add(new Ellipse { Fill = new RadialGradientBrush(Color.FromArgb(70, 74, 246, 214), Color.FromArgb(0, 74, 246, 214)) });
-            avatarBox.Children.Add(avatar);
-            avatarBox.Children.Add(statusDot);
-
+            // --- header: name and state, mode chip, close ---------------------------
+            statusDot = new Ellipse { Width = 7, Height = 7, Fill = Accent, Margin = new Thickness(0, 2, 6, 0), VerticalAlignment = VerticalAlignment.Center };
             title = new TextBlock { Foreground = Ink, FontWeight = FontWeights.SemiBold, FontSize = 15 };
             status = new TextBlock { Foreground = Dim, FontSize = 11, Margin = new Thickness(0, 1, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
             var names = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             names.Children.Add(title);
-            names.Children.Add(status);
+            var state = new DockPanel();
+            DockPanel.SetDock(statusDot, Dock.Left);
+            state.Children.Add(statusDot);
+            state.Children.Add(status);
+            names.Children.Add(state);
 
             modeDot = new Ellipse { Width = 6, Height = 6, Fill = Accent, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center };
             modeText = new TextBlock { FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Ink, VerticalAlignment = VerticalAlignment.Center };
@@ -129,17 +129,17 @@ namespace LucyAI
             closeButton.VerticalAlignment = VerticalAlignment.Center;
             closeButton.Click += delegate { Hide(); };
 
-            var header = new DockPanel { Background = Brushes.Transparent, Margin = new Thickness(14, 12, 10, 10), LastChildFill = true };
-            DockPanel.SetDock(avatarBox, Dock.Left);
+            var header = new DockPanel { Background = Brushes.Transparent, Margin = new Thickness(20, 12, 10, 10), LastChildFill = true };
             DockPanel.SetDock(closeButton, Dock.Right);
             DockPanel.SetDock(modeButton, Dock.Right);
-            header.Children.Add(avatarBox);
             header.Children.Add(closeButton);
             header.Children.Add(modeButton);
             header.Children.Add(names);
             header.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) {
                 if (e.ButtonState != MouseButtonState.Pressed) return;
+                Raise(Grabbed);
                 try { DragMove(); } catch (InvalidOperationException) { }
+                finally { Raise(Dropped); }
             };
 
             // --- task strip: goal, step count, a thin bar, Stop --------------------------------
@@ -282,12 +282,18 @@ namespace LucyAI
                 CornerRadius = new CornerRadius(22), Background = Solid(150, 6, 4, 22), Margin = new Thickness(12, 15, 12, 7),
                 Effect = new BlurEffect { Radius = 14, KernelType = KernelType.Gaussian }, IsHitTestVisible = false
             };
-            var grip = new Thumb { Width = 18, Height = 18, Cursor = Cursors.SizeNWSE, HorizontalAlignment = HorizontalAlignment.Right,
-                                   VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 13, 13), Template = GripTemplate() };
-            grip.DragDelta += delegate(object sender, DragDeltaEventArgs e) {
-                Width = Fit(Width + e.HorizontalChange, MinW, MaxW);
-                Height = Fit(Height + e.VerticalChange, MinH, MaxH);
+            grip = new Thumb { Width = 18, Height = 18, RenderTransformOrigin = new Point(.5, .5), Template = GripTemplate() };
+            var from = new System.Drawing.Point();
+            var size = new Size();
+            grip.DragStarted += delegate { from = Forms.Cursor.Position; size = new Size(ActualWidth, ActualHeight); };
+            grip.DragDelta += delegate {
+                // From the pointer's own position: the grip moves with the window while it is dragged.
+                var now = Forms.Cursor.Position;
+                double scale = Scale(), x = (now.X - from.X) / scale, y = (now.Y - from.Y) / scale;
+                var handler = Resizing;
+                if (handler != null) handler(size.Width + (gripRight ? -x : x), size.Height + (gripAbove ? -y : y));
             };
+            GripAt(true, true);
             frame = new Grid { RenderTransform = slide };
             frame.Children.Add(shadow);
             frame.Children.Add(card);
@@ -295,7 +301,6 @@ namespace LucyAI
             Content = frame;
 
             PreviewKeyDown += OnWindowKey;
-            IsVisibleChanged += delegate { Idle(IsVisible); };
             // The HWND exists from now on, so the first Open already knows the monitor's scale.
             new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle();
             Labels();
@@ -355,37 +360,87 @@ namespace LucyAI
             };
         }
 
-        // Shows the box (first time: lower left corner of the screen that holds the given window,
-        // where it covers neither Lucy's bubble nor, usually, the controls being guided). Later it
-        // reopens where the user left it, with the size they chose, as long as it is still on a screen.
-        internal void Open(IntPtr near)
+        internal void Open()
         {
-            if (!IsVisible && (!placed || !OnScreen()))
-            {
-                var area = Forms.Screen.FromHandle(near).WorkingArea;
-                double scale = Scale();
-                Width = Fit(Width, MinW, Math.Max(MinW, area.Width / scale - 32));
-                Height = Fit(Height, MinH, Math.Max(MinH, area.Height / scale - 32));
-                Left = area.Left / scale + 8;
-                Top = area.Bottom / scale - Height - 8;
-                placed = true;
-            }
-            bool appear = !IsVisible;
-            ShowActivated = true;
-            Show();
-            if (appear) Appear();
+            Reveal(true);
             Activate();
             FocusInput();
         }
 
         // Keeps the transcript visible while Lucy works in another window.
-        internal void ShowQuietly()
+        internal void ShowQuietly() { Reveal(false); }
+
+        private void Reveal(bool activate)
         {
             bool appear = !IsVisible;
-            ShowActivated = false;
+            if (appear)
+            {
+                Opening = true;
+                try { Raise(Placing); } finally { Opening = false; }
+            }
+            ShowActivated = activate;
             Show();
             if (appear) Appear();
         }
+
+        // --- placed by Perch, in screen pixels -------------------------------------------------
+
+        internal System.Drawing.Rectangle Bounds
+        {
+            get
+            {
+                double scale = Scale();
+                return new System.Drawing.Rectangle((int)Math.Round(Left * scale), (int)Math.Round(Top * scale),
+                                                    (int)Math.Round(Width * scale), (int)Math.Round(Height * scale));
+            }
+        }
+
+        internal void MoveTo(System.Drawing.Point corner)
+        {
+            double scale = Scale();
+            Left = corner.X / scale;
+            Top = corner.Y / scale;
+        }
+
+        // Takes the size the user chose, or what the screen allows, and returns it in pixels.
+        internal System.Drawing.Size FitTo(System.Drawing.Rectangle area, System.Drawing.Size room)
+        {
+            var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            if (Forms.Screen.FromHandle(handle).WorkingArea != area) MoveTo(area.Location); // Takes that screen's scale.
+            Apply(wanted, room);
+            return Bounds.Size;
+        }
+
+        // Dragged by the grip: the new size becomes the wanted one.
+        internal System.Drawing.Size Resize(double width, double height, System.Drawing.Size room)
+        {
+            Apply(new Size(Math.Max(0, width), Math.Max(0, height)), room);
+            wanted = new Size(Width, Height);
+            return Bounds.Size;
+        }
+
+        private void Apply(Size size, System.Drawing.Size room)
+        {
+            double scale = Scale(), wide = Math.Min(MaxW, Math.Floor(room.Width / scale)), high = Math.Min(MaxH, Math.Floor(room.Height / scale));
+            MinWidth = Math.Min(MinW, wide); // A very low screen gets a shorter chat, never one over its edge.
+            MinHeight = Math.Min(MinH, high);
+            Width = Fit(size.Width, MinWidth, wide);
+            Height = Fit(size.Height, MinHeight, high);
+        }
+
+        // The resize grip sits at the corner far from the character.
+        internal void GripAt(bool above, bool right)
+        {
+            gripAbove = above;
+            gripRight = right;
+            grip.HorizontalAlignment = right ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            grip.VerticalAlignment = above ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+            grip.Margin = new Thickness(13);
+            grip.RenderTransform = new ScaleTransform(right ? -1 : 1, above ? -1 : 1);
+            grip.Cursor = right == above ? Cursors.SizeNWSE : Cursors.SizeNESW;
+        }
+
+        private static void Raise(Action handler) { if (handler != null) handler(); }
 
         internal void Add(bool fromUser, string text, string learnUrl = null)
         {
@@ -640,19 +695,6 @@ namespace LucyAI
             return source != null && source.CompositionTarget != null ? source.CompositionTarget.TransformToDevice.M11 : 1;
         }
 
-        // The header (where it is dragged from) is still on one of the screens.
-        private bool OnScreen()
-        {
-            double scale = Scale();
-            var header = new System.Drawing.Rectangle((int)(Left * scale), (int)(Top * scale), (int)(Width * scale), (int)(48 * scale));
-            foreach (var screen in Forms.Screen.AllScreens)
-            {
-                var visible = System.Drawing.Rectangle.Intersect(screen.WorkingArea, header);
-                if (visible.Width >= 80 * scale && visible.Height >= 20 * scale) return true;
-            }
-            return false;
-        }
-
         private void Appear()
         {
             frame.BeginAnimation(UIElement.OpacityProperty, null);
@@ -661,27 +703,6 @@ namespace LucyAI
             var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
             frame.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
             slide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(14, 0, TimeSpan.FromMilliseconds(240)) { EasingFunction = ease });
-        }
-
-        // The mini Lucy floats and blinks while the box is open, like the big one.
-        private void Idle(bool on)
-        {
-            if (mascotFloat != null) mascotFloat.BeginAnimation(TranslateTransform.YProperty, null);
-            if (mascotBlink != null) mascotBlink.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-            if (!on || !Motion) return;
-            if (mascotFloat != null)
-                mascotFloat.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, -5, TimeSpan.FromSeconds(1.7)) {
-                    AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever,
-                    EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
-                });
-            if (mascotBlink != null)
-            {
-                var blink = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever };
-                blink.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(4.2))));
-                blink.KeyFrames.Add(new LinearDoubleKeyFrame(.08, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(4.29))));
-                blink.KeyFrames.Add(new LinearDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(4.38))));
-                mascotBlink.BeginAnimation(ScaleTransform.ScaleYProperty, blink);
-            }
         }
 
         private double BubbleWidth()
@@ -766,35 +787,6 @@ namespace LucyAI
             return new ControlTemplate(typeof(Thumb)) { VisualTree = area };
         }
 
-        // The same vector Lucy as the overlay (Lucy.xaml), scaled down for the header.
-        private static FrameworkElement Mascot(out TranslateTransform float_, out ScaleTransform blink)
-        {
-            float_ = null;
-            blink = null;
-            try
-            {
-                Grid root;
-                using (System.IO.Stream xaml = Assembly.GetExecutingAssembly().GetManifestResourceStream("Lucy.xaml"))
-                {
-                    if (xaml == null) return Fallback();
-                    root = (Grid)XamlReader.Load(xaml);
-                }
-                var mascot = (Canvas)root.FindName("Mascot");
-                var eyes = (Canvas)root.FindName("Eyes");
-                if (mascot == null) return Fallback();
-                ((Panel)mascot.Parent).Children.Remove(mascot);
-                float_ = mascot.RenderTransform as TranslateTransform;
-                blink = eyes == null ? null : eyes.RenderTransform as ScaleTransform;
-                return new Viewbox { Child = mascot, Stretch = Stretch.Uniform, Margin = new Thickness(2) };
-            }
-            catch (XamlParseException) { return Fallback(); }
-            catch (InvalidCastException) { return Fallback(); }
-        }
-
-        private static FrameworkElement Fallback()
-        {
-            return new Ellipse { Width = 26, Height = 26, Fill = Accent, Opacity = .8 };
-        }
     }
 
     // The last lines sent, for ↑ / ↓ in the chat box. In memory only, at most Max of them.
