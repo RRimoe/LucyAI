@@ -149,7 +149,7 @@ namespace LucyAI
             var session = new EarsSession(ears, (what, text) => { if (what == "wake") said = text; });
             session.SetWake(true);
             audio = audio.Concat(new float[EarsSession.Rate * 2]).ToArray();
-            for (int i = 0; i + 1600 <= audio.Length; i += 1600) session.Feed(audio.Skip(i).Take(1600).ToArray());
+            for (int i = 0; i + 1600 <= audio.Length; i += 1600) { var chunk = new float[1600]; Array.Copy(audio, i, chunk, 0, 1600); session.Feed(chunk); }
             return said;
         }
 
@@ -168,7 +168,7 @@ namespace LucyAI
                 string text = ears.Transcribe(samples);
                 spent += time.Elapsed.TotalSeconds;
                 audio += samples.Length / (double)EarsSession.Rate;
-                files++;
+                if (++files % 20 == 0) Console.WriteLine("  {0} clips, {1:F0} s of audio in {2:F0} s", files, audio, spent);
                 if (WakeWord.Foreign(text)) foreign++;
                 string[] a = Words(part[2]), b = Words(text);
                 words += a.Length;

@@ -12,7 +12,10 @@ concurrency:
 jobs:
   measure:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 25
+    strategy:
+      matrix:
+        part: [0, 1, 2]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -22,7 +25,7 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet build LucyAI.csproj -c Release --nologo -v quiet
       - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
-      # FLEURS (Google, CC-BY-4.0): the first 300 test clips.
+      # FLEURS (Google, CC-BY-4.0): the first 300 test clips, a third for each machine.
       - name: Italian speakers
         shell: python
         run: |
@@ -35,9 +38,10 @@ jobs:
           with urllib.request.urlopen(base + 'audio/test.tar.gz') as web, tarfile.open(fileobj=web, mode='r|gz') as tar:
               for member in tar:
                   if not member.isfile() or not member.name.endswith('.wav'): continue
-                  with open(os.path.join(out, os.path.basename(member.name)), 'wb') as f: f.write(tar.extractfile(member).read())
                   count += 1
-                  if count == 300: break
+                  if (count - 1) // 100 != ${{ matrix.part }}: continue
+                  with open(os.path.join(out, os.path.basename(member.name)), 'wb') as f: f.write(tar.extractfile(member).read())
+                  if count == 100 * (${{ matrix.part }} + 1): break
       - run: bin\Tests.exe --ears "%RUNNER_TEMP%\voce è" "%RUNNER_TEMP%\fleurs"
         shell: cmd
   icon:
