@@ -105,7 +105,8 @@ namespace LucyAI
             chat.Thinking(false);
             chat.Add(false, text);
             string first = text.Split('\n')[0];
-            overlay.Message("LUCY", app, first, typed && chat.IsVisible ? Lang.T("Chat scritta", "Written chat") : Lang.T("Voce locale", "Offline speech"), 7);
+            if (typed && chat.IsVisible) overlay.Clear();
+            else overlay.Message("LUCY", app, first, Lang.T("Voce locale", "Offline speech"), 7);
             if (!typed || !chat.IsVisible) voice.Speak(spoken ?? text, true);
         }
 

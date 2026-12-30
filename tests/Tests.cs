@@ -39,6 +39,7 @@ namespace LucyAI
                 PlanTests.Measure(args);
                 return;
             }
+            if (args.Length > 1 && args[0] == "--shots") { PerchTests.Shots(args[1]); return; }
             if (args.Length > 1 && args[0] == "--mails") { PlanTests.MeasureMails(args); return; }
             if (args.Length > 1 && args[0] == "--decide")
             {
@@ -136,6 +137,7 @@ namespace LucyAI
             HandsTests.Run(Check);
             TasksTests.Run(Check);
             ChatTests.Run(Check);
+            PerchTests.Run(Check);
             BrainTests.Run(Check);
             BackgroundTests.Run(Check);
             SpeedTests.Run(Check);
@@ -149,11 +151,19 @@ namespace LucyAI
             var hud = new Overlay();
             using (var icon = hud.MakeIcon()) Check(icon.Width > 0, "tray icon");
             hud.Update("test", false);
-            hud.Dock(IntPtr.Zero, false);
+            var spot = System.Windows.Forms.Screen.PrimaryScreen.WorkingArea;
+            double dpi;
+            var figure = hud.Measure(spot, out dpi);
+            hud.Place(new System.Drawing.Rectangle(spot.Right - figure.Width - 12, spot.Bottom - figure.Height - 12, figure.Width, figure.Height), true);
             hud.Message("TEST", "LucyAI", "Finestra", "Pulsante", 1);
             hud.Mark(new Rect(100, 100, 100, 40));
             var style = Native.GetWindowLong(hud.Handle, -20);
-            Check((style & 0x08000020) == 0x08000020, "click through and no activation");
+            Check((style & 0x08000020) == 0x08000000, "the character takes clicks and never the keyboard");
+            Check((Native.GetWindowLong(hud.SpeechHandle, -20) & 0x08000020) == 0x08000020, "bubble: click through and no activation");
+            hud.Through(true);
+            Check((Native.GetWindowLong(hud.Handle, -20) & 0x20) == 0x20, "the character lets Lucy's own clicks through");
+            hud.Through(false);
+            Check((Native.GetWindowLong(hud.Handle, -20) & 0x20) == 0, "the character takes clicks again");
             hud.Audio("listening");
             hud.Audio("speaking");
             hud.Audio(null);
@@ -161,8 +171,10 @@ namespace LucyAI
             hud.Update("", true);
             hud.Close();
             ChatTests.Smoke(Check);
+            PerchTests.Smoke(Check);
             using (var desktop = new Program())
             {
+                PerchTests.Menu(desktop, Check);
                 // A real, local UIA provider. Pump messages on the UI thread while
                 // the worker queries the button, without moving the system cursor.
                 var button = new Button { Content = "Lucy test" };
