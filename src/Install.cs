@@ -17,7 +17,7 @@ namespace LucyAI
     // Compiled into the installer (setup\) and into LucyAI.exe, which removes itself with --uninstall.
     internal static class Install
     {
-        internal const string Version = "1.9.2";
+        internal const string Version = "1.11.0";
         internal const string QuitEvent = @"Local\LucyAI.Quit", ReadyEvent = @"Local\LucyAI.Ready", Running = @"Local\LucyAI.Desktop";
         private const string Key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\LucyAI";
         private const string Sums = "SHA256SUMS.txt";

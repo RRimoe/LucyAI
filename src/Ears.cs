@@ -10,7 +10,7 @@ namespace LucyAI
 {
     // 1.11: local speech recognition and «Ehi Lucy». They run in a second LucyAI.exe (--ears): its memory goes back to the
     // PC when it closes, and a fault there cannot take Lucy down. The two talk only through the process's own pipes.
-    // Requests:  wake 1|0 · listen <n> · follow <n> · stop        Replies:  listening|thinking|silence|error <n> · text <n> <base64> · wake <base64>
+    // Requests:  wake 1|0 · listen <n> · follow <n> · stop        Replies:  listening|thinking|silence|error <n> · text <n> <base64> · wake <base64> · mic 1|0
     internal static class Ears
     {
         internal const string Option = "--ears";
@@ -47,7 +47,15 @@ namespace LucyAI
                 Microphone microphone = null;
                 var used = Stopwatch.StartNew();
                 var retry = Stopwatch.StartNew();
-                Action close = () => { if (microphone != null) microphone.Dispose(); microphone = null; };
+                // Lucy shows on her icon whether the microphone is really on.
+                Action close = () => { if (microphone == null) return; microphone.Dispose(); microphone = null; output.WriteLine("mic 0"); };
+                Func<bool> open = () => {
+                    if (microphone != null) return true;
+                    try { microphone = new Microphone(queue.Add); }
+                    catch (InvalidOperationException) { return false; }
+                    output.WriteLine("mic 1");
+                    return true;
+                };
                 try
                 {
                     while (true)
@@ -66,8 +74,7 @@ namespace LucyAI
                                 id = part[1];
                                 used.Restart();
                                 if (microphone != null && microphone.Dead) close();
-                                try { if (microphone == null) microphone = new Microphone(queue.Add); }
-                                catch (InvalidOperationException) { output.WriteLine("error " + id); continue; }
+                                if (!open()) { output.WriteLine("error " + id); continue; }
                                 session.Listen(part[0] == "listen");
                             }
                         }
@@ -91,7 +98,7 @@ namespace LucyAI
                         if (microphone == null && (line != null || retry.Elapsed.TotalSeconds > 10))
                         {
                             retry.Restart();
-                            try { microphone = new Microphone(queue.Add); } catch (InvalidOperationException) { }
+                            open();
                         }
                         if (!session.Listening && used.Elapsed.TotalSeconds > IdleSeconds) { ears.Rest(); used.Restart(); }
                     }

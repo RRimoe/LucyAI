@@ -7,9 +7,9 @@ using LucyAI;
 [assembly: AssemblyTitle("LucyAI Setup")]
 [assembly: AssemblyProduct("LucyAI")]
 [assembly: AssemblyCompany("RRimoe")]
-[assembly: AssemblyVersion("1.9.2.0")]
-[assembly: AssemblyFileVersion("1.9.2.0")]
-[assembly: AssemblyInformationalVersion("1.9.2")]
+[assembly: AssemblyVersion("1.11.0.0")]
+[assembly: AssemblyFileVersion("1.11.0.0")]
+[assembly: AssemblyInformationalVersion("1.11.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 internal static class Setup

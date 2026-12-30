@@ -134,7 +134,7 @@ namespace LucyAI
             var area = Forms.Screen.PrimaryScreen.WorkingArea;
             lucy.Update("Chrome", false);
             perch.Follow(IntPtr.Zero);
-            lucy.Message("LUCYAI  /  1.9.2", "Ciao, sono Lucy!", "Cliccami per scrivermi, clic destro per il menu.", "Prova «Cosa puoi fare?»", 60);
+            lucy.Message("LUCYAI  /  1.11.0", "Ciao, sono Lucy!", "Cliccami per scrivermi, clic destro per il menu.", "Prova «Cosa puoi fare?»", 60);
             Shot(folder, "1-chiusa");
             chat.SetMode("Agisci");
             chat.Add(true, "apri chrome e cerca modelli AI per uso locale");
@@ -194,6 +194,41 @@ namespace LucyAI
                 Console.WriteLine("dragged by {0},{1} (expected -400,-120)", after.X - body.X, after.Y - body.Y);
                 Shot(folder, "6-trascinata");
             }
+        }
+
+        // The microphone icon under a real pointer, in its three states.
+        internal static void Mic(string folder, Action<bool, string> check)
+        {
+            System.IO.Directory.CreateDirectory(folder);
+            var lucy = new Overlay();
+            int clicks = 0, others = 0;
+            lucy.MicClicked += delegate { clicks++; };
+            lucy.Clicked += delegate { others++; };
+            var area = Forms.Screen.PrimaryScreen.WorkingArea;
+            double scale;
+            var size = lucy.Measure(area, out scale);
+            var body = new Rectangle(new Point(area.Right - size.Width - 12, area.Bottom - size.Height - 12), size);
+            lucy.Update("Chrome", false);
+            lucy.Place(body, true);
+            for (int state = 0; state < 3; state++)
+            {
+                lucy.Mic(state > 0, state > 1, "");
+                Pump(400);
+                using (var image = new Bitmap(size.Width, size.Height))
+                {
+                    using (var canvas = Graphics.FromImage(image)) canvas.CopyFromScreen(body.Location, Point.Empty, size);
+                    image.Save(System.IO.Path.Combine(folder, "mic-" + state + ".png"));
+                }
+            }
+            Forms.Cursor.Position = new Point(body.Right - (int)(17 * scale), body.Bottom - (int)(48 * scale));
+            Pump(200);
+            Click(0x0002); Click(0x0004);
+            check(clicks == 1 && others == 0, "a click on the icon is only for the microphone");
+            Forms.Cursor.Position = new Point(body.X + (int)(66 * scale), body.Y + (int)(80 * scale));
+            Pump(200);
+            Click(0x0002); Click(0x0004);
+            check(clicks == 1 && others == 1, "a click on the character still opens the chat");
+            lucy.Close();
         }
 
         [DllImport("user32.dll")] private static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);

@@ -3,13 +3,15 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root 'artifacts'
 $stage = Join-Path $out ([guid]::NewGuid().ToString('N'))
-$name = 'LucyAI-1.9.2-Windows-x64'
+$name = 'LucyAI-1.11.0-Windows-x64'
 $dir = Join-Path $stage $name
 $zip = Join-Path $out "$name.zip"
 $include = @(
     'Installa.cmd', 'LICENSE', 'LEGGIMI.txt', 'ThirdParty.zip',
     'bin/LucyAI.exe', 'bin/LucyMcp.exe', 'bin/lucy_decision.dll',
     'bin/onnxruntime.dll', 'bin/onnxruntime_providers_shared.dll',
+    'bin/sherpa-onnx-c-api.dll', 'models/ears/encoder.onnx', 'models/ears/decoder.onnx', 'models/ears/joiner.onnx',
+    'models/ears/tokens.txt', 'models/ears/vad.onnx',
     'models/decision/tokenizer.json', 'models/decision/model_quantized.onnx'
 )
 try {

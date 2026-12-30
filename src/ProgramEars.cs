@@ -22,6 +22,7 @@ namespace LucyAI
         {
             wakeItem.Text = Lang.T("Rispondi a «Ehi Lucy» (microfono in ascolto)", "Answer to “Hey Lucy” (microphone listening)");
             wakeItem.Checked = settings.Wake;
+            ShowMic();
         }
 
         private void ToggleWake()
@@ -32,6 +33,32 @@ namespace LucyAI
             ApplyWake();
             LocalizeWake();
             if (settings.Wake && !Ears.Installed(Voice.Root)) DownloadSpeech();
+        }
+
+        // The icon next to the character: turns the microphone off and on again.
+        private void OnMicClicked()
+        {
+            if (disposed) return;
+            if (session.Paused)
+            {
+                overlay.Message("LUCY", Lang.T("Sono in pausa", "I’m paused"), Lang.T("Il microfono è spento.", "The microphone is off."), Lang.T("Ctrl + Alt + P per riprendere", "Ctrl + Alt + P to resume"), 5);
+                return;
+            }
+            if (voice.Hearing) { voice.Stop(); overlay.Clear(); overlay.Audio(null); if (!settings.Wake) return; }
+            ToggleWake();
+            if (settings.Wake && Ears.Installed(Voice.Root))
+                overlay.Message("LUCY", Lang.T("Microfono acceso", "Microphone on"), Lang.T("Di’ «Ehi Lucy» e poi cosa ti serve.", "Say “Hey Lucy”, then what you need."), Lang.T("L’audio resta sul PC", "Audio stays on this PC"), 5);
+            else if (!settings.Wake)
+                overlay.Message("LUCY", Lang.T("Microfono spento", "Microphone off"), Lang.T("Ctrl + Alt + V lo accende per una frase sola.", "Ctrl + Alt + V turns it on for one request."), "", 5);
+        }
+
+        private void ShowMic()
+        {
+            bool on = voice.MicrophoneOn, hearing = voice.Hearing && on;
+            overlay.Mic(on, hearing, hearing ? Lang.T("Ti ascolto. Clic: spegni il microfono", "Listening. Click: turn the microphone off") :
+                on ? Lang.T("Microfono acceso, aspetto «Ehi Lucy». Clic: spegni", "Microphone on, waiting for “Hey Lucy”. Click: turn off") :
+                voice.Wake ? Lang.T("Non trovo il microfono. Controlla che sia collegato", "I can’t find the microphone. Check that it is connected") :
+                Lang.T("Microfono spento. Clic: accendi e di’ «Ehi Lucy»", "Microphone off. Click: turn it on and say “Hey Lucy”"));
         }
 
         // Never while paused or with the PC locked: nobody should give commands past the lock screen.

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.11.0
+
+- Lucy capisce la voce con un modello suo, NVIDIA Parakeet v3, al posto della dettatura di Windows. Gira tutto sul PC, conosce 25 lingue europee e non richiede componenti di Windows. Lo scarica alla prima apertura (670 MB); finché manca resta la dettatura di Windows.
+- «Ehi Lucy»: la chiami per nome, anche con la richiesta nella stessa frase («Ehi Lucy, che ore sono?»). Alla prima apertura chiede se può restare in ascolto. Senza il tuo «Sì» il microfono si accende solo con Ctrl + Alt + V.
+- Accanto al personaggio c’è l’icona del microfono: barrata quando è spento, accesa quando aspetta il nome, dorata mentre registra una richiesta. Un clic lo spegne e lo riaccende.
+- L’audio resta in memoria solo mentre qualcuno parla, non viene salvato né inviato. In pausa e con il PC bloccato il microfono è spento.
+
 ## 1.9.2
 
 - La chat si apre attaccata al personaggio, non più dal lato opposto dello schermo. Trascinando la chat o il personaggio si spostano insieme, e Lucy ricorda il posto anche dopo il riavvio.
