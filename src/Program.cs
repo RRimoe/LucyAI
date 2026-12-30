@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("1.9.1.0")]
-[assembly: AssemblyInformationalVersion("1.9.1")]
+[assembly: AssemblyVersion("1.9.2.0")]
+[assembly: AssemblyInformationalVersion("1.9.2")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -32,6 +32,8 @@ namespace LucyAI
         // 0.7.1: the written chat (Ctrl + Alt + C). While the last request was typed, Lucy answers
         // in writing only, because the user may be somewhere they cannot listen or speak.
         private readonly ChatBox chat = new ChatBox();
+        private readonly Perch perch; // 1.9.2: where the character and the chat are, together.
+        private readonly MenuHost menuHost = new MenuHost();
         private Forms.MenuItem chatItem;
         private bool typed;
         private readonly Voice voice;
@@ -193,6 +195,7 @@ namespace LucyAI
             settings.WebSearch = false;
             voice.Duplex = settings.Duplex;
             top = settings.TopRight;
+            perch = new Perch(overlay, chat, top, settings.Place);
             mode = Actions.ParseMode(settings.Mode) ?? Mode.Guide;
             ModeChanged += delegate { Persist(); };
             source = HwndSource.FromHwnd(overlay.Handle);
@@ -204,6 +207,9 @@ namespace LucyAI
             canStop = Native.RegisterHotKey(overlay.Handle, StopKey, CtrlAltNoRepeat, 'X');
             canChat = Native.RegisterHotKey(overlay.Handle, ChatKey, CtrlAltNoRepeat, 'C');
             chat.Sent += OnTyped;
+            perch.Moved += delegate { Persist(); };
+            overlay.Clicked += delegate { ToggleChat(); };
+            overlay.MenuAsked += delegate { dispatcher.BeginInvoke(new Action(ShowMenu)); };
             // chat UI (1.0): the Stop button of the task strip and the mode chip.
             chat.Stop += delegate { KillSwitch(); chat.Add(false, Lang.T("Mi sono fermata.", "I stopped.")); };
             chat.ModeClicked += delegate { SetMode(mode == Mode.Guide ? Mode.Act : mode == Mode.Act ? Mode.Observe : Mode.Guide, false); };
@@ -226,7 +232,7 @@ namespace LucyAI
             corner = new Forms.MenuItem("", delegate(object sender, EventArgs e) {
                 top = !top;
                 ((Forms.MenuItem)sender).Checked = top;
-                overlay.Dock(session.Window, top);
+                perch.Reset(top);
                 Persist();
             });
             stopItem = new Forms.MenuItem("", delegate { KillSwitch(); });
@@ -243,7 +249,7 @@ namespace LucyAI
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             modelsItem = new Forms.MenuItem("", delegate { OpenModels(false); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   1.9.1") { Enabled = false },
+                new Forms.MenuItem("LucyAI   ·   1.9.2") { Enabled = false },
                 new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), FactsItem() /* 1.2 memory */, stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem, new Forms.MenuItem("-"), TerminalItem() }), // 1.2 files: terminal switch
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), modelsItem, BrainMenu(), SuggestMenu(), WebMenu() /* 1.2 web */,
@@ -300,6 +306,7 @@ namespace LucyAI
             if (!settings.Mute) settings.Voice = voice.Speaker;
             settings.Duplex = voice.Duplex;
             settings.TopRight = top;
+            settings.Place = perch.Home;
             settings.Mode = Actions.Key(mode);
             settings.FirstRunDone = true;
             settings.Save();
@@ -364,9 +371,8 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  1.9.1", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
-                canChat ? Lang.T("Premi Ctrl + Alt + C per scrivermi.", "Press Ctrl + Alt + C to chat.")
-                        : Lang.T("Apri la chat dal menu vicino all’orologio.", "Open chat from the tray menu."),
+            overlay.Message("LUCYAI  /  1.9.2", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+                Lang.T("Cliccami per scrivermi, clic destro per il menu.", "Click me to chat, right-click for the menu."),
                 Lang.T("Prova «Cosa puoi fare?»", "Try “What can you do?”"), 9);
         }
 
@@ -429,7 +435,7 @@ namespace LucyAI
             app = Desktop.AppName(hwnd);
             memoryWatch.Switched(hwnd);
             overlay.Update(app, false);
-            overlay.Dock(hwnd, top);
+            perch.Follow(hwnd);
         }
 
         private void Resume()
@@ -508,6 +514,7 @@ namespace LucyAI
             DropServerQuestion();
             CancelServers();
             executor.Abort();
+            overlay.Through(false); // An aborted action never reports back.
             DropPending();
             told = null;
             DropTaskQuestion();
@@ -603,6 +610,20 @@ namespace LucyAI
             if (!TryWriter(heard, false) && !TryMail(heard, false) && !TryLearn(heard, false) && !TryServers(heard, false)) Heard(heard);
         }
 
+        // Right click on the character: the same menu as the tray icon.
+        internal void ShowMenu()
+        {
+            if (!disposed) menuHost.Open(tray.ContextMenu, Forms.Cursor.Position);
+        }
+
+        internal string Spot { get { return Side.Text(perch.Body.Location); } }
+
+        // The character takes clicks: those are not clicks in the window below it.
+        private static bool OnLucy(System.Drawing.Point point)
+        {
+            return Desktop.ProcessId(Input.RootAt(point.X, point.Y)) == Input.Self;
+        }
+
         // --- 0.7.1 written chat ----------------------------------------------------------------
 
         private void ToggleChat()
@@ -615,7 +636,7 @@ namespace LucyAI
         {
             if (disposed) return;
             Sync(false); // The window the user was in stays the one Lucy helps with.
-            chat.Open(session.Window);
+            chat.Open();
             if (!Routing) WarmBrain(); // The rule-first path loads the planner only on demand.
         }
 
@@ -1027,6 +1048,7 @@ namespace LucyAI
             var hwnd = Native.GetForegroundWindow();
             if (Desktop.ProcessId(hwnd) != recordPid) return; // Clicks elsewhere are not part of it.
             var cursor = Forms.Cursor.Position;
+            if (OnLucy(cursor)) return;
             var view = recordView;
             Element hit = null;
             if (view != null && view.Window == hwnd)
@@ -1980,8 +2002,10 @@ namespace LucyAI
             // The chat box must not sit over what Lucy is about to press.
             bool chatShown = chat.IsVisible;
             if (chatShown) chat.Hide();
+            overlay.Through(true);
             executor.Run(plan, delegate(string report) {
                 if (disposed) return;
+                if (!executor.Busy) overlay.Through(false);
                 string outcome = executor.Outcome ?? "";
                 if (chatShown) chat.ShowQuietly();
                 seen = null; // The action probably changed the window.
@@ -2010,7 +2034,8 @@ namespace LucyAI
             if (after != null) after(text);
             chat.Thinking(false); // chat UI
             chat.Add(false, text);
-            overlay.Message("LUCY", app, text, typed && chat.IsVisible ? Lang.T("Chat scritta", "Written chat") : Lang.T("Voce locale", "Offline speech"), 7);
+            if (typed && chat.IsVisible) overlay.Clear(); // 1.9.2: the chat is right there, no need to say it twice.
+            else overlay.Message("LUCY", app, text, Lang.T("Voce locale", "Offline speech"), 7);
             if (!typed || !chat.IsVisible) voice.Speak(text, true);
         }
 
@@ -2277,7 +2302,7 @@ namespace LucyAI
             }
             var position = Forms.Cursor.Position;
             short state = Native.GetAsyncKeyState(PrimaryButton());
-            if (!watch.Step((state & 0x8000) != 0, (state & 1) != 0, new Point(position.X, position.Y))) return;
+            if (!watch.Step((state & 0x8000) != 0, (state & 1) != 0, new Point(position.X, position.Y)) || OnLucy(position)) return;
             string name = guideName;
             var waiting = guideDone;
             guideDone = null;
@@ -2402,7 +2427,10 @@ namespace LucyAI
             overlay.Message(Lang.T("LEGGO", "READING"), app,
                 kind == "see" ? Lang.T("Guardo…", "Looking…") : Lang.T("Leggo lo schermo…", "Reading the screen…"),
                 Lang.T("Testo letto sul PC, mai salvato", "Read on this PC, never saved"), 10);
-            var hidden = new List<System.Drawing.Rectangle> { Capture.WindowRect(overlay.Handle) };
+            var hidden = new List<System.Drawing.Rectangle> {
+                Capture.WindowRect(overlay.Handle), Capture.WindowRect(overlay.SpeechHandle),
+                Capture.WindowRect(new WindowInteropHelper(chat).Handle)
+            };
             string lang = Lang.T("it", "en");
             var request = session.Next();
             var timeout = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
@@ -3776,6 +3804,7 @@ namespace LucyAI
             tray.Icon.Dispose();
             tray.ContextMenu.Dispose();
             tray.Dispose();
+            menuHost.Dispose();
             chat.Quitting = true;
             chat.Close();
             overlay.Close();

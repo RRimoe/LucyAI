@@ -65,11 +65,12 @@ namespace LucyAI
                 check(Settings.Load(path).Mode == Settings.Guide, "settings: missing file");
                 var saved = Settings.Defaults("it");
                 saved.TopRight = true;
+                saved.Place = "-1200,340";
                 check(saved.Save(path), "settings: save creates the folder");
                 saved.Mode = Settings.Act;
                 check(saved.Save(path), "settings: save replaces");
                 var loaded = Settings.Load(path);
-                check(loaded.TopRight && loaded.Mode == Settings.Act && loaded.Language == "it", "settings: load saved");
+                check(loaded.TopRight && loaded.Place == "-1200,340" && Settings.Parse("{\"place\":\"9,x\"}").Place == "" && loaded.Mode == Settings.Act && loaded.Language == "it", "settings: load saved");
                 check(Directory.GetFiles(Path.GetDirectoryName(path)).Length == 1, "settings: no temporary files left");
                 File.WriteAllText(path, "{\"mode\":");
                 check(Settings.Load(path).Mode == Settings.Guide, "settings: corrupt file");
