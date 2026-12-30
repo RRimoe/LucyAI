@@ -551,8 +551,8 @@ namespace LucyAI
         private const string MailVerb = @"(?:scrivi|scrivimi|scrivere|prepara|preparami|componi|componimi|redigi|fai|fammi|crea|creami|manda|mandami|invia|write|draft|compose|prepare|make|send)";
         internal const string Languages = "inglese|italiano|francese|spagnolo|tedesco|portoghese|english|italian|french|spanish|german|portuguese";
         private const string InLanguage = "(?: (?:in|en) (?:" + Languages + "))?";
-        private const string Tail = @"(?:per|che|dicendo|dicendogli|dicendole|dicendo loro|in cui|con|su|sul|sulla|sullo|riguardo|circa|chiedendo|chiedendogli|chiedendole|e digli|e dille|e chiedi|" +
-                                    @"about|saying|telling|that|to|regarding|with|asking|and tell|and ask|on)";
+        private const string Tail = @"(?:per|che|scrivendo che|scrivendo|scrivendogli|scrivendole|dicendo|dicendogli|dicendole|dicendo loro|in cui|con|su|sul|sulla|sullo|riguardo|circa|chiedendo|chiedendogli|chiedendole|e digli|e dille|e chiedi|" +
+                                    @"about|saying|writing that|writing|telling|that|to|regarding|with|asking|and tell|and ask|on)";
         // "per dire che…" is the message, not a recipient called "dire".
         private const string Recipient = @"(?<to>(?!(?:dir|dire|dirgli|dirle|digli|dille|chieder\w*|chiedi\w*|avvisar\w*|informar\w*|ricordar\w*|comunicar\w*|ringraziar\w*|invitar\w*|confermar\w*|" +
                                          @"tell|say|ask|let|remind|thank|invite|confirm|inform)\b).+?)";

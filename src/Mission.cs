@@ -27,6 +27,8 @@ namespace LucyAI
         internal string StepControl = ""; // Its control name, kept for a saved procedure (0.7).
         internal readonly List<string> Controls = new List<string>();
         internal string App = "";
+        internal bool Far; // 1.10: what the task looks for is not in view: read the rest of the page too.
+        internal string MailText, MailSubject; // 1.10: the mail written for this task, waiting for its fields.
         // 1.0: after "apri Excel" (or a switch) the task follows the app it opened, until Until.
         internal string ExpectApp;      // The name that was opened; null when no app change is expected.
         internal uint ExpectPid;        // A switch knows the exact process.
@@ -102,7 +104,8 @@ namespace LucyAI
             var view = new StringBuilder();
             view.Append(snapshot.Window).Append('\n').Append(title).Append('\n').Append(snapshot.Focused);
             foreach (var element in snapshot.Elements)
-                view.Append('\n').Append(element.Kind).Append(' ').Append(element.Name).Append(element.Enabled ? " " : " off ").Append(element.Bounds.ToString(CultureInfo.InvariantCulture));
+                if (!element.Far)
+                    view.Append('\n').Append(element.Kind).Append(' ').Append(element.Name).Append(element.Enabled ? " " : " off ").Append(element.Bounds.ToString(CultureInfo.InvariantCulture));
             return view.ToString();
         }
 
@@ -181,14 +184,17 @@ namespace LucyAI
         }
 
         // The request for the model: the usual payload plus goal, history and step (mission mode).
-        internal string Payload(string words, string app, Snapshot snapshot, int budget)
+        // goal and history: what is left when the first parts are already done (Places); null for all of it.
+        internal string Payload(string words, string app, Snapshot snapshot, int budget, string goal = null, List<string> history = null)
         {
+            goal = goal ?? Goal;
+            history = history ?? History;
             var extra = new StringBuilder();
-            extra.Append(",\"goal\":").Append(Json.Quote(Goal)).Append(",\"history\":[");
-            for (int i = 0; i < History.Count; i++)
+            extra.Append(",\"goal\":").Append(Json.Quote(goal)).Append(",\"history\":[");
+            for (int i = 0; i < history.Count; i++)
             {
                 if (i > 0) extra.Append(',');
-                extra.Append(Json.Quote(History[i]));
+                extra.Append(Json.Quote(history[i]));
             }
             extra.Append(']');
             // 1.0: which control has the keyboard focus, so the model knows where typing goes.
@@ -197,8 +203,8 @@ namespace LucyAI
             if (Stuck) extra.Append(",\"stuck\":true"); // 1.1 brain
             extra.Append(",\"step\":").Append(Math.Min(Number, MaxSteps)).Append('}');
             // 1.0.1 speed: the controls that matter for the goal first, at most MissionElements of them.
-            var context = new StringBuilder(Goal).Append(' ').Append(words ?? "");
-            foreach (string step in History) context.Append(' ').Append(step);
+            var context = new StringBuilder(goal).Append(' ').Append(words ?? "");
+            foreach (string step in history) context.Append(' ').Append(step);
             string body = Perception.Payload(words, app, snapshot, Math.Max(1000, budget - extra.Length),
                                              context.ToString(), Perception.MissionElements);
             return body.Substring(0, body.Length - 1) + extra;

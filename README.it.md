@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, una gattina con una stellina"></p>
 
-[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.9.2
+[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.10.0
 
 # LucyAI
 
@@ -29,6 +29,7 @@ L’installer include MiniLM. Lucy resta nel menu Start e si rimuove da **Impost
 | Bozza di mail in background | «Scrivi una mail a Mario per dirgli che la riunione passa a venerdì» |
 | Excel in background | «Nel file spese aggiungi una tabella con affitto 800, luce 60» · «Crea un file excel budget con colonne data, voce, importo» |
 | Stato dei lavori | «Cosa stai facendo?» · «A che punto sei?» · «Annulla il lavoro in background» |
+| Siti e pagine nel browser | «Vai su Gmail e scrivi una mail che dice che torno lunedì» · «Da Chrome apri Claude e vai nel progetto Argos» |
 | Promemoria e programmazioni | «Ricordami tra 20 minuti di scolare la pasta» · «Ogni giorno alle 9 apri Outlook» · «Quali promemoria ho?» · «Cancella il promemoria 2» |
 | Memoria | «Cosa diceva l’errore?» · «Cosa ho fatto negli ultimi 10 minuti?» · «Torna alla finestra di prima» |
 | Perché l’ha fatto? | «Perché hai fatto così?» · «Perché hai cliccato Salva?» · «Cosa hai fatto prima?» |

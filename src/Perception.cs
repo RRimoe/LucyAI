@@ -16,6 +16,7 @@ namespace LucyAI
         internal ControlType Type;
         internal Rect Bounds;
         internal bool Enabled;
+        internal bool Far; // 1.10: further down in the page, only when asked for (Capture's far).
         internal AutomationElement Ref; // Only touch on an MTA worker: providers can block.
     }
 
@@ -59,7 +60,7 @@ namespace LucyAI
 
     internal static class Perception
     {
-        internal const int Limit = 400, BudgetMs = 1500;
+        internal const int Limit = 1500, BudgetMs = 1500;
         internal const double Lifetime = 3;
 
         private static readonly ControlType[] Kinds = {
@@ -87,7 +88,7 @@ namespace LucyAI
         }
 
         // UI Automation provider calls can block. Only call this on an MTA worker.
-        internal static Snapshot Capture(IntPtr window, uint pid, long epoch)
+        internal static Snapshot Capture(IntPtr window, uint pid, long epoch, bool far = false)
         {
             var clock = Stopwatch.StartNew();
             var root = AutomationElement.FromHandle(window);
@@ -98,8 +99,9 @@ namespace LucyAI
             var types = new System.Windows.Automation.Condition[Kinds.Length];
             for (int i = 0; i < Kinds.Length; i++)
                 types[i] = new PropertyCondition(AutomationElement.ControlTypeProperty, Kinds[i]);
-            var filter = new AndCondition(new OrCondition(types),
-                new PropertyCondition(AutomationElement.IsOffscreenProperty, false));
+            // far: also what a long page shows only after scrolling.
+            System.Windows.Automation.Condition filter = new OrCondition(types);
+            if (!far) filter = new AndCondition(filter, new PropertyCondition(AutomationElement.IsOffscreenProperty, false));
             // One cross-process search returns every match with its properties already cached.
             AutomationElementCollection found;
             using (request.Activate()) found = root.FindAll(TreeScope.Descendants, filter);
@@ -140,7 +142,7 @@ namespace LucyAI
                 catch (ElementNotAvailableException) { }
                 catch (InvalidOperationException) { }
             }
-            var snapshot = Build(window, epoch, raws, Limit);
+            var snapshot = Build(window, epoch, raws, Limit, far);
             snapshot.Truncated |= truncated;
             snapshot.Focused = Focused(window, pid);
             return snapshot;
@@ -168,7 +170,7 @@ namespace LucyAI
 
         // Privacy filter: command labels as in inspection; list and tree items only when named and
         // not value-bearing (editable cells and fields never contribute text).
-        internal static Snapshot Build(IntPtr window, long epoch, IEnumerable<Raw> raws, int limit)
+        internal static Snapshot Build(IntPtr window, long epoch, IEnumerable<Raw> raws, int limit, bool far = false)
         {
             var snapshot = new Snapshot { Window = window, Epoch = epoch, Taken = DateTime.UtcNow };
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -176,7 +178,7 @@ namespace LucyAI
             {
                 if (raw == null) continue;
                 string kind = Kind(raw.Type);
-                if (kind == null || raw.Password || raw.Offscreen || raw.Bounds.IsEmpty ||
+                if (kind == null || raw.Password || (raw.Offscreen && !far) || raw.Bounds.IsEmpty ||
                     raw.Bounds.Width < 2 || raw.Bounds.Height < 2) continue;
                 string name = kind == "listitem" || kind == "treeitem" ?
                     (raw.HasValue ? "" : Target.Clean(raw.Name)) :
@@ -188,7 +190,7 @@ namespace LucyAI
                 if (snapshot.Elements.Count >= limit) { snapshot.Truncated = true; break; }
                 snapshot.Elements.Add(new Element {
                     Id = "e" + (snapshot.Elements.Count + 1), Kind = kind, Name = name, Type = raw.Type,
-                    Bounds = raw.Bounds, Enabled = raw.Enabled, Ref = raw.Ref
+                    Bounds = raw.Bounds, Enabled = raw.Enabled, Far = raw.Offscreen, Ref = raw.Ref
                 });
             }
             return snapshot;

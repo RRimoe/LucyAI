@@ -188,7 +188,7 @@ namespace LucyAI
     // 1.0 "hands": typing text. Pure helpers, so they can be tested without a desktop.
     internal static class Typing
     {
-        internal const int MaxText = 500, Chunk = 32, MaxApp = 60, MaxFocused = 120;
+        internal const int MaxText = 500, MaxMail = 4000, Chunk = 32, MaxApp = 60, MaxFocused = 120;
 
         // "nomi\tcose\n" -> "nomi", Tab, "cose", Enter. CR LF is one Enter; other control
         // characters are dropped; text comes in chunks of at most Chunk UTF-16 units, never
