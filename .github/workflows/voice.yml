@@ -40,6 +40,18 @@ jobs:
                   if count == 300: break
       - run: bin\Tests.exe --ears "%RUNNER_TEMP%\voce è" "%RUNNER_TEMP%\fleurs"
         shell: cmd
+  icon:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build LucyAI.csproj -c Release --nologo -v quiet
+      - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
       - run: bin\Tests.exe --mic "%RUNNER_TEMP%\mic"
         shell: cmd
       - shell: pwsh

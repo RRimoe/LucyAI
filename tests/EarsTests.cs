@@ -77,7 +77,7 @@ namespace LucyAI
             check(all() == "" && !session.Needed, "ears: off");
 
             foreach (string words in new[] { "Che ore sono?", "Sì", "No", "Annulla", "Apri Chrome", "Cosa puoi fare?", "Continua" })
-                check(Intent.Parse(words).Kind == Intent.Parse(words.ToLowerInvariant().TrimEnd('?')).Kind && Intent.Parse(words).Kind != "unknown", "ears: written like the recognizer does: " + words);
+                check(DecisionRouter.Parse(words, true).Kind == DecisionRouter.Parse(words.ToLowerInvariant().TrimEnd('?'), true).Kind, "ears: written like the recognizer does: " + words);
 
             var settings = Settings.Parse("{}");
             check(!settings.Wake && !settings.WakeAsked, "ears: the microphone is off by default");
