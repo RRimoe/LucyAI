@@ -73,6 +73,15 @@
             Fill="#FFDA73" Stroke="#674991" StrokeThickness="1.6" StrokeLineJoin="Round"/>
     </Canvas>
   </Canvas>
+  <!-- 1.11: the microphone. Slashed when off, aqua while waiting for the name, gold while recording a request. -->
+  <Grid x:Name="Mic" Width="30" Height="30" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,2,33" Cursor="Hand">
+    <Ellipse x:Name="MicDisc" Fill="#F224203C" Stroke="#8976BF" StrokeThickness="1.2"/>
+    <Canvas Width="16" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <Path x:Name="MicShape" Data="M5,3.5 A3,3 0 0 1 11,3.5 L11,8 A3,3 0 0 1 5,8 Z M2.5,8 A5.5,5.5 0 0 0 13.5,8 M8,13.5 L8,16.5 M5,16.5 L11,16.5"
+            Stroke="#A79FC4" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+      <Path x:Name="MicSlash" Data="M1.5,1.5 L14.5,16.5" Stroke="#FF8A9B" StrokeThickness="2.2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+    </Canvas>
+  </Grid>
   <Border x:Name="Badge" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,3"
           Width="124" Background="#F224203C" CornerRadius="14" Padding="10,5" BorderThickness="1" BorderBrush="#8976BF">
     <DockPanel>

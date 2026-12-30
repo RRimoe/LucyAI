@@ -1,0 +1,61 @@
+name: LucyAI Voice
+# Speech recognition and «Ehi Lucy» with the real models (670 MB) on real Italian speakers, only when their code changes.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['src/Ears*.cs', 'src/WakeWord.cs', 'src/Microphone.cs', 'tests/EarsTests.cs', 'tests/voice/**', 'resources/ears.zip', '.github/workflows/voice.yml']
+permissions:
+  contents: read
+concurrency:
+  group: voice-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build LucyAI.csproj -c Release --nologo -v quiet
+      - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
+      # FLEURS (Google, CC-BY-4.0): the first 300 test clips, a third for each machine.
+      - name: Italian speakers
+        shell: python
+        run: |
+          import os, tarfile, urllib.request
+          base = 'https://huggingface.co/datasets/google/fleurs/resolve/main/data/it_it/'
+          out = os.path.join(os.environ['RUNNER_TEMP'], 'fleurs')
+          os.makedirs(out)
+          urllib.request.urlretrieve(base + 'test.tsv', os.path.join(out, 'test.tsv'))
+          count = 0
+          with urllib.request.urlopen(base + 'audio/test.tar.gz') as web, tarfile.open(fileobj=web, mode='r|gz') as tar:
+              for member in tar:
+                  if not member.isfile() or not member.name.endswith('.wav'): continue
+                  count += 1
+                  if (count - 1) // 100 != ${{ matrix.part }}: continue
+                  with open(os.path.join(out, os.path.basename(member.name)), 'wb') as f: f.write(tar.extractfile(member).read())
+                  if count == 100 * (${{ matrix.part }} + 1): break
+      - run: bin\Tests.exe --ears "%RUNNER_TEMP%\voce è" "%RUNNER_TEMP%\fleurs"
+        shell: cmd
+  icon:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build LucyAI.csproj -c Release --nologo -v quiet
+      - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
+      - run: bin\Tests.exe --mic "%RUNNER_TEMP%\mic"
+        shell: cmd

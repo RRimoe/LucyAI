@@ -124,8 +124,9 @@ namespace LucyAI
 
         public void Dispose()
         {
-            disposed = true;
             Stop();
+            disposed = true;
+            if (ears != null) ears.Dispose();
         }
     }
 }

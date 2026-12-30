@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, una gattina con una stellina"></p>
 
-[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.10.0
+[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.11.0
 
 # LucyAI
 
@@ -18,6 +18,8 @@ L’installer include MiniLM. Lucy resta nel menu Start e si rimuove da **Impost
 
 | Per fare questo | Di’ o premi |
 | --- | --- |
+| Parlare a Lucy | «Ehi Lucy, che ore sono?» oppure **Ctrl + Alt + V** |
+| Spegnere o accendere il microfono | clic sull’icona del microfono accanto a Lucy |
 | Scrivere a Lucy | **Ctrl + Alt + C**, scrivi, Invio (↑ richiama i messaggi precedenti, Esc chiude) |
 | Che controllo è? | **Ctrl + Alt + L** · «Che cosa sto indicando?» |
 | In che app sono? | «Dove sono?» · «Che programma ho aperto?» |
@@ -46,7 +48,7 @@ L’installer include MiniLM. Lucy resta nel menu Start e si rimuove da **Impost
 
 ## Modalità e dati
 
-Lucy parte in **Guidami**. **Osserva** descrive le azioni. **Agisci** permette di eseguirle, con conferma per quelle delicate. **Ctrl + Alt + X** interrompe il compito. Il riconoscimento vocale e l’OCR usano Windows. Le stime MiniLM sono sperimentali e non eseguono azioni. I modelli aggiuntivi operano solo in locale. Le normali ricerche web aprono il browser. Modelli remoti, visione generativa, duplex e voci neurali non sono incluse. Impostazioni e dati persistenti sono conservati nel profilo Windows.
+Lucy parte in **Guidami**. **Osserva** descrive le azioni. **Agisci** permette di eseguirle, con conferma per quelle delicate. **Ctrl + Alt + X** interrompe il compito. Il riconoscimento vocale usa Parakeet sul PC (670 MB, scaricato alla prima apertura) o, finché manca, Windows. «Ehi Lucy» tiene il microfono in ascolto solo se lo accetti: l’audio non viene salvato né inviato. L’OCR usa Windows. Le stime MiniLM sono sperimentali e non eseguono azioni. I modelli aggiuntivi operano solo in locale. Le normali ricerche web aprono il browser. Modelli remoti, visione generativa, duplex e voci neurali non sono incluse. Impostazioni e dati persistenti sono conservati nel profilo Windows.
 
 ## Collegare altri server MCP
 

@@ -11,9 +11,9 @@ namespace LucyAI
 {
     internal sealed class ModelsWindow : Window
     {
-        private readonly TextBlock status, note, stepsNote;
+        private readonly TextBlock status, note, stepsNote, speechNote;
         private readonly ProgressBar bar;
-        private readonly Button verify, add, addSteps, cancel;
+        private readonly Button verify, add, addSteps, addSpeech, cancel;
         private CancellationTokenSource active;
         private readonly Action refresh;
         private bool closing;
@@ -22,7 +22,7 @@ namespace LucyAI
         internal static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(184, 197, 224));
         private static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(34, 39, 68));
 
-        internal const int Commands = 0, Talk = 1, Steps = 2;
+        internal const int Commands = 0, Talk = 1, Steps = 2, Speech = 3;
 
         internal ModelsWindow(Action refreshMenu)
         {
@@ -44,6 +44,10 @@ namespace LucyAI
             basic.Children.Add(Label(Lang.T("MiniLM   ·   Comandi", "MiniLM   ·   Commands"), 16, Mint));
             basic.Children.Add(status = Label("", 13, White));
             basic.Children.Add(verify = ButtonFor("", () => Begin(Commands)));
+            var speech = Card(body);
+            speech.Children.Add(Label(Lang.T("Voce", "Voice"), 16, Mint));
+            speech.Children.Add(speechNote = Label("", 13, White));
+            speech.Children.Add(addSpeech = ButtonFor(Lang.T("Scarica Parakeet", "Download Parakeet"), () => Begin(Speech)));
             var steps = Card(body);
             steps.Children.Add(Label(Lang.T("Modello decisionale", "Decision model"), 16, Mint));
             steps.Children.Add(stepsNote = Label("", 13, White));
@@ -87,6 +91,11 @@ namespace LucyAI
             bool installed = OnnxDecisionEngine.Installed(Voice.Root);
             bool configured = File.Exists(Path.Combine(Voice.Root, "models", "llm.json"));
             bool chooses = File.Exists(Path.Combine(Voice.Root, "models", NativeDecision.ConfigName));
+            bool hears = Ears.Installed(Voice.Root);
+            speechNote.Text = hears ? Lang.T("Attivo: capisce la tua voce sul PC. Non invia l’audio.", "On: it understands your voice on this PC. No audio is sent.") :
+                Lang.T("Consigliato · 670 MB da Hugging Face. Riconosce la voce sul PC, molto meglio della dettatura di Windows. Serve anche per «Ehi Lucy».",
+                       "Recommended · 670 MB from Hugging Face. Recognizes speech on this PC, much better than Windows dictation. Also needed for “Hey Lucy”.");
+            addSpeech.Visibility = hears ? Visibility.Collapsed : Visibility.Visible;
             stepsNote.Text = NativeDecision.Configured ? Lang.T("Attivo: sceglie i passi e i comandi da usare.", "On: it chooses the steps and the commands to use.") :
                 chooses ? Lang.T("Controlla il file models\\steps.json.", "Check models\\steps.json.") :
                 Lang.T("Consigliato · 1,11 GB da Hugging Face e GitHub. Capisce cosa serve per una richiesta e quale comando usare.",
@@ -100,18 +109,20 @@ namespace LucyAI
                 Lang.T("Facoltativo · 1,31 GB da Hugging Face e GitHub. Serve quando Lucy deve conversare o scrivere un testo.",
                        "Optional · 1.31 GB from Hugging Face and GitHub. Used when Lucy has to talk or write a text.");
             add.Visibility = configured ? Visibility.Collapsed : Visibility.Visible;
-            verify.IsEnabled = add.IsEnabled = addSteps.IsEnabled = active == null;
+            verify.IsEnabled = add.IsEnabled = addSteps.IsEnabled = addSpeech.IsEnabled = active == null;
             cancel.Visibility = bar.Visibility = active == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
+        // The last download stopped by itself, not because the user cancelled it.
+        internal bool Failed { get; private set; }
         internal bool Busy { get { return active != null; } }
 
         // done hears whether everything was installed, also when the window was closed meanwhile.
         internal async void Begin(int kind, Action<bool> done = null)
         {
             if (closing || active != null) return;
-            bool ready = false;
-            var target = kind == Talk ? note : kind == Steps ? stepsNote : status;
+            bool ready = Failed = false;
+            var target = kind == Talk ? note : kind == Steps ? stepsNote : kind == Speech ? speechNote : status;
             var operation = active = new CancellationTokenSource();
             UpdateState();
             bar.Value = 0;
@@ -120,7 +131,7 @@ namespace LucyAI
             var progress = new Progress<int>(n => {
                 if (active != operation || closing) return;
                 bar.Value = n;
-                target.Text = (kind == Talk ? "Qwen 3.5" : kind == Steps ? "d3-lite" : "MiniLM") + "   ·   " + n + "%";
+                target.Text = (kind == Talk ? "Qwen 3.5" : kind == Steps ? "d3-lite" : kind == Speech ? "Parakeet" : "MiniLM") + "   ·   " + n + "%";
             });
             try
             {
@@ -128,15 +139,18 @@ namespace LucyAI
                     Action<int> report = ((IProgress<int>)progress).Report;
                     if (kind == Talk) ModelStore.AddChat(Voice.Root, operation.Token, report);
                     else if (kind == Steps) ModelStore.AddSteps(Voice.Root, operation.Token, report);
+                    else if (kind == Speech) ModelStore.AddSpeech(Voice.Root, operation.Token, report);
                     else ModelStore.Prepare(Voice.Root, operation.Token, report);
                 });
                 ready = true;
                 message = kind == Talk ? Lang.T("Qwen configurato. Scrivimi in chat.", "Qwen configured. Send me a message.")
                     : kind == Steps ? Lang.T("Modello decisionale pronto. Chiedimi un’attività.", "Decision model ready. Give me a task.")
+                    : kind == Speech ? Lang.T("Voce pronta. Premi Ctrl + Alt + V e parla.", "Voice ready. Press Ctrl + Alt + V and speak.")
                                : Lang.T("MiniLM verificato e pronto.", "MiniLM verified and ready.");
             }
             catch (Exception ex)
             {
+                Failed = !operation.IsCancellationRequested;
                 if (operation.IsCancellationRequested) message = Lang.T("Download annullato.", "Download cancelled.");
                 else if (ex is WebException) message = Lang.T("Download interrotto. Verifica la rete e riprova.", "Download interrupted. Check the network and retry.");
                 else if (ex is DllNotFoundException) message = Lang.T("Modulo non disponibile. Chiedi all’IT di verificare le DLL e Visual C++ x64.",

@@ -30,7 +30,7 @@ namespace LucyAI
             request.Method = method;
             request.AllowAutoRedirect = false;
             request.Accept = "application/json, text/event-stream";
-            request.UserAgent = "LucyAI/1.10.0";
+            request.UserAgent = "LucyAI/1.11.0";
             foreach (var header in secrets) request.Headers[header.Key] = header.Value;
             if (version != null) request.Headers["MCP-Protocol-Version"] = version;
             if (session != null) request.Headers["Mcp-Session-Id"] = session;

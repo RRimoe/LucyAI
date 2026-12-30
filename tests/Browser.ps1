@@ -69,7 +69,7 @@ setTimeout(function () {
     [IO.File]::WriteAllText("$data\Bookmarks", (@{ version = 1; roots = @{ bookmark_bar = @{ children = $marks; name = 'bar'; type = 'folder' }; other = $empty; synced = $empty } } | ConvertTo-Json -Depth 8))
     [IO.File]::WriteAllText("$data\Preferences", (@{ bookmark_bar = @{ show_on_all_tabs = $true }; browser = @{ has_seen_welcome_page = $true } } | ConvertTo-Json -Depth 8))
     New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
-    [IO.File]::WriteAllText($settings, '{"language":"it","mode":"act","mute":true,"firstRunDone":true}')
+    [IO.File]::WriteAllText($settings, '{"language":"it","mode":"act","mute":true,"firstRunDone":true,"speechOffered":true,"wakeAsked":true}')
 
     function Open-Chrome([string] $url, [string] $who = 'profile') { Start-Process $chrome "--user-data-dir=`"$temp\$who`" --no-first-run --no-default-browser-check --disable-sync --lang=it --start-maximized `"$url`"" }
     Open-Chrome $start

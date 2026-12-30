@@ -73,7 +73,7 @@ namespace LucyAI
         internal IntPtr SpeechHandle { get { return speech.Handle; } }
 
         // The user pressed the character, moved it, let it go; a click without moving; a right click.
-        internal event Action Grabbed, Dragged, Dropped, Clicked, MenuAsked;
+        internal event Action Grabbed, Dragged, Dropped, Clicked, MenuAsked, MicClicked;
 
         internal Overlay()
         {
@@ -180,7 +180,29 @@ namespace LucyAI
                 pressed = false;
                 Raise(Dropped);
             };
+            var mic = (Grid)root.FindName("Mic");
+            bool micDown = false;
+            mic.MouseLeftButtonDown += (sender, e) => { micDown = true; e.Handled = true; }; // Not a click on the character.
+            mic.MouseLeave += delegate { micDown = false; };
+            mic.MouseLeftButtonUp += (sender, e) => {
+                if (pressed) return; // The end of a drag.
+                e.Handled = true;
+                if (micDown) Raise(MicClicked);
+                micDown = false;
+            };
             panel.MouseRightButtonUp += delegate { if (!pressed) Raise(MenuAsked); };
+        }
+
+        // on: the microphone is really open. hearing: a request is being recorded.
+        internal void Mic(bool on, bool hearing, string tip)
+        {
+            var ink = new SolidColorBrush(hearing ? Color.FromRgb(36, 32, 60) : on ? Color.FromRgb(129, 255, 237) : Color.FromRgb(167, 159, 196));
+            var shape = (System.Windows.Shapes.Path)root.FindName("MicShape");
+            shape.Stroke = ink;
+            shape.Fill = on || hearing ? ink : Brushes.Transparent;
+            ((Ellipse)root.FindName("MicDisc")).Fill = hearing ? Brushes.Gold : new SolidColorBrush(Color.FromArgb(242, 36, 32, 60));
+            ((UIElement)root.FindName("MicSlash")).Visibility = on || hearing ? Visibility.Hidden : Visibility.Visible;
+            ((FrameworkElement)root.FindName("Mic")).ToolTip = tip;
         }
 
         private static void Raise(Action handler) { if (handler != null) handler(); }

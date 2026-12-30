@@ -1,0 +1,205 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace LucyAI
+{
+    // What the listening session needs from the speech models.
+    internal interface IEars : IDisposable
+    {
+        bool Voice(float[] chunk);      // Feeds the voice detector: is someone speaking now?
+        void OpenSpotter();             // A new phrase: the spotter forgets the previous one.
+        bool Spot(float[] samples);     // True when the spotter thinks it heard «Ehi Lucy».
+        void Warm();                    // Starts loading the recognizer, without waiting.
+        string Transcribe(float[] samples);
+        void Rest();                    // Frees the recognizer's memory.
+    }
+
+    // sherpa-onnx (Apache-2.0) through its C interface. Used only in Lucy's listening process, whose current folder is
+    // "models": the library opens files through the ANSI code page, so paths stay relative and work for any user name.
+    internal sealed class SherpaEars : IEars
+    {
+        internal const string Folder = "ears", Speech = "speech";
+        internal static readonly string[] SmallFiles = { "encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt", "vad.onnx" };
+        internal static readonly string[] SpeechFiles = { "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt" };
+        internal const int Rate = 16000;
+
+        // Spelled the way an English spotter hears the Italian phrase. Loose on purpose: WakeWord checks the words.
+        internal const string Keywords =
+            "▁HE Y ▁ LU C Y :2.0 #0.1\n▁HE Y ▁ LU CI E :2.0 #0.1\n▁A ▁ LU C Y :2.0 #0.1\n▁E Y ▁ LU C Y :2.0 #0.1\n" +
+            "▁HE Y ▁LO O SE Y :2.0 #0.1\n▁HE Y ▁ LU S Y :2.0 #0.1\n▁A Y ▁ LU C Y :2.0 #0.1\n";
+
+        private const string Dll = "sherpa-onnx-c-api";
+        private const DllImportSearchPath Where = DllImportSearchPath.AssemblyDirectory;
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern IntPtr SherpaOnnxCreateOfflineRecognizer(IntPtr config);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxDestroyOfflineRecognizer(IntPtr recognizer);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern IntPtr SherpaOnnxCreateOfflineStream(IntPtr recognizer);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxDestroyOfflineStream(IntPtr stream);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxAcceptWaveformOffline(IntPtr stream, int rate, float[] samples, int count);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxDecodeOfflineStream(IntPtr recognizer, IntPtr stream);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern IntPtr SherpaOnnxGetOfflineStreamResult(IntPtr stream);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxDestroyOfflineRecognizerResult(IntPtr result);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern IntPtr SherpaOnnxCreateKeywordSpotter(IntPtr config);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxDestroyKeywordSpotter(IntPtr spotter);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern IntPtr SherpaOnnxCreateKeywordStream(IntPtr spotter);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern int SherpaOnnxIsKeywordStreamReady(IntPtr spotter, IntPtr stream);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxDecodeKeywordStream(IntPtr spotter, IntPtr stream);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern IntPtr SherpaOnnxGetKeywordResult(IntPtr spotter, IntPtr stream);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxDestroyKeywordResult(IntPtr result);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxOnlineStreamAcceptWaveform(IntPtr stream, int rate, float[] samples, int count);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxDestroyOnlineStream(IntPtr stream);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern IntPtr SherpaOnnxCreateVoiceActivityDetector(IntPtr config, float seconds);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxDestroyVoiceActivityDetector(IntPtr detector);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxVoiceActivityDetectorAcceptWaveform(IntPtr detector, float[] samples, int count);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern int SherpaOnnxVoiceActivityDetectorDetected(IntPtr detector);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxVoiceActivityDetectorClear(IntPtr detector);
+
+        // A C structure of version 1.12.23, written field by field at the offsets of its header. Everything else is zero,
+        // which the library reads as "default". The library is pinned by hash, so the layout cannot drift.
+        private sealed class Block : IDisposable
+        {
+            internal readonly IntPtr Data;
+            private readonly List<IntPtr> texts = new List<IntPtr>();
+            internal Block(int size) { Data = Marshal.AllocHGlobal(size); Marshal.Copy(new byte[size], 0, Data, size); }
+            internal Block Int(int at, int value) { Marshal.WriteInt32(Data, at, value); return this; }
+            internal Block Real(int at, float value) { return Int(at, BitConverter.ToInt32(BitConverter.GetBytes(value), 0)); }
+            internal Block Text(int at, string value)
+            {
+                byte[] bytes = Encoding.UTF8.GetBytes(value + "\0");
+                IntPtr text = Marshal.AllocHGlobal(bytes.Length);
+                Marshal.Copy(bytes, 0, text, bytes.Length);
+                texts.Add(text);
+                Marshal.WriteIntPtr(Data, at, text);
+                return this;
+            }
+            public void Dispose() { foreach (var text in texts) Marshal.FreeHGlobal(text); Marshal.FreeHGlobal(Data); }
+        }
+
+        private readonly IntPtr detector, spotter;
+        private readonly int threads;
+        private IntPtr stream;
+        private System.Threading.Tasks.Task<IntPtr> recognizer;
+
+        internal SherpaEars()
+        {
+            if (IntPtr.Size != 8) throw new PlatformNotSupportedException();
+            // The library ends the process when a file is missing: say it properly instead.
+            foreach (string file in SmallFiles) if (!File.Exists(Folder + "/" + file)) throw new FileNotFoundException(file);
+            threads = Math.Max(1, Math.Min(4, Environment.ProcessorCount / 2));
+            using (var config = new Block(88).Text(0, Folder + "/vad.onnx").Real(8, .5f).Real(12, .25f).Real(16, .1f).Int(20, 512).Real(24, 60)
+                .Int(32, Rate).Int(36, 1).Text(40, "cpu"))
+                detector = SherpaOnnxCreateVoiceActivityDetector(config.Data, 5);
+            int length = Encoding.UTF8.GetByteCount(Keywords);
+            using (var config = new Block(184).Int(0, Rate).Int(4, 80).Text(8, Folder + "/encoder.onnx").Text(16, Folder + "/decoder.onnx")
+                .Text(24, Folder + "/joiner.onnx").Text(56, Folder + "/tokens.txt").Int(64, 1).Text(72, "cpu").Int(144, 4).Int(148, 1)
+                .Real(152, 1).Real(156, .25f).Text(168, Keywords).Int(176, length))
+                spotter = SherpaOnnxCreateKeywordSpotter(config.Data);
+            if (detector == IntPtr.Zero || spotter == IntPtr.Zero) throw new InvalidOperationException("sherpa-onnx");
+        }
+
+        public bool Voice(float[] chunk)
+        {
+            SherpaOnnxVoiceActivityDetectorAcceptWaveform(detector, chunk, chunk.Length);
+            bool speaking = SherpaOnnxVoiceActivityDetectorDetected(detector) != 0;
+            if (!speaking) SherpaOnnxVoiceActivityDetectorClear(detector); // The session keeps its own audio.
+            return speaking;
+        }
+
+        public void OpenSpotter()
+        {
+            if (stream != IntPtr.Zero) SherpaOnnxDestroyOnlineStream(stream);
+            stream = SherpaOnnxCreateKeywordStream(spotter);
+        }
+
+        public bool Spot(float[] samples)
+        {
+            if (stream == IntPtr.Zero) OpenSpotter();
+            SherpaOnnxOnlineStreamAcceptWaveform(stream, Rate, samples, samples.Length);
+            while (SherpaOnnxIsKeywordStreamReady(spotter, stream) != 0)
+            {
+                SherpaOnnxDecodeKeywordStream(spotter, stream);
+                IntPtr result = SherpaOnnxGetKeywordResult(spotter, stream);
+                if (result == IntPtr.Zero) continue;
+                bool found = Utf8(Marshal.ReadIntPtr(result)).Length > 0;
+                SherpaOnnxDestroyKeywordResult(result);
+                if (found) return true;
+            }
+            return false;
+        }
+
+        public void Warm()
+        {
+            if (recognizer != null && !recognizer.IsFaulted) return;
+            recognizer = System.Threading.Tasks.Task.Run(() => {
+                foreach (string file in SpeechFiles) if (!File.Exists(Speech + "/" + file)) throw new FileNotFoundException(file);
+                using (var config = new Block(464).Int(0, Rate).Int(4, 80).Text(8, Speech + "/encoder.int8.onnx").Text(16, Speech + "/decoder.int8.onnx")
+                    .Text(24, Speech + "/joiner.int8.onnx").Text(96, Speech + "/tokens.txt").Int(104, threads).Text(112, "cpu")
+                    .Text(120, "nemo_transducer").Text(384, "greedy_search").Int(392, 4))
+                {
+                    IntPtr made = SherpaOnnxCreateOfflineRecognizer(config.Data);
+                    if (made == IntPtr.Zero) throw new InvalidOperationException("parakeet");
+                    return made;
+                }
+            });
+        }
+
+        public string Transcribe(float[] samples)
+        {
+            Warm();
+            IntPtr engine = recognizer.GetAwaiter().GetResult();
+            string text = Decode(engine, samples, Rate / 5);
+            // A very short word sometimes needs more silence around it.
+            if (text.Length == 0 || WakeWord.Foreign(text))
+            {
+                string again = Decode(engine, samples, Rate);
+                if (again.Length > 0 && (text.Length == 0 || !WakeWord.Foreign(again))) text = again;
+            }
+            return text;
+        }
+
+        private static string Decode(IntPtr engine, float[] samples, int silence)
+        {
+            var padded = new float[samples.Length + 2 * silence];
+            Array.Copy(samples, 0, padded, silence, samples.Length);
+            IntPtr one = SherpaOnnxCreateOfflineStream(engine);
+            try
+            {
+                SherpaOnnxAcceptWaveformOffline(one, Rate, padded, padded.Length);
+                SherpaOnnxDecodeOfflineStream(engine, one);
+                IntPtr result = SherpaOnnxGetOfflineStreamResult(one);
+                if (result == IntPtr.Zero) return "";
+                try { return Utf8(Marshal.ReadIntPtr(result)).Trim(); }
+                finally { SherpaOnnxDestroyOfflineRecognizerResult(result); }
+            }
+            finally { SherpaOnnxDestroyOfflineStream(one); }
+        }
+
+        private static string Utf8(IntPtr text)
+        {
+            if (text == IntPtr.Zero) return "";
+            int length = 0;
+            while (length < 65536 && Marshal.ReadByte(text, length) != 0) length++;
+            var bytes = new byte[length];
+            Marshal.Copy(text, bytes, 0, length);
+            return Encoding.UTF8.GetString(bytes);
+        }
+
+        public void Rest()
+        {
+            var old = recognizer;
+            if (old == null || !old.IsCompleted) return;
+            recognizer = null;
+            if (old.Status == System.Threading.Tasks.TaskStatus.RanToCompletion) SherpaOnnxDestroyOfflineRecognizer(old.Result);
+        }
+
+        public void Dispose()
+        {
+            Rest();
+            if (stream != IntPtr.Zero) SherpaOnnxDestroyOnlineStream(stream);
+            SherpaOnnxDestroyKeywordSpotter(spotter);
+            SherpaOnnxDestroyVoiceActivityDetector(detector);
+        }
+    }
+}

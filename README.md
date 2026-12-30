@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, a little desktop cat"></p>
 
-**English** · [Italiano](README.it.md) · Windows 10/11 x64 · 1.10.0
+**English** · [Italiano](README.it.md) · Windows 10/11 x64 · 1.11.0
 
 # LucyAI
 
@@ -12,12 +12,14 @@ A local Windows assistant for finding controls, opening apps, preparing drafts, 
 2. Double-click it and press **Install**. No admin rights needed. If SmartScreen stops it: **More info › Run anyway**.
 3. Ask **What can you do?**. Click Lucy or press **Ctrl + Alt + C** to reopen chat. Right-click her for the menu, drag her to move her.
 
-The installer includes MiniLM. Lucy stays in the Start menu and is removed from **Settings › Apps**. A ZIP to extract and open with **Installa.cmd** is available too. Source downloads fetch the weights on first use (135 MB). Built-in commands work offline. Right-click Lucy or the tray icon and open **Settings · Models** to verify MiniLM or add the decision model for multi-step tasks (1.11 GB) and Qwen for conversation and writing (1.31 GB). These unsigned builds require .NET Framework 4.8. Report blocked files to IT. Windows speech and OCR depend on installed language components.
+The installer includes MiniLM. Lucy stays in the Start menu and is removed from **Settings › Apps**. A ZIP to extract and open with **Installa.cmd** is available too. Source downloads fetch the weights on first use (135 MB). Built-in commands work offline. Right-click Lucy or the tray icon and open **Settings · Models** to verify MiniLM or add the decision model for multi-step tasks (1.11 GB) and Qwen for conversation and writing (1.31 GB). These unsigned builds require .NET Framework 4.8. Report blocked files to IT. Speech recognition runs on the PC with Parakeet (670 MB, downloaded on first launch); until then Lucy uses Windows dictation. “Hey Lucy” keeps the microphone listening only if you agree, and audio is never saved or sent. Spoken replies and OCR depend on installed Windows language components.
 
 ## Everyday use
 
 | Do this | Say or press |
 | --- | --- |
+| Talk to Lucy | “Hey Lucy, what time is it?” or **Ctrl + Alt + V** |
+| Turn the microphone off or on | click the microphone icon next to Lucy |
 | Write to Lucy | **Ctrl + Alt + C**, write, Enter (↑ recalls earlier messages, Esc closes) |
 | What is this control? | **Ctrl + Alt + L** · “What am I pointing at?” |
 | Which app is this? | “Where am I?” · “What program do I have open?” |
