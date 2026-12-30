@@ -165,6 +165,7 @@ namespace LucyAI
                 if (file == null || !File.Exists(file)) continue;
                 var samples = Wav(file);
                 var time = Stopwatch.StartNew();
+                if (files == 0) Console.WriteLine("  first clip: {0} samples, loudest {1:F3}", samples.Length, samples.Max());
                 string text = ears.Transcribe(samples);
                 spent += time.Elapsed.TotalSeconds;
                 audio += samples.Length / (double)EarsSession.Rate;
@@ -206,15 +207,24 @@ namespace LucyAI
             return row[b.Length];
         }
 
-        // 16 kHz mono 16-bit files only.
+        // 16 kHz mono files: 16-bit, or floating point as in FLEURS.
         private static float[] Wav(string file)
         {
             byte[] bytes = File.ReadAllBytes(file);
-            int at = 12;
-            while (Encoding.ASCII.GetString(bytes, at, 4) != "data") at += 8 + BitConverter.ToInt32(bytes, at + 4);
-            int count = Math.Min(BitConverter.ToInt32(bytes, at + 4), bytes.Length - at - 8) / 2;
+            int at = 12, size = 2;
+            for (; Encoding.ASCII.GetString(bytes, at, 4) != "data"; at += 8 + BitConverter.ToInt32(bytes, at + 4))
+            {
+                if (Encoding.ASCII.GetString(bytes, at, 4) != "fmt ") continue;
+                size = BitConverter.ToInt16(bytes, at + 22) / 8;
+                if (BitConverter.ToInt16(bytes, at + 10) != 1 || BitConverter.ToInt32(bytes, at + 12) != EarsSession.Rate) throw new InvalidDataException(file);
+            }
+            int count = Math.Min(BitConverter.ToInt32(bytes, at + 4), bytes.Length - at - 8) / size;
             var samples = new float[count];
-            for (int i = 0; i < count; i++) samples[i] = BitConverter.ToInt16(bytes, at + 8 + 2 * i) / 32768f;
+            for (int i = 0; i < count; i++)
+            {
+                int from = at + 8 + size * i;
+                samples[i] = size == 2 ? BitConverter.ToInt16(bytes, from) / 32768f : size == 4 ? BitConverter.ToSingle(bytes, from) : (float)BitConverter.ToDouble(bytes, from);
+            }
             return samples;
         }
     }
