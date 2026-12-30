@@ -18,14 +18,14 @@ namespace LucyAI
     {
         internal IntPtr Handle { get; private set; }
 
-        internal Glass(FrameworkElement content, double width, double height)
+        internal Glass(FrameworkElement content, double width, double height, bool clickable = false)
         {
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             AllowsTransparency = true;
             Background = Brushes.Transparent;
             ShowInTaskbar = ShowActivated = Focusable = false;
-            IsHitTestVisible = false;
+            IsHitTestVisible = clickable;
             Topmost = true;
             Width = width;
             Height = height;
@@ -35,9 +35,16 @@ namespace LucyAI
                 // Extended window style is a 32-bit value even on x64.
                 const int extended = -20, transparent = 0x20, tool = 0x80, noActivate = 0x08000000;
                 Native.SetWindowLong(Handle, extended,
-                    Native.GetWindowLong(Handle, extended) | transparent | tool | noActivate);
+                    Native.GetWindowLong(Handle, extended) | (clickable ? 0 : transparent) | tool | noActivate);
             };
             new WindowInteropHelper(this).EnsureHandle();
+        }
+
+        // Lets the pointer, and Lucy's own clicks, through to the window below.
+        internal void Through(bool on)
+        {
+            int style = Native.GetWindowLong(Handle, -20);
+            Native.SetWindowLong(Handle, -20, on ? style | 0x20 : style & ~0x20);
         }
 
         internal void Place(int left, int top, int width, int height)
@@ -50,7 +57,9 @@ namespace LucyAI
     internal sealed class Overlay
     {
         private readonly Grid root;
-        private readonly Glass panel, marker, beacon;
+        // 1.9.2: the bubble has a window of its own, which never takes a click; the character's does.
+        private readonly Glass panel, speech, marker, beacon;
+        private readonly System.Windows.Shapes.Path tail;
         private readonly Border pulse;
         private readonly Canvas mascot;
         private readonly TranslateTransform move;
@@ -58,7 +67,13 @@ namespace LucyAI
         private readonly TextBlock name;
         private readonly Grid bubble;
         private readonly System.Windows.Threading.DispatcherTimer expire;
+        private bool pressed, dragging;
+        private Drawing.Point pressedAt;
         internal IntPtr Handle { get { return panel.Handle; } }
+        internal IntPtr SpeechHandle { get { return speech.Handle; } }
+
+        // The user pressed the character, moved it, let it go; a click without moving; a right click.
+        internal event Action Grabbed, Dragged, Dropped, Clicked, MenuAsked;
 
         internal Overlay()
         {
@@ -69,7 +84,12 @@ namespace LucyAI
             eyes = (ScaleTransform)((Canvas)root.FindName("Eyes")).RenderTransform;
             name = (TextBlock)root.FindName("AppName");
             bubble = (Grid)root.FindName("Bubble");
-            panel = new Glass(root, root.Width, root.Height);
+            tail = (System.Windows.Shapes.Path)root.FindName("Tail");
+            ((Panel)bubble.Parent).Children.Remove(bubble);
+            System.Windows.Documents.TextElement.SetFontFamily(bubble, new FontFamily("Segoe UI"));
+            speech = new Glass(new Grid { Width = SpeechWidth, Height = root.Height, Children = { bubble } }, SpeechWidth, root.Height);
+            panel = new Glass(root, root.Width, root.Height, true) { Cursor = System.Windows.Input.Cursors.Hand };
+            Pointer();
 
             var outline = new Border {
                 BorderThickness = new Thickness(3), CornerRadius = new CornerRadius(8),
@@ -132,17 +152,70 @@ namespace LucyAI
             }
         }
 
-        internal void Dock(IntPtr foreground, bool top)
+        private const double SpeechWidth = 268, SpeechOverlap = 10;
+
+        private void Pointer()
         {
-            var area = Forms.Screen.FromHandle(foreground).WorkingArea;
+            panel.MouseLeftButtonDown += delegate {
+                pressed = panel.CaptureMouse();
+                dragging = false;
+                pressedAt = Forms.Cursor.Position;
+                if (pressed) Raise(Grabbed);
+            };
+            panel.MouseMove += delegate {
+                if (!pressed) return;
+                var now = Forms.Cursor.Position;
+                var still = Forms.SystemInformation.DragSize;
+                if (!dragging && Math.Abs(now.X - pressedAt.X) <= still.Width && Math.Abs(now.Y - pressedAt.Y) <= still.Height) return;
+                dragging = true;
+                Raise(Dragged);
+            };
+            panel.MouseLeftButtonUp += delegate {
+                bool click = pressed && !dragging;
+                panel.ReleaseMouseCapture();
+                if (click) Raise(Clicked);
+            };
+            panel.LostMouseCapture += delegate {
+                if (!pressed) return;
+                pressed = false;
+                Raise(Dropped);
+            };
+            panel.MouseRightButtonUp += delegate { if (!pressed) Raise(MenuAsked); };
+        }
+
+        private static void Raise(Action handler) { if (handler != null) handler(); }
+
+        // The character's size in pixels on the screen with this work area, where it is first brought if needed.
+        internal Drawing.Size Measure(Drawing.Rectangle area, out double scale)
+        {
             if (Forms.Screen.FromHandle(panel.Handle).WorkingArea != area)
                 panel.Place(area.Left, area.Top, 1, 1);
-            double scale = Math.Max(96u, Native.GetDpiForWindow(panel.Handle)) / 96.0;
-            int width = (int)Math.Round(root.Width * scale), height = (int)Math.Round(root.Height * scale);
-            int pad = (int)(12 * scale);
-            panel.Place(area.Right - width - pad, top ? area.Top + pad : area.Bottom - height - pad, width, height);
+            scale = Math.Max(96u, Native.GetDpiForWindow(panel.Handle)) / 96.0;
+            return new Drawing.Size((int)Math.Round(root.Width * scale), (int)Math.Round(root.Height * scale));
+        }
+
+        // chatRight: the chat is aligned to the character's right side, so the bubble goes to its left.
+        internal void Place(Drawing.Rectangle body, bool chatRight)
+        {
+            double scale = body.Width / root.Width;
+            int width = (int)Math.Round(SpeechWidth * scale), overlap = (int)Math.Round(SpeechOverlap * scale);
+            var area = Forms.Screen.FromRectangle(body).WorkingArea;
+            bool leftFits = body.Left + overlap - width >= area.Left, rightFits = body.Right - overlap + width <= area.Right;
+            bool left = chatRight ? leftFits || !rightFits : !rightFits && leftFits;
+            bubble.HorizontalAlignment = left ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            bubble.Margin = left ? new Thickness(9, 0, 0, 27) : new Thickness(0, 0, 9, 27);
+            tail.HorizontalAlignment = left ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+            tail.Margin = left ? new Thickness(0, 0, -10, 28) : new Thickness(-10, 0, 0, 28);
+            tail.RenderTransformOrigin = new Point(.5, .5);
+            tail.RenderTransform = new ScaleTransform(left ? 1 : -1, 1);
+            speech.Place(left ? body.Left + overlap - width : body.Right - overlap, body.Top, width, body.Height);
+            panel.Place(body.Left, body.Top, body.Width, body.Height);
+            if (!speech.IsVisible) speech.Show();
             if (!panel.IsVisible) panel.Show();
         }
+
+        // While Lucy clicks for the user she must not be in her own way.
+        internal void Through(bool on) { panel.Through(on); }
 
         private string badge;
 
@@ -164,6 +237,7 @@ namespace LucyAI
         {
             badge = paused ? Lang.T("In pausa", "Paused") : app;
             Audio(null);
+            panel.ToolTip = Lang.T("Clic: chat · Clic destro: menu · Trascina: sposta", "Click: chat · Right-click: menu · Drag: move");
             ((Ellipse)root.FindName("Status")).Fill = paused ? Brushes.Plum : Brushes.Aquamarine;
             ((Canvas)root.FindName("Eyes")).Visibility = paused ? Visibility.Hidden : Visibility.Visible;
             ((FrameworkElement)root.FindName("Sleeping")).Visibility = paused ? Visibility.Visible : Visibility.Hidden;
@@ -223,6 +297,7 @@ namespace LucyAI
             Beacon(Rect.Empty);
             marker.Close();
             beacon.Close();
+            speech.Close();
             panel.Close();
         }
     }

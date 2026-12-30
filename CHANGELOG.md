@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.2
+
+- La chat si apre attaccata al personaggio, non più dal lato opposto dello schermo. Trascinando la chat o il personaggio si spostano insieme, e Lucy ricorda il posto anche dopo il riavvio.
+- Clic destro sul personaggio: si apre il menu con le impostazioni, lo stesso dell’icona vicino all’orologio. Un clic normale apre o chiude la chat.
+- Con poco spazio la chat passa sotto o di lato, o si accorcia, senza uscire dallo schermo. Si ridimensiona dall’angolo lontano dal personaggio.
+- Con la chat aperta la risposta compare solo lì, senza ripetersi nel fumetto.
+- Mentre Lucy clicca per te, il personaggio lascia passare il clic. Letture dello schermo e immagini escludono anche la chat.
+
 ## 1.9.1
 
 - Se manca il modello per i testi, Lucy lo dice e chiede se scaricarlo. Dopo il «sì» lo scarica e poi scrive da sola la mail o la tabella richiesta. Con «no» prepara una bozza con le tue parole.

@@ -33,6 +33,8 @@ namespace LucyAI
         internal bool Mute;
         internal bool Duplex;
         internal bool TopRight;
+        // 1.9.2: where the user dragged Lucy, "x,y" in screen pixels; "" for the corner.
+        internal string Place = "";
         // "observe", "guide" (default) or "act".
         internal string Mode;
         internal bool FirstRunDone;
@@ -123,6 +125,7 @@ namespace LucyAI
             settings.Mute = Flag(values, "mute", settings.Mute);
             settings.Duplex = Flag(values, "duplex", settings.Duplex);
             settings.TopRight = Flag(values, "topRight", settings.TopRight);
+            if (values.TryGetValue("place", out value)) settings.Place = Side.Text(Side.Parse(value));
             settings.FirstRunDone = Flag(values, "firstRunDone", settings.FirstRunDone);
             settings.Mcp = Flag(values, "mcp", settings.Mcp);
             if (values.TryGetValue("decisionMode", out value) && (value == "off" || value == "shadow"))
@@ -195,6 +198,7 @@ namespace LucyAI
                 "  \"mute\": " + Bool(Mute) + ",\n" +
                 "  \"duplex\": " + Bool(Duplex) + ",\n" +
                 "  \"topRight\": " + Bool(TopRight) + ",\n" +
+                "  \"place\": " + Json.Quote(Place) + ",\n" +
                 "  \"mode\": " + Json.Quote(Mode) + ",\n" +
                 "  \"firstRunDone\": " + Bool(FirstRunDone) + ",\n" +
                 "  \"memory\": " + Json.Quote(Memory) + ",\n" +
