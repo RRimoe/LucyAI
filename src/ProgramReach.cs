@@ -73,9 +73,54 @@ namespace LucyAI
             };
         }
 
+        private bool theirWeb; // The last request named the user's own browser.
+
+        // "chrome" and "edge", as people say them.
+        private static bool NamesBrowser(string word)
+        {
+            return IsBrowser(word) || IsBrowser("ms" + word);
+        }
+
+        // 1.13: web requests go to Lucy's own browser, unless the user names another. False: she cannot, or they are not for the web.
+        private bool OwnWeb(string heard, IntPtr window)
+        {
+            if (mode == Mode.Observe || theirWeb) return false;
+            bool browsing = window == IntPtr.Zero || IsBrowser(Desktop.AppName(window));
+            string query = browsing ? Web.Plain(heard) : null;
+            var command = query != null ? new MiniCommand("search_web", "query", query) : Reach.Own(heard, LookAround(window), browsing);
+            return command != null && OwnBrowser(command, heard, false);
+        }
+
+        private bool OwnBrowser(MiniCommand command, string heard, bool quiet)
+        {
+            var program = MiniApps.Ready.FirstOrDefault(p => p.Id == "browser");
+            if (program == null || !WebEngine()) return false;
+            if (mission != null) EndMission(null);
+            Start(new AppCall { Program = program, Action = program.Find(command.Action), Command = command, Request = heard, Exact = true, Quiet = quiet });
+            return true;
+        }
+
+        // Whether Windows has the engine of Lucy's browser. Where Microsoft says to look for it.
+        private static bool WebEngine()
+        {
+            const string at = @"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+            foreach (var place in new[] { Tuple.Create(Registry.LocalMachine, @"SOFTWARE\WOW6432Node\"), Tuple.Create(Registry.LocalMachine, @"SOFTWARE\"), Tuple.Create(Registry.CurrentUser, @"Software\") })
+                try
+                {
+                    using (var key = place.Item1.OpenSubKey(place.Item2 + at))
+                    {
+                        string version = key == null ? null : key.GetValue("pv") as string;
+                        if (!String.IsNullOrEmpty(version) && version != "0.0.0.0") return true;
+                    }
+                }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex.GetType().Name); }
+            return false;
+        }
+
         // The user's words without "ora" and "adesso", and with "da Chrome apri…" in the order Lucy works.
         private string Phrase(string text)
         {
+            theirWeb = Reach.Theirs(ref text) || Reach.Names(text, NamesBrowser);
             return Reach.Clean(text, NamedApp, delegate(string app) {
                 List<string> ambiguous;
                 if (IsBrowser(app)) return true;
@@ -91,7 +136,15 @@ namespace LucyAI
         // "vai su Gmail", "apri Chrome e vai su Claude": a task in the window, also when no model is installed.
         private bool GoTo(string heard, Intent intent)
         {
-            if (mode == Mode.Observe || (intent.Kind != "open" && intent.Kind != "switch" && intent.Kind != "unknown")) return false;
+            if (mode == Mode.Observe || (intent.Kind != "open" && intent.Kind != "switch" && intent.Kind != "unknown" && intent.Kind != "guide")) return false;
+            if (OwnWeb(heard, session.Window)) return true;
+            string there = theirWeb ? Web.Plain(Reach.Without(heard, NamesBrowser)) : null;
+            if (there != null)
+            {
+                OpenTheirs(Web.SearchUrl(settings.SearchEngine, there), Lang.T("Cerco «", "Searching for “") + there + Lang.T("» nel tuo browser.", "” in your browser."));
+                return true;
+            }
+            if (intent.Kind == "guide") return false;
             if (intent.Kind == "switch")
             {
                 List<string> ambiguous; // A window that is open is simply brought to the front.
@@ -99,6 +152,7 @@ namespace LucyAI
             }
             if (!Reach.Asked(heard, LookAround(session.Window))) return false;
             StartMission(heard, true);
+            if (mission != null) mission.Theirs = theirWeb;
             return true;
         }
 
@@ -130,7 +184,16 @@ namespace LucyAI
                     Reach.Type(step.Body, current.MailText, false, Lang.English);
             }
             if (step.Kind == Reach.Kind.Plan) { OnPlan("plan " + NativeBrain.Encode(MiniJson.Write(step.Plan))); return true; }
-            if (step.Kind == Reach.Kind.Browser && ToBrowser()) return true;
+            if (step.Kind == Reach.Kind.Browser)
+            {
+                string site = step.Name;
+                if (!current.Theirs && OwnBrowser(step.Goal.Length > 0 ? new MiniCommand("go_to", "place", site, "then", step.Goal) : new MiniCommand("go_to", "place", site), current.Goal, false))
+                {
+                    pondering = null;
+                    return true;
+                }
+                if (ToBrowser()) return true;
+            }
             SearchPlace(current, step.Name, step.Goal.Length > 0);
             return true;
         }
@@ -164,7 +227,7 @@ namespace LucyAI
                 if (browser.Length > 0) current.Expect(browser, 0, DateTime.UtcNow.AddMinutes(3));
             }
             else EndMission(null);
-            OpenWeb(Web.SearchUrl(settings.SearchEngine, name), Lang.T("Non trovo «", "I can’t find “") + name + Lang.T("» tra i preferiti, le schede e i programmi, quindi ho aperto la ricerca. Scegli tu il sito giusto",
+            OpenTheirs(Web.SearchUrl(settings.SearchEngine, name), Lang.T("Non trovo «", "I can’t find “") + name + Lang.T("» tra i preferiti, le schede e i programmi, quindi ho aperto la ricerca. Scegli tu il sito giusto",
                 "” in your bookmarks, tabs or apps, so I opened a search. Choose the right site") + (mission != null && more ? Lang.T(", poi dimmi «continua».", ", then say “continue”.") : "."));
             if (mission != null && !more) EndMission(null);
         }

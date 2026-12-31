@@ -631,7 +631,7 @@ namespace LucyAI
 
         private static bool OwnWindowInFront() { return Desktop.ProcessId(Native.GetForegroundWindow()) == Input.Self; }
 
-        private void Spoken(string heard)
+        internal void Spoken(string heard)
         {
             typed = false;
             chat.Add(true, heard);
@@ -712,6 +712,7 @@ namespace LucyAI
             if (Web.Parse(text) != null) { voice.Stop(); typed = true; webWindow = ChatTarget(); Heard(text, intent); return; } // 1.2 web: no window needed.
             if (FactsTyped(text)) return; // 1.2 memory: facts need no window either.
             IntPtr target = ChatTarget();
+            if (target == IntPtr.Zero || appFront != null) { typed = true; if (OwnWeb(text, target)) { voice.Stop(); return; } } // 1.13: nor does Lucy's browser.
             if (target == IntPtr.Zero)
             {
                 chat.Add(false, Lang.T("Apri prima la finestra in cui ti serve aiuto, poi scrivimi.", "Open the window you need help with first, then write to me."));
@@ -3745,6 +3746,7 @@ namespace LucyAI
                 case Web.Search:
                 {
                     string engine = ask.Engine.Length > 0 ? ask.Engine : settings.SearchEngine;
+                    if (ask.Engine.Length == 0 && Hers() && OwnBrowser(new MiniCommand("search_web", "query", ask.Query), heard, false)) return true;
                     OpenWeb(Web.SearchUrl(engine, ask.Query), Lang.T("Cerco «", "Searching for “") + ask.Query + Lang.T("» nel browser.", "” in your browser."));
                     return true;
                 }
@@ -3784,6 +3786,15 @@ namespace LucyAI
 
         // Opens a search or a site in the default browser; in Observe mode only gives the link.
         private void OpenWeb(string url, string say)
+        {
+            // 1.13: Lucy's own browser, unless the user named another or Windows lacks its engine.
+            if (Hers() && OwnBrowser(new MiniCommand("go_to", "place", url), url, say == null)) return;
+            OpenTheirs(url, say);
+        }
+
+        private bool Hers() { return mode != Mode.Observe && !theirWeb; }
+
+        private void OpenTheirs(string url, string say)
         {
             if (mode == Mode.Observe)
             {

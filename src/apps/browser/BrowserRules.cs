@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace LucyAI.Apps.Browser
 {
@@ -145,14 +145,18 @@ namespace LucyAI.Apps.Browser
     internal sealed class BrowserMark
     {
         internal string Name = "", Url = "";
+        internal int Visits;       // Only for visited pages.
+        internal string Key = "";  // Only for the search of a site: what is typed before the words, "amazon.it".
     }
 
     // Bookmarks, open tabs and recent pages. Only on this PC, never given to a model unless they are on screen.
     internal sealed class BrowserStore
     {
-        internal const int MaxMarks = 1000, MaxRecent = 200;
-        internal readonly List<BrowserMark> Marks = new List<BrowserMark>(), Tabs = new List<BrowserMark>(), Recent = new List<BrowserMark>();
+        internal const int MaxMarks = 2000, MaxRecent = 2000, MaxEngines = 200, MaxUrl = 700;
+        internal readonly List<BrowserMark> Marks = new List<BrowserMark>(), Tabs = new List<BrowserMark>(), Recent = new List<BrowserMark>(), Engines = new List<BrowserMark>();
         internal int Active;
+        internal bool Offered; // The import was proposed once, or done.
+        internal static BrowserStore Open; // The one of the browser on screen.
 
         internal BrowserStore(IDictionary<string, object> map = null)
         {
@@ -160,6 +164,9 @@ namespace LucyAI.Apps.Browser
             Fill(Marks, map, "bookmarks", MaxMarks);
             Fill(Tabs, map, "tabs", BrowserRules.MaxTabs);
             Fill(Recent, map, "recent", MaxRecent);
+            Fill(Engines, map, "searches", MaxEngines);
+            Engines.RemoveAll(e => Search(e.Url, "x") == null);
+            Offered = BrowserRules.Is(map, "offered");
             object active;
             if (map.TryGetValue("active", out active) && active is double && (double)active >= 0 && (double)active < Tabs.Count) Active = (int)(double)active;
         }
@@ -172,14 +179,22 @@ namespace LucyAI.Apps.Browser
             {
                 var item = entry as IDictionary<string, object>;
                 string url = MiniJson.Str(item, "url");
-                if (list.Count < max && BrowserRules.Web(url)) list.Add(new BrowserMark { Name = Label(MiniJson.Str(item, "name"), url), Url = url });
+                if (list.Count >= max || !BrowserRules.Web(url) || (url.Length > MaxUrl && key != "tabs")) continue;
+                object visits;
+                list.Add(new BrowserMark { Name = Label(MiniJson.Str(item, "name"), url), Url = url, Key = MiniJson.Str(item, "key") ?? "",
+                    Visits = item.TryGetValue("visits", out visits) && visits is double && (double)visits > 0 && (double)visits <= 1000000 ? (int)(double)visits : 0 });
             }
         }
 
         internal Dictionary<string, object> ToMap()
         {
-            Func<List<BrowserMark>, List<object>> list = marks => marks.Select(m => (object)MiniJson.Map("name", m.Name, "url", m.Url)).ToList();
-            return MiniJson.Map("bookmarks", list(Marks), "tabs", list(Tabs), "recent", list(Recent), "active", Active);
+            Func<List<BrowserMark>, List<object>> list = marks => marks.Select(delegate(BrowserMark m) {
+                var item = MiniJson.Map("name", m.Name, "url", m.Url);
+                if (m.Visits > 0) item["visits"] = m.Visits;
+                if (m.Key.Length > 0) item["key"] = m.Key;
+                return (object)item;
+            }).ToList();
+            return MiniJson.Map("bookmarks", list(Marks), "tabs", list(Tabs), "recent", list(Recent), "searches", list(Engines), "active", Active, "offered", Offered);
         }
 
         internal static string Label(string name, string url)
@@ -199,14 +214,59 @@ namespace LucyAI.Apps.Browser
             return true;
         }
 
-        // Addresses with a query often carry what was searched or a private key: only the page is remembered.
+        // The page without what follows "?", which often carries what was searched or a private key. A long code in the
+        // address may be a key too: then only the site.
+        internal static string Page(string url)
+        {
+            if (!BrowserRules.Web(url)) return null;
+            var uri = new Uri(url);
+            string page = uri.UserInfo.Length > 0 || Code.IsMatch(uri.AbsolutePath) ? uri.Scheme + "://" + uri.Authority + "/" : uri.GetLeftPart(UriPartial.Path);
+            return page.Length <= MaxUrl ? page : uri.Scheme + "://" + uri.Authority + "/";
+        }
+        private static readonly Regex Code = new Regex(@"(?=[^/]*\d)(?=[^/]*[A-Za-z])[A-Za-z0-9_=.~%-]{0,200}[A-Za-z0-9_=]{24,}|[A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-", RegexOptions.CultureInvariant);
+
         internal void Visited(string name, string url)
         {
-            if (!BrowserRules.Web(url)) return;
-            string page = new Uri(url).GetLeftPart(UriPartial.Path);
-            Recent.RemoveAll(r => r.Url == page);
-            Recent.Insert(0, new BrowserMark { Name = Label(name, page), Url = page });
+            string page = Page(url);
+            if (page == null) return;
+            var old = Recent.FirstOrDefault(r => r.Url == page);
+            if (old != null) Recent.Remove(old);
+            // The same page tells its title and its end: one visit while it stays the last.
+            int visits = old == null ? 1 : old == last ? old.Visits : Math.Min(1000000, old.Visits + 1);
+            Recent.Insert(0, last = new BrowserMark { Name = Label(name, page), Url = page, Visits = visits });
             if (Recent.Count > MaxRecent) Recent.RemoveRange(MaxRecent, Recent.Count - MaxRecent);
+        }
+        private BrowserMark last;
+
+        // "cerca scarpe su Amazon", or "amazon.it scarpe" in the address bar: the site's own search. null: it is an ordinary search.
+        internal string SiteSearch(string typed, bool bar)
+        {
+            string text = (typed ?? "").Trim();
+            foreach (var engine in Engines)
+            {
+                if (bar)
+                {
+                    if (engine.Key.Length > 1 && text.StartsWith(engine.Key + " ", StringComparison.OrdinalIgnoreCase)) return Search(engine.Url, text.Substring(engine.Key.Length + 1));
+                    continue;
+                }
+                var match = On.Match(text);
+                if (!match.Success) return null;
+                string where = Intent.Normalize(match.Groups["w"].Value);
+                if (where == Intent.Normalize(engine.Name) || where == Intent.Normalize(engine.Key) || where.Replace(" ", "") == BrowserSites.SiteName(engine.Url)) return Search(engine.Url, match.Groups["q"].Value);
+            }
+            return null;
+        }
+        private static readonly Regex On = new Regex(@"^(?<q>.+) (?:su|sul sito(?: di)?|on|in) (?<w>[^ ]+(?: [^ ]+)?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        // The address with the words in it, or null when it is not one Lucy can fill in.
+        internal static string Search(string template, string words)
+        {
+            if (template == null || template.Length > MaxUrl || template.IndexOf("{searchTerms}", StringComparison.Ordinal) < 0) return null;
+            string bare = template.Replace("{searchTerms}", "");
+            string url = template.Replace("{searchTerms}", Uri.EscapeDataString((words ?? "").Trim()));
+            Uri uri;
+            // The words never choose the site.
+            return bare.IndexOf('{') < 0 && BrowserRules.Web(url) && Uri.TryCreate(bare, UriKind.Absolute, out uri) && uri.UserInfo.Length == 0 && uri.Host == new Uri(url).Host ? url : null;
         }
 
         // Bookmarks first, then recent pages, for what is being typed in the address bar.
@@ -215,31 +275,10 @@ namespace LucyAI.Apps.Browser
             var words = Intent.Normalize(typed).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (words.Length == 0) return new List<BrowserMark>();
-            return Marks.Concat(Recent).Where(m => {
+            return Marks.Concat(Recent.OrderByDescending(r => r.Visits)).Where(m => {
                 string text = " " + Intent.Normalize(m.Name + " " + m.Url.Replace("https://", "").Replace("www.", ""));
                 return words.All(w => text.Contains(" " + w)) && seen.Add(m.Url.TrimEnd('/'));
             }).Take(max).ToList();
-        }
-
-        // --- bookmarks of the other browsers, only when the user asks -----------------------------------------------
-
-        internal static List<string> Sources()
-        {
-            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            var files = new List<string>();
-            foreach (string at in new[] { @"Google\Chrome", @"Microsoft\Edge", @"BraveSoftware\Brave-Browser", "Chromium", "Vivaldi" })
-            {
-                string data = Path.Combine(local, at, "User Data");
-                try
-                {
-                    if (!Directory.Exists(data)) continue;
-                    foreach (string profile in new[] { Path.Combine(data, "Default") }.Concat(Directory.GetDirectories(data, "Profile *")))
-                        if (File.Exists(Path.Combine(profile, "Bookmarks"))) files.Add(Path.Combine(profile, "Bookmarks"));
-                }
-                catch (IOException) { }
-                catch (UnauthorizedAccessException) { }
-            }
-            return files;
         }
 
         // Chrome's own file: the bar first, then the other folders. Null when it is not one.
@@ -262,11 +301,38 @@ namespace LucyAI.Apps.Browser
                 foreach (var child in (List<object>)children) Collect(child as IDictionary<string, object>, found);
         }
 
+        // Bookmarks and searches already here stay as they are.
         internal int Import(IEnumerable<BrowserMark> marks)
         {
             int added = 0;
+            var here = new HashSet<string>(Marks.Select(m => m.Url), StringComparer.Ordinal);
             foreach (var mark in marks)
-                if (Marks.Count < MaxMarks && !Marked(mark.Url)) { Marks.Add(mark); added++; }
+                if (Marks.Count < MaxMarks && mark.Url.Length <= MaxUrl && here.Add(mark.Url)) { Marks.Add(mark); added++; }
+            return added;
+        }
+
+        internal int ImportVisits(IEnumerable<BrowserMark> pages)
+        {
+            int added = 0;
+            var here = Recent.ToDictionary(r => r.Url, StringComparer.Ordinal);
+            foreach (var page in pages)
+            {
+                BrowserMark old;
+                // Copying twice must not count twice.
+                if (here.TryGetValue(page.Url, out old)) { old.Visits = Math.Max(old.Visits, page.Visits); continue; }
+                if (Recent.Count >= MaxRecent) continue;
+                here[page.Url] = page;
+                Recent.Add(page);
+                added++;
+            }
+            return added;
+        }
+
+        internal int ImportEngines(IEnumerable<BrowserMark> engines)
+        {
+            int added = 0;
+            foreach (var engine in engines)
+                if (Engines.Count < MaxEngines && !Engines.Any(e => e.Url == engine.Url || (e.Key.Length > 0 && e.Key == engine.Key))) { Engines.Add(engine); added++; }
             return added;
         }
     }
