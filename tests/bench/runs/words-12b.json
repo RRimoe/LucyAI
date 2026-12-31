@@ -1,0 +1,19 @@
+{
+  "suites": [
+    "speed",
+    "words"
+  ],
+  "repeats": 1,
+  "variants": [
+    {
+      "name": "words today",
+      "role": "words"
+    },
+    {
+      "name": "gemma4 12b",
+      "role": "words",
+      "gguf": "https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF/resolve/980b060c40a8539ac159e0501a3e0f66a6365af3/gemma-4-12B-it-qat-UD-Q4_K_XL.gguf",
+      "args": "--reasoning-budget 0 --cache-ram 256"
+    }
+  ]
+}

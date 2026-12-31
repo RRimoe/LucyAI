@@ -15,14 +15,10 @@ jobs:
       max-parallel: 10
       matrix:
         include:
-          - model: sum-gemma4-e2b unsloth/gemma-4-E2B-it-qat-GGUF gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf 30 talk
+          - model: sum2-gemma4-e2b unsloth/gemma-4-E2B-it-qat-GGUF gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf 30 talk
             extra: --reasoning-budget 0 --cache-ram 0
-          - model: sum-gemma4-e4b unsloth/gemma-4-E4B-it-qat-GGUF gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf 30 talk
+          - model: sum2-gemma4-e4b unsloth/gemma-4-E4B-it-qat-GGUF gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf 30 talk
             extra: --reasoning-budget 0 --cache-ram 0
-          - model: sum-gemma4-26b unsloth/gemma-4-26B-A4B-it-GGUF gemma-4-26B-A4B-it-UD-IQ3_S.gguf 40 talk
-            extra: --reasoning-budget 0 --cache-ram 0
-          - model: sum-qwen3.5-2b unsloth/Qwen3.5-2B-GGUF Qwen3.5-2B-Q4_K_M.gguf 30 talk
-            extra: --cache-ram 0
     steps:
       - uses: actions/checkout@v6
         with:
