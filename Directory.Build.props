@@ -21,6 +21,14 @@
     <ApplicationManifest>$(MSBuildThisFileDirectory)src\app.manifest</ApplicationManifest>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
+  <!-- 1.12: Lucy's own programs, one folder each. A program that needs a package declares it in its own .props. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'LucyAI' or '$(MSBuildProjectName)' == 'Tests'">
+    <MiniApps>true</MiniApps>
+  </PropertyGroup>
+  <Import Project="$(MSBuildThisFileDirectory)src/apps/*/*.props" Condition="'$(MiniApps)' == 'true'" />
+  <ItemGroup Condition="'$(MiniApps)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)src\apps\**\*.cs" />
+  </ItemGroup>
   <ItemGroup>
     <Reference Include="System.Speech" />
     <Reference Include="System.IO.Compression" />

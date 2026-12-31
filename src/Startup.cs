@@ -12,7 +12,7 @@ namespace LucyAI
 
         internal static string Describe(Exception error, DateTime utc)
         {
-            string text = utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") + "  LucyAI 1.11.0  " + Environment.OSVersion.VersionString +
+            string text = utc.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'") + "  LucyAI 1.12.0  " + Environment.OSVersion.VersionString +
                 (Environment.Is64BitProcess ? "  x64" : "  x86") + Environment.NewLine + (error == null ? "unknown" : error.ToString());
             string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (!String.IsNullOrEmpty(profile) && profile.Length > 3) text = text.Replace(profile, "%USERPROFILE%");

@@ -134,7 +134,7 @@ namespace LucyAI
             var area = Forms.Screen.PrimaryScreen.WorkingArea;
             lucy.Update("Chrome", false);
             perch.Follow(IntPtr.Zero);
-            lucy.Message("LUCYAI  /  1.11.0", "Ciao, sono Lucy!", "Cliccami per scrivermi, clic destro per il menu.", "Prova «Cosa puoi fare?»", 60);
+            lucy.Message("LUCYAI  /  1.12.0", "Ciao, sono Lucy!", "Cliccami per scrivermi, clic destro per il menu.", "Prova «Cosa puoi fare?»", 60);
             Shot(folder, "1-chiusa");
             chat.SetMode("Agisci");
             chat.Add(true, "apri chrome e cerca modelli AI per uso locale");
