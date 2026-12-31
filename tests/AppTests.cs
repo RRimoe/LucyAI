@@ -201,6 +201,7 @@ namespace LucyAI
             check(find("annulla", open) == "run undo" && find("annulla", none) == "-" && find("annulla il promemoria", open) == "-", "undo is for the program in front");
             var tables = new[] { new MiniShared { Name = "Spese casa" }, new MiniShared { Name = "Ore" } };
             check(MiniRoute.Pick(tables, "la tabella ore").Name == "Ore" && MiniRoute.Pick(tables, "spese").Name == "Spese casa" && MiniRoute.Pick(tables, "").Name == "Spese casa" && MiniRoute.Pick(tables, "viaggi") == null, "a shared thing is found by name, the last one without");
+            check(MiniRoute.Whole("Gentile condominio. Il cancello è rotto. Vi chie") == "Gentile condominio. Il cancello è rotto." && MiniRoute.Whole("una") == "una", "a text that ran out of room ends with a whole sentence");
             var chosen = MiniRoute.Choose("metti il latte nella lista", notes, "x", (state, question, options) => { offered = state; return options.ToDictionary(o => o.Key, o => o.Key == "add" ? .8 : .05); });
             check(chosen != null && chosen.Id == "add" && offered.Contains("On screen: x"), "a model picks among the actions of the program");
             check(MiniRoute.Choose("come stai", notes, "", (state, question, options) => options.ToDictionary(o => o.Key, o => o.Key == MiniRoute.None ? .9 : .02)) == null, "or none of them");
