@@ -1,0 +1,19 @@
+name: LucyAI Writing
+# 1.13.0: compares language models on what Lucy writes. Runs only when its own files change.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tests/writing/**', '.github/workflows/writing.yml']
+permissions:
+  contents: read
+concurrency:
+  group: writing-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: python3 tests/writing/find.py
