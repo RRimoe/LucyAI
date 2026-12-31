@@ -1,0 +1,27 @@
+name: Shots
+# Temporary, on the 1.13.0 study branch only: example phrases with embeddings and a small classifier.
+on:
+  push:
+    branches: ['claude/project-thread-aferni']
+    paths: ['.github/workflows/shots.yml']
+permissions:
+  contents: read
+jobs:
+  embed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q sentence-transformers scikit-learn einops
+      - run: python3 trial/embed.py dev out.jsonl sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 intfloat/multilingual-e5-small intfloat/multilingual-e5-base ibm-granite/granite-embedding-107m-multilingual Qwen/Qwen3-Embedding-0.6B Alibaba-NLP/gte-multilingual-base BAAI/bge-m3
+      - if: always()
+        run: echo RAWBEGIN; gzip -c out.jsonl | base64 -w 900; echo RAWEND
+  gliner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q "gliner2[local]"
+      - run: python3 trial/gliner.py dev out.jsonl
