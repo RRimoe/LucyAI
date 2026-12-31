@@ -25,6 +25,7 @@ namespace LucyAI
                 Phrases(check);
                 Rules(check);
                 Stored(check);
+                BrowserImportTests.Rules(check);
                 Live(check);
             }
             finally { Lang.English = english; }
@@ -149,6 +150,7 @@ setTimeout(function () { document.title = 'Posta in arrivo (2) - prova@example.c
                     }
                     catch (Exception) { } // The test is over.
                 }) { IsBackground = true }.Start();
+                BrowserImportTests.Live(check, at);
                 Pages(check, at, posts);
             }
             BrowserEngine.Folder = folder;
@@ -173,6 +175,7 @@ setTimeout(function () { document.title = 'Posta in arrivo (2) - prova@example.c
             Func<string, bool> title = text => pane.Active.Name == text;
             try
             {
+                pane.Finder = () => new List<ImportSource>();
                 window.Show();
                 pane.Load((IDictionary<string, object>)MiniJson.Parse(MiniJson.Write(MiniJson.Map("bookmarks", new List<object> { MiniJson.Map("name", "Gmail", "url", at + "mail"), MiniJson.Map("name", "Modulo", "url", at + "form") }))));
                 check(!pane.Active.Live, "browser: an empty tab does not start the engine");
@@ -222,6 +225,14 @@ setTimeout(function () { document.title = 'Posta in arrivo (2) - prova@example.c
                 int count = pane.Tabs.Count;
                 check(run("press", new object[] { "id", "Pagina due" }).Ok, "browser: a link that opens a window");
                 wait(() => pane.Tabs.Count == count + 1 && title("Pagina due"), 10, "becomes a tab");
+
+                // "vai su … e cerca …": the page's own search field, without asking.
+                host.Asked.Clear();
+                var inside = run("go_to", new object[] { "place", "modulo", "then", "cerca cani" });
+                check(inside.Ok && host.Asked.Count == 0, "browser: a search inside the site");
+                wait(() => title("Trovato cani"), 10, "its results are open");
+                run("back", new object[0]);
+                wait(() => pane.Active.Url == at + "form", 10, "back to the form");
 
                 // Zoomed pages: the press still lands on the button.
                 run("switch_tab", new object[] { "name", "Modulo" });
