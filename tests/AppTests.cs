@@ -222,6 +222,13 @@ namespace LucyAI
             new[] { "", "apri il pdf contratto", "pdf.open_file" }, new[] { "", "apri un pdf", "pdf.choose_file" },
             new[] { "pdf", "vai a pagina 3", "pdf.go_to_page" }, new[] { "pdf", "cerca canone", "pdf.find_text" }, new[] { "pdf", "basta", "-" }, new[] { "pdf", "riassumi", "-" },
             new[] { "pdf", "crea un documento", "writer.new_document" }, new[] { "pdf", "che ore sono?", "-" }, new[] { "writer", "vai a pagina 3", "-" },
+            new[] { "", "crea una tabella con le colonne nome e prezzo", "sheet.empty_table" }, new[] { "", "crea una tabella con le spese di casa", "sheet.new_table" },
+            new[] { "", "apri il foglio", "sheet:open" }, new[] { "", "crea un file excel budget con colonne data, voce, importo", "-" }, new[] { "", "crea una tabella in Excel con le spese", "-" },
+            new[] { "", "nel file spese aggiungi una tabella con affitto 800, luce 60", "-" }, new[] { "", "fai il totale", "-" },
+            new[] { "sheet", "fai il totale", "sheet.total" }, new[] { "sheet", "ordina per data", "sheet.sort" }, new[] { "sheet", "aggiungi una riga", "sheet.add_row" },
+            new[] { "sheet", "esporta in Excel", "sheet.export" }, new[] { "sheet", "annulla", "sheet.undo" }, new[] { "sheet", "basta", "-" }, new[] { "sheet", "che ore sono?", "-" },
+            new[] { "sheet", "crea un documento", "writer.new_document" }, new[] { "sheet", "scrivi una mail a Mario per dirgli che arrivo tardi", "-" }, new[] { "sheet", "vai su Gmail", "-" },
+            new[] { "writer", "crea una tabella con le spese di casa", "sheet.new_table" }, new[] { "explorer", "fai il totale", "-" },
             new[] { "", "scrivi una mail a Mario per dirgli che arrivo tardi", "-" },
             new[] { "", "ricordami alle 15 di chiamare Marco", "-" },
             new[] { "", "apri Excel", "-" }, new[] { "", "apri Word e scrivi una lettera", "-" }, new[] { "", "crea un documento in Word", "-" },
@@ -259,9 +266,45 @@ namespace LucyAI
                 }
                 foreach (string line in wrong) Console.WriteLine("WRONG " + line);
                 check(wrong.Count == 0, "the programs share " + Side.Length + " phrases without mistakes");
-                foreach (string extension in new[] { ".jpg", ".mp4", ".docx", ".txt", ".pdf" }) check(MiniApps.Ready.Count(p => p.Opens(extension)) == 1, "one program opens " + extension);
+                foreach (string extension in new[] { ".jpg", ".mp4", ".docx", ".txt", ".pdf", ".xlsx", ".csv" }) check(MiniApps.Ready.Count(p => p.Opens(extension)) == 1, "one program opens " + extension);
             }
             finally { Lang.English = english; }
+        }
+
+        // The real sheet and the real document, only with typed words and no model.
+        private static void Table(Action<bool, string> check)
+        {
+            string root = MiniStore.Root;
+            bool english = Lang.English;
+            MiniStore.Root = Path.Combine(Path.GetTempPath(), "lucy-apps-" + MiniStore.NewId());
+            try
+            {
+                using (var lucy = new Program())
+                {
+                    var before = lucy.CurrentMode;
+                    Lang.English = false;
+                    lucy.SetMode(Mode.Guide, false);
+                    Action<string> say = delegate(string text) { lucy.OnTyped(text); Pump(700); };
+                    say("crea una tabella con le colonne voce e prezzo");
+                    say("scrivi affitto in A2");
+                    say("scrivi 800 in B2");
+                    say("chiudi il foglio");
+                    var sheet = MiniApps.Find("sheet");
+                    var made = MiniStore.List("sheet").Select(d => MiniStore.Load("sheet", d.Id)).FirstOrDefault();
+                    var shared = made == null ? null : sheet.Share(made.Data).FirstOrDefault();
+                    string cells = shared == null ? "nothing" : MiniJson.Write(((List<List<object>>)shared.Value).Select(r => (object)r).ToList());
+                    Console.WriteLine("The sheet holds " + cells);
+                    check(cells.Contains("affitto") && cells.Contains("800"), "typed words make a table that stays saved");
+                    say("crea un documento");
+                    say("inserisci la tabella");
+                    say("chiudi il documento");
+                    var text = MiniStore.List("writer").Select(d => MiniStore.Load("writer", d.Id)).Select(d => MiniApps.Find("writer").Share(d.Data).FirstOrDefault(s => s.Kind == MiniKind.Prose)).FirstOrDefault(s => s != null);
+                    Console.WriteLine("The document holds " + (text == null ? "nothing" : (string)text.Value));
+                    check(text != null && ((string)text.Value).Contains("affitto"), "the document takes the table of the closed sheet");
+                    lucy.SetMode(before, false);
+                }
+            }
+            finally { MiniStore.Root = root; Lang.English = english; }
         }
 
         // The whole of Lucy with a program: typed words to saved document.
@@ -269,6 +312,7 @@ namespace LucyAI
         {
             MiniApps.Desk();
             Together(check);
+            Table(check);
             var notes = new Notes();
             var other = new Notes { Key = "writer", Called = "Altra" };
             var real = MiniApps.All[0];
