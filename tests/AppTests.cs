@@ -219,6 +219,9 @@ namespace LucyAI
             new[] { "", "apri i miei file", "explorer.show_folder" },
             new[] { "", "quanto occupano i video?", "explorer.measure_space" },
             new[] { "", "sfoglia le foto", "media.browse_folder" },
+            new[] { "", "apri il pdf contratto", "pdf.open_file" }, new[] { "", "apri un pdf", "pdf.choose_file" },
+            new[] { "pdf", "vai a pagina 3", "pdf.go_to_page" }, new[] { "pdf", "cerca canone", "pdf.find_text" }, new[] { "pdf", "basta", "-" }, new[] { "pdf", "riassumi", "-" },
+            new[] { "pdf", "crea un documento", "writer.new_document" }, new[] { "pdf", "che ore sono?", "-" }, new[] { "writer", "vai a pagina 3", "-" },
             new[] { "", "scrivi una mail a Mario per dirgli che arrivo tardi", "-" },
             new[] { "", "ricordami alle 15 di chiamare Marco", "-" },
             new[] { "", "apri Excel", "-" }, new[] { "", "apri Word e scrivi una lettera", "-" }, new[] { "", "crea un documento in Word", "-" },
@@ -256,7 +259,7 @@ namespace LucyAI
                 }
                 foreach (string line in wrong) Console.WriteLine("WRONG " + line);
                 check(wrong.Count == 0, "the programs share " + Side.Length + " phrases without mistakes");
-                foreach (string extension in new[] { ".jpg", ".mp4", ".docx", ".txt" }) check(MiniApps.Ready.Count(p => p.Opens(extension)) == 1, "one program opens " + extension);
+                foreach (string extension in new[] { ".jpg", ".mp4", ".docx", ".txt", ".pdf" }) check(MiniApps.Ready.Count(p => p.Opens(extension)) == 1, "one program opens " + extension);
             }
             finally { Lang.English = english; }
         }
