@@ -1,0 +1,16 @@
+name: probe
+# Temporary, on the 1.13.0 study branch only: memory and shared prefixes of the decision models.
+on:
+  push:
+    branches: ['claude/project-thread-aferni']
+    paths: ['.github/workflows/probe.yml']
+permissions:
+  contents: read
+jobs:
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - run: python3 trial/speed.py

@@ -455,7 +455,7 @@ namespace LucyAI
             Task.Run(delegate {
                 MiniAction action = null;
                 Map args = null;
-                bool understood = true;
+                bool understood = true, unsure = false;
                 try
                 {
                     action = MiniRoute.Choose(text, program, state, (about, question, options) => {
@@ -465,7 +465,7 @@ namespace LucyAI
                             limit.CancelAfter(TimeSpan.FromSeconds(NativeDecision.Budget));
                             return NativeDecision.Ask(decision, about, question, options, limit.Token, out error);
                         }
-                    });
+                    }, out unsure);
                     if (action != null) args = ValuesFor(text, action, token, out understood);
                 }
                 catch (Exception) { understood = false; }
@@ -481,7 +481,13 @@ namespace LucyAI
                             FileSay(Lang.T("Credo tu voglia: " + action.It + ". Mi mancano però i dati per farlo: ripetilo con tutti i dettagli.", "I think you want: " + action.En + ". I still need the details: please say it again with them."), null, null, true);
                             return;
                         }
-                        Start(new AppCall { Program = program, Action = action, Command = new MiniCommand { Action = action.Id, Args = args }, Request = text });
+                        var call = new AppCall { Program = program, Action = action, Command = new MiniCommand { Action = action.Id, Args = args }, Request = text };
+                        // Outside Lucy the usual question comes anyway: one is enough.
+                        if (!unsure || MiniRoute.Gate(action.Risk, mode, false) != null) { Start(call); return; }
+                        AskApps(Lang.T("Non sono sicura. Vuoi questo: «", "I’m not sure. Is this what you want: “") + action.Label + Lang.T("»?", "”?"), delegate(bool yes) {
+                            FileLog("app", program.Id + " " + action.Id, yes ? "confirmed" : "declined", null);
+                            if (yes) Start(call);
+                        });
                     }
                 }));
             });

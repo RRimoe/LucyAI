@@ -111,9 +111,19 @@ namespace LucyAI
 
         internal const string None = "none";
 
-        // The action a model picks for the program in front, or null.
+        // 1.13: below these Lucy asks "is this what you want?" before doing what a model chose. Changing something needs more certainty than showing it.
+        internal const double SureToShow = .7, SureToChange = .8;
+
         internal static MiniAction Choose(string request, MiniProgram program, string state, DecisionPlan.Judge judge)
         {
+            bool unsure;
+            return Choose(request, program, state, judge, out unsure);
+        }
+
+        // The action a model picks for the program in front, or null. unsure: the user should confirm it first.
+        internal static MiniAction Choose(string request, MiniProgram program, string state, DecisionPlan.Judge judge, out bool unsure)
+        {
+            unsure = false;
             var offered = program.Actions.Where(a => a.Id != MiniApps.Press && a.Id != MiniApps.TypeText && !McpChoice.Opposite(request, a.Id)).Take(McpChoice.MaxOffered).ToArray();
             if (offered.Length == 0) return null;
             var options = offered.ToDictionary(a => a.Id, a => a.En);
@@ -123,7 +133,10 @@ namespace LucyAI
                 "The user says: " + request, "Which action does the user ask for?", options);
             if (answer == null) return null;
             var best = answer.OrderByDescending(p => p.Value).First();
-            return best.Key == None || best.Value < McpChoice.Sure ? null : program.Find(best.Key);
+            if (best.Key == None || best.Value < McpChoice.Sure) return null;
+            var action = program.Find(best.Key);
+            unsure = action != null && best.Value < (action.Risk == MiniRisk.Read ? SureToShow : SureToChange);
+            return action;
         }
 
         // "clicca Accedi" in a page: the one control with that name, or null.

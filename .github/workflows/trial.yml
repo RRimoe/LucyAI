@@ -1,0 +1,28 @@
+name: LucyAI Trial
+# Temporary, on the 1.13.0 study branch only: trains a small adapter for the decision model.
+on:
+  push:
+    branches: ['claude/project-thread-aferni']
+    paths: ['.github/workflows/trial.yml']
+permissions:
+  contents: read
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {id: a, layers: 8, lr: '2e-4', epochs: 4}
+          - {id: b, layers: 24, lr: '1e-4', epochs: 4}
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - run: pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers==5.17.0 peft accelerate safetensors sentencepiece gguf
+      - run: python3 trial/train.py adapter ${{ matrix.layers }} ${{ matrix.lr }} ${{ matrix.epochs }} 150
+      - run: |
+          git clone -q --depth 1 -b b12939 https://github.com/ggml-org/llama.cpp /tmp/l
+          python3 /tmp/l/convert_lora_to_gguf.py adapter --base "$(cat base.txt)" --outtype f16 --outfile lucy-${{ matrix.id }}.gguf; ls -l lucy-*.gguf adapter
+      - uses: actions/upload-artifact@v4
+        with: {name: 'lucy-${{ matrix.id }}', path: 'lucy-*.gguf', retention-days: 14}
