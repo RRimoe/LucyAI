@@ -94,9 +94,48 @@ namespace LucyAI
                 new Dictionary<string, string> { { "yes", "it is starting" }, { "no", "it is not" } }, token, out error) != null;
         }
 
+        // 1.13: d3-lite has a small adapter trained on Italian phrases for Lucy's own programs. It is on only for those questions,
+        // so the steps in other apps are chosen exactly as without it. A server may start with it on: it is set before every question.
+        internal const string Adapted = "d3-lite";
+        private static readonly SemaphoreSlim Turn = new SemaphoreSlim(1, 1);
+        private static bool noAdapter; // Read and written only by whoever holds Turn.
+
+        // Throws when the server is not ready, or when the adapter cannot be switched off.
+        private static void Scale(NativeBrain.Server server, bool on, CancellationToken token)
+        {
+            if (server.Model != Adapted || noAdapter) return;
+            try { NativeBrain.Post(new Uri(server.Url, "/lora-adapters"), Encoding.UTF8.GetBytes("[{\"id\":0,\"scale\":" + (on ? "1" : "0") + "}]"), token); }
+            catch (WebException e)
+            {
+                var answer = e.Response as HttpWebResponse;
+                int status = answer == null ? 0 : (int)answer.StatusCode;
+                if (status >= 400 && status < 500 || status == 501) { answer.Close(); noAdapter = true; } // It has none: Lucy goes on without.
+                else if (on && status != 0 && status != 503) answer.Close(); // The same model without it.
+                else throw;
+            }
+        }
+
         // The probability of every option, or null with error set. Waits while the server loads the weights.
+        // programs: the question is about an action of Lucy's own programs.
         internal static Dictionary<string, double> Ask(NativeBrain.Server server, string state, string question,
-                                                       Dictionary<string, string> options, CancellationToken token, out string error)
+                                                       Dictionary<string, string> options, CancellationToken token, out string error, bool programs = false)
+        {
+            error = "timeout";
+            try { Turn.Wait(token); } // One question at a time: none for the steps while the adapter is on.
+            catch (OperationCanceledException) { return null; }
+            try { return Answer(server, state, question, options, token, out error, programs); }
+            finally
+            {
+                // Off at once, also after an error or a cancel. If this fails, the next question sets it before asking.
+                if (programs)
+                    try { using (var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5))) Scale(server, false, limit.Token); }
+                    catch (Exception) { }
+                Turn.Release();
+            }
+        }
+
+        private static Dictionary<string, double> Answer(NativeBrain.Server server, string state, string question,
+                                                       Dictionary<string, string> options, CancellationToken token, out string error, bool programs)
         {
             error = "server";
             var criteria = new Dictionary<string, object>();
@@ -110,6 +149,7 @@ namespace LucyAI
                 if (token.IsCancellationRequested) { error = call.Log("timeout"); return null; }
                 try
                 {
+                    Scale(server, programs, token);
                     var answer = Read(NativeBrain.Post(server.Url, body, token), options);
                     error = call.Log(answer == null ? "invalid" : "ok");
                     return answer;
@@ -119,6 +159,7 @@ namespace LucyAI
                     int status = 0;
                     using (var response = e.Response as HttpWebResponse) if (response != null) status = (int)response.StatusCode;
                     if (token.IsCancellationRequested) continue;
+                    if (e.Status == WebExceptionStatus.ConnectFailure) noAdapter = false; // A server that starts again may have it.
                     if (status == 503) refused.Restart(); // Still loading.
                     else if (e.Status != WebExceptionStatus.ConnectFailure || refused.Elapsed.TotalSeconds > 25) { error = call.Log("server"); return null; }
                     token.WaitHandle.WaitOne(300);

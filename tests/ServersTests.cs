@@ -357,7 +357,7 @@ namespace LucyAI
             using (var local = new LocalModel(steps, NativeDecision.ConfigName))
             {
                 if (!local.Start()) throw new Exception("llama-server did not start");
-                var server = new NativeBrain.Server { Url = NativeDecision.Endpoint(local.Load().Url), Model = "decision" };
+                var server = new NativeBrain.Server { Url = NativeDecision.Endpoint(local.Load().Url), Model = local.Load().Model ?? "decision" };
                 if (!NativeDecision.Warm(server, CancellationToken.None)) throw new Exception("the model did not load");
                 var times = new List<double>();
                 foreach (var item in lines.Skip(1))

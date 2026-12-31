@@ -68,6 +68,15 @@ namespace LucyAI
                 File.Delete(steps);
                 var tight = new LocalModelConfig { Gguf = "m", Gpu = true, SmallCard = true, Reserve = 1300 };
                 check(LocalModel.Arguments(tight).Contains("--fit-target 1812"), "engine: room for the decision model");
+                var lite = new LocalModelConfig { Decision = true, Model = NativeDecision.Adapted, Gguf = Path.Combine(root, ModelChoice.Steps[0].File) };
+                check(LocalModel.Adapter(root, lite) == null, "adapter: missing file, the model works alone");
+                Directory.CreateDirectory(Path.Combine(root, "resources"));
+                File.WriteAllText(Path.Combine(root, LocalModel.AdapterFile), "");
+                check(LocalModel.Adapter(root, lite) != null && LocalModel.Adapter(root, new LocalModelConfig { Decision = true, Model = NativeDecision.Adapted, Gguf = Path.Combine(root, ModelChoice.Steps[1].File) }) == null, "adapter: only for the model it was trained on");
+                var named = lite.Copy();
+                named.Model = "mine";
+                check(LocalModel.Adapter(root, named) == null, "adapter: never where nobody would switch it off");
+                check(LocalModel.Arguments(lite).Contains("--lora \""), "adapter: travels with Lucy");
                 string details = Engine.Report(root);
                 check(details.Contains("m.gguf: card, ok") && !details.Contains(root) && !details.Contains(Environment.UserName + "\\"), "engine: details to copy, without folders");
                 check(Engine.Set(file, "helper", true, "fast", false) && !local.Gpu && LocalModel.Arguments(local.Load()).Contains("-ngl 0 --fit off") && Engine.Explain(root, "llm.json") != null, "engine: the card as a helper");

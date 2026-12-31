@@ -5,9 +5,10 @@
 - Lucy sceglie i modelli in base al PC: memoria, core e scheda grafica. In **Impostazioni · Modelli** propone quello adatto, e a chi ne ha già uno più leggero propone il passaggio. [Come sceglie](docs/MODELS.md).
 - I testi li scrive Gemma 4 sui PC con almeno 6 GB di memoria. Nella nostra prova sbaglia meno di Qwen, soprattutto nelle tabelle, e segue molto meno gli ordini nascosti nelle pagine. Qwen resta per i PC più piccoli.
 - Con una scheda da 6 GB, o con 16 GB di memoria e almeno 6 core, i passi li sceglie d3-nano: 70 giusti su 76 invece di 61, con circa metà delle richieste di conferma.
+- Sui PC che restano con d3-lite, Lucy capisce meglio le richieste per i suoi programmi: su 200 frasi nuove 174 giuste invece di 137. Il merito è di un piccolo file aggiuntivo, addestrato apposta, già incluso.
+- Nei programmi di Lucy, se è incerta, chiede «Vuoi questo?» invece di indovinare.
 - La scheda grafica viene usata davvero, anche se piccola. Lucy la confronta con il processore e la usa se dà le stesse risposte e non è più lenta. **Modelli · Velocità** dice che cosa usa ogni modello e perché.
 - Motore più recente, che riusa meglio ciò che ha già letto. Sui PC con processore ARM gira in modo nativo.
-- Se Lucy è incerta tra due comandi, chiede prima di premere.
 - Voce: riconoscimento più preciso, anche con voce bassa o rumore, e meno attesa dopo la frase. Le parole riconosciute non si perdono più se nel frattempo un’altra finestra passa davanti. **Prova microfono** in Modelli mostra che cosa ha capito.
 - Lucy ha una voce sua, creata sul PC. Se manca usa quella di Windows.
 - Lucy legge il testo sullo schermo con un lettore incluso, senza componenti di Windows. Con «Cosa vedi?» descrive l’immagine sotto il mouse, se aggiungi la vista in Modelli.

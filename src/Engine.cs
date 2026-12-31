@@ -278,7 +278,7 @@ namespace LucyAI
                 Ready(process, config.Port, token);
                 if (config.Decision)
                 {
-                    var server = new NativeBrain.Server { Url = url, Model = "decision" };
+                    var server = new NativeBrain.Server { Url = url, Model = config.Model ?? "decision" };
                     var watch = new Stopwatch();
                     for (int i = 0; i < 4; i++)
                     {

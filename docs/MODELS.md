@@ -41,7 +41,7 @@ Su computer di GitHub Actions con Windows, 16 GB, 2 core fisici e nessuna scheda
 | Memoria privata del modello che scrive | 2,19 GB | 1,96 GB |
 | Tempo per una mail | 8,4 s | 7,2 s |
 
-d3-nano chiede conferma meno spesso (15 pressioni su 43 invece di 28 su 46) ma su 2 core impiega 8,5 secondi a passo contro 3,6: per questo non è proposto ai PC piccoli. I testi migliorano per il modello nuovo. I passi, sui PC che restano con d3-lite, non sono migliorati.
+d3-nano chiede conferma meno spesso (15 pressioni su 43 invece di 28 su 46) ma su 2 core impiega 8,5 secondi a passo contro 3,6: per questo non è proposto ai PC piccoli. I testi migliorano per il modello nuovo. Nelle altre app, i passi sui PC che restano con d3-lite non sono migliorati. Migliorano invece le richieste per i programmi di Lucy: su 200 frasi nuove, 174 giuste invece di 137, grazie a un adattatore italiano da 13 MB incluso in Lucy (solo il modello, senza le regole).
 
 I casi e le regole della misura sono in [tests/bench](../tests/bench/README.md).
 

@@ -11,7 +11,7 @@ $include = @(
     'bin/LucyAI.exe', 'bin/LucyMcp.exe', 'bin/lucy_decision.dll',
     'bin/onnxruntime.dll', 'bin/onnxruntime_providers_shared.dll',
     'bin/sherpa-onnx-c-api.dll', 'models/ears/encoder.onnx', 'models/ears/decoder.onnx', 'models/ears/joiner.onnx',
-    'models/ears/tokens.txt', 'models/ears/vad.onnx',
+    'models/ears/tokens.txt', 'models/ears/vad.onnx', 'resources/lucy-steps-lora.gguf',
     'models/decision/tokenizer.json', 'models/decision/model_quantized.onnx',
     'models/ocr/PP-OCRv6_small_det.onnx', 'models/ocr/PP-OCRv6_small_rec.onnx'
 )

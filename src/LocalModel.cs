@@ -205,6 +205,17 @@ namespace LucyAI
             };
         }
 
+        // 1.13: teaches d3-lite how Italians ask Lucy to use her own programs. Trained by us on invented phrases, see docs/DECISION.md.
+        internal const string AdapterFile = @"resources\lucy-steps-lora.gguf";
+
+        // Only for the very file it was trained on, under the name by which NativeDecision knows that it has to switch it off. A comma would split the path in two for llama.cpp: then the model works alone.
+        internal static string Adapter(string root, LocalModelConfig config)
+        {
+            if (!config.Decision || config.Model != NativeDecision.Adapted || !String.Equals(Path.GetFileName(config.Gguf), ModelChoice.Steps[0].File, StringComparison.OrdinalIgnoreCase)) return null;
+            string file = Path.Combine(root, AdapterFile);
+            return file.IndexOf(',') < 0 && File.Exists(file) ? file : null;
+        }
+
         internal static string Arguments(LocalModelConfig config)
         {
             var parts = new List<string> {
@@ -213,6 +224,8 @@ namespace LucyAI
                 "-c", config.Ctx.ToString(CultureInfo.InvariantCulture), "-np", "1", "--no-webui"
             };
             if (config.Decision) parts.Add("-b 2048 -ub 2048");
+            string adapter = Adapter(Voice.Root, config);
+            if (adapter != null) parts.Add("--lora \"" + adapter + "\""); // It starts switched on: NativeDecision.Ask sets it before every question. --lora-scaled cannot read "C:\\".
             else parts.Add("--cache-ram " + config.Cache.ToString(CultureInfo.InvariantCulture)); // llama.cpp alone would take up to 8 GB.
             if (config.NoReasoning) parts.Add("--reasoning-budget 0");
             if (config.Drafts > 0)
