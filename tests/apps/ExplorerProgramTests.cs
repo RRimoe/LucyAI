@@ -135,6 +135,9 @@ namespace LucyAI
 
         private static void Window(Action<bool, string> check)
         {
+            // As in Lucy, where every action starts from the window's own loop and comes back to it.
+            var before = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
             var program = MiniApps.Find("explorer");
             var host = new FakeHost();
             string box = Box();
@@ -171,7 +174,7 @@ namespace LucyAI
                 view.Dispose();
                 check(AppTests.Wait(late) != null, "explorer: closing never leaves Lucy waiting");
             }
-            finally { view.Dispose(); Directory.Delete(box, true); }
+            finally { SynchronizationContext.SetSynchronizationContext(before); view.Dispose(); Directory.Delete(box, true); }
         }
     }
 }
