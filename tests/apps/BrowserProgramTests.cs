@@ -241,9 +241,14 @@ setTimeout(function () { document.title = 'Posta in arrivo (2) - prova@example.c
                 check(host.Opened.Count == 0, "browser: she does not open it");
 
                 // The keys work also while the page has the cursor.
+                // Another window can come to the front of a hosted machine, and the keys would go to it.
+                var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+                Func<bool> front = () => Native.GetForegroundWindow() == handle || Input.Bring(handle) && Native.GetForegroundWindow() == handle;
+                wait(front, 10, "the test window is in front");
                 window.Activate();
                 Focus(pane);
                 AppTests.Pump(500);
+                Console.WriteLine("In front before the keys: {0}, page focused: {1}", Native.GetForegroundWindow() == handle, pane.Body.IsKeyboardFocusWithin);
                 int before = pane.Tabs.Count;
                 System.Windows.Forms.SendKeys.SendWait("^t");
                 wait(() => pane.Tabs.Count == before + 1 && pane.Active.Url.Length == 0, 5, "Ctrl + T from inside the page");
