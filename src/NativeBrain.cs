@@ -194,10 +194,10 @@ namespace LucyAI
         }
 
         // 1.8: one short reply for an MCP tool, words or schema-bound JSON; null when the model could not answer.
-        internal static string Say(object[] messages, int tokens, object schema, Server server, CancellationToken token)
+        internal static string Say(object[] messages, int tokens, object schema, Server server, CancellationToken token, bool whole = false, Action cut = null)
         {
             if (server == null) return null;
-            int seconds = Budget(server, messages, Math.Min(tokens, 80));
+            int seconds = whole ? 110 : Budget(server, messages, Math.Min(tokens, 80)); // whole: a finished text, for which the user waits longer.
             var call = new Call(server, schema == null ? "sum" : "fill", 0, seconds);
             using (var limit = CancellationTokenSource.CreateLinkedTokenSource(token))
             {
@@ -205,6 +205,7 @@ namespace LucyAI
                 string content = Ask(call, messages.ToList(), tokens, schema, limit.Token);
                 call.Log(content == null ? call.Error : "ok");
                 if (content == null) return null;
+                if (call.Cut && cut != null) cut();
                 int end = content.LastIndexOf("</think>", StringComparison.Ordinal);
                 return (end >= 0 ? content.Substring(end + 8) : content).Trim();
             }
@@ -230,6 +231,7 @@ namespace LucyAI
         internal sealed class Call
         {
             internal readonly Server Server;
+            internal bool Cut; // The reply ran out of room.
             internal string Error = "server";
             internal Map Timings;
             private readonly string mode;
@@ -305,6 +307,7 @@ namespace LucyAI
                     var choices = PlanRequest.List(reply, "choices");
                     string content = choices.Count == 0 ? null : MiniJson.Str(MiniJson.Obj(choices[0] as Map, "message"), "content");
                     if (content == null) { call.Error = "invalid"; return null; }
+                    call.Cut = MiniJson.Str(choices[0] as Map, "finish_reason") == "length";
                     call.Timings = reply.TryGetValue("timings", out value) ? value as Map : null;
                     Learn(state, call.Timings, MiniJson.Str((Map)messages[0], "content"));
                     return content;

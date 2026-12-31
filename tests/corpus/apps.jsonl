@@ -1,0 +1,78 @@
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "mettile dalla più cara alla meno cara", "action": "sort"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "voglio vedere soltanto quelle della casa", "action": "filter"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "quanto ho speso in tutto per il cibo?", "action": "aggregate"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "fammi rivedere tutto quanto", "action": "show_all"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "ho dimenticato la palestra, 40 euro, aggiungila", "action": "add_row"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "la riga del treno non serve più", "action": "delete_row"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "mi serve anche una colonna con l'IVA al 22 per cento", "action": "add_column"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "non mi piace il nome Importo, chiamala Costo", "action": "rename_column"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "fammi vedere gli importi col simbolo dell'euro", "action": "format"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "metti in fondo la somma di tutto", "action": "total"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "vorrei uno specchietto con quanto ho speso per ogni categoria", "action": "summary_table"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "dammi il file da mandare al commercialista", "action": "export"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "which expense was the highest?", "action": "aggregate"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "get rid of the date column", "action": "delete_column"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "correggi l'affitto, sono 780 euro", "action": "set_cell"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "dove sta scritto regali?", "action": "find"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "raccontami una barzelletta", "action": "none"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "che tempo fa domani a Milano?", "action": "none"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "ricordami di chiamare Anna alle cinque", "action": "none"}
+{"app": "sheet", "state": "December expenses: columns Expense, Category, Date, Amount; 6 rows", "text": "abbassa la luminosità dello schermo", "action": "none"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "rendilo un po' più formale", "action": "rewrite"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "ci sono errori di ortografia? sistemali", "action": "rewrite"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "in fondo ringrazia tutti per la collaborazione", "action": "add_text"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "al posto di condomini metti residenti", "action": "replace_words"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "fai risaltare la prima riga in neretto", "action": "style"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "trasforma questi punti in un elenco puntato", "action": "list"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "sposta il titolo al centro della pagina", "action": "align"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "i caratteri sono troppo piccoli, falli più grandi", "action": "look"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "quanto è lungo il testo?", "action": "count_words"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "ci vorrebbe una tabella con tre colonne", "action": "insert_table"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "l'ultimo paragrafo è inutile, levalo", "action": "remove_text"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "mi serve su carta", "action": "print"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "tienimelo come file di Word", "action": "save_file"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "make it sound friendlier", "action": "rewrite"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "chi ha vinto il campionato nel 2006?", "action": "none"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "metti un po' di musica", "action": "none"}
+{"app": "writer", "state": "Relazione sul giardino condominiale, 9 paragraphs, 84 words", "text": "grazie, sei stata bravissima", "action": "none"}
+{"app": "browser", "state": "", "text": "portami sul sito delle ferrovie", "action": "go_to"}
+{"app": "browser", "state": "", "text": "torna dov'ero prima", "action": "back"}
+{"app": "browser", "state": "", "text": "tienimi da parte questo sito per dopo", "action": "add_bookmark"}
+{"app": "browser", "state": "", "text": "fammi vedere più giù", "action": "scroll"}
+{"app": "browser", "state": "", "text": "la pagina si è bloccata, caricala di nuovo", "action": "reload"}
+{"app": "browser", "state": "", "text": "questa scheda non mi serve più", "action": "close_tab"}
+{"app": "browser", "state": "", "text": "trovami qualche ricetta per la carbonara", "action": "search_web"}
+{"app": "browser", "state": "", "text": "take me to the other tab with the weather", "action": "switch_tab"}
+{"app": "browser", "state": "", "text": "quanto fa 37 per 12?", "action": "none"}
+{"app": "browser", "state": "", "text": "alza il volume del computer", "action": "none"}
+{"app": "explorer", "state": "", "text": "fammi vedere cosa ho scaricato", "action": "show_folder"}
+{"app": "explorer", "state": "", "text": "i più recenti per primi", "action": "sort_files"}
+{"app": "explorer", "state": "", "text": "esci da questa cartella e vai in quella sopra", "action": "go_up"}
+{"app": "explorer", "state": "", "text": "dov'è finito il preventivo Rossi?", "action": "search_files"}
+{"app": "explorer", "state": "", "text": "metti le foto nella cartella Vacanze", "action": "move_items"}
+{"app": "explorer", "state": "", "text": "la relazione dovrebbe chiamarsi Relazione 2026", "action": "rename_item"}
+{"app": "explorer", "state": "", "text": "mi serve una cartella per le bollette", "action": "new_folder"}
+{"app": "explorer", "state": "", "text": "quanto pesa questa cartella?", "action": "measure_space"}
+{"app": "explorer", "state": "", "text": "make a duplicate of the invoice in Documents", "action": "copy_items"}
+{"app": "explorer", "state": "", "text": "come stai oggi?", "action": "none"}
+{"app": "explorer", "state": "", "text": "scrivi una mail a Paolo", "action": "none"}
+{"app": "media", "state": "", "text": "fammi vedere quella dopo", "action": "next"}
+{"app": "media", "state": "", "text": "è storta, girala", "action": "rotate"}
+{"app": "media", "state": "", "text": "non si vede bene, più da vicino", "action": "zoom"}
+{"app": "media", "state": "", "text": "riparti dal minuto due", "action": "seek"}
+{"app": "media", "state": "", "text": "salta avanti di mezzo minuto", "action": "skip"}
+{"app": "media", "state": "", "text": "non sento niente, più forte", "action": "volume"}
+{"app": "media", "state": "", "text": "voglio vederla grande su tutto lo schermo", "action": "full_screen"}
+{"app": "media", "state": "", "text": "hold on, stop it for a second", "action": "pause"}
+{"app": "media", "state": "", "text": "che ore sono a New York?", "action": "none"}
+{"app": "media", "state": "", "text": "apri la calcolatrice", "action": "none"}
+{"app": "pdf", "state": "", "text": "portami a pagina dodici", "action": "go_to_page"}
+{"app": "pdf", "state": "", "text": "vai avanti di una pagina", "action": "turn_page"}
+{"app": "pdf", "state": "", "text": "dove si parla di caparra?", "action": "find_text"}
+{"app": "pdf", "state": "", "text": "quanto è l'affitto mensile secondo il contratto?", "action": "ask_document"}
+{"app": "pdf", "state": "", "text": "leggimi ad alta voce questa pagina", "action": "read_page"}
+{"app": "pdf", "state": "", "text": "le lettere sono minuscole, ingrandisci", "action": "zoom"}
+{"app": "pdf", "state": "", "text": "voglio averlo su carta", "action": "print"}
+{"app": "pdf", "state": "", "text": "prendi il testo della pagina così lo incollo altrove", "action": "copy_text"}
+{"app": "pdf", "state": "", "text": "quanti anni ha il presidente della Repubblica?", "action": "none"}
+{"app": "pdf", "state": "", "text": "svegliami domani alle sette", "action": "none"}

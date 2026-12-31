@@ -9,8 +9,8 @@ using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
 [assembly: AssemblyTitle("LucyAI")]
-[assembly: AssemblyVersion("1.11.0.0")]
-[assembly: AssemblyInformationalVersion("1.11.0")]
+[assembly: AssemblyVersion("1.12.0.0")]
+[assembly: AssemblyInformationalVersion("1.12.0")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 namespace LucyAI
@@ -258,8 +258,8 @@ namespace LucyAI
             englishItem = new Forms.MenuItem("English", delegate { Language(true); });
             modelsItem = new Forms.MenuItem("", delegate { OpenModels(false); });
             var menu = new Forms.ContextMenu(new[] {
-                new Forms.MenuItem("LucyAI   ·   1.11.0") { Enabled = false },
-                new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), FactsItem() /* 1.2 memory */, stopItem,
+                new Forms.MenuItem("LucyAI   ·   1.12.0") { Enabled = false },
+                new Forms.MenuItem("-"), inspectItem, talkItem, chatItem, TasksItem(), FactsItem() /* 1.2 memory */, AppsMenu(), stopItem,
                 new Forms.MenuItem("Modalità / Mode", new[] { observeItem, guideItem, actItem, new Forms.MenuItem("-"), TerminalItem() }), // 1.2 files: terminal switch
                 new Forms.MenuItem("Lingua / Language", new[] { italianItem, englishItem }), MemoryMenu(), modelsItem, BrainMenu(), SuggestMenu(), WebMenu() /* 1.2 web */,
                 logItem, modelLogItem, new Forms.MenuItem("MCP", new[] { ServersItem(), LearnMenu(), new Forms.MenuItem("-"), mcpItem, mcpCopyItem }), previewItem, muteItem, WakeItem(), duplexItem,
@@ -342,6 +342,7 @@ namespace LucyAI
             LocalizeFiles(); // 1.2 files
             LocalizeWeb(); // 1.2 web
             LocalizeWake();
+            LocalizeApps(); // 1.12
             italianItem.Checked = !Lang.English;
             englishItem.Checked = Lang.English;
             inspectItem.Text = Lang.T("Ispeziona tra 3 secondi", "Inspect in 3 seconds");
@@ -381,7 +382,7 @@ namespace LucyAI
 
         private void Welcome()
         {
-            overlay.Message("LUCYAI  /  1.11.0", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
+            overlay.Message("LUCYAI  /  1.12.0", Lang.T("Ciao, sono Lucy!", "Hi, I’m Lucy!"),
                 Lang.T("Cliccami per scrivermi, clic destro per il menu.", "Click me to chat, right-click for the menu."),
                 Lang.T("Prova «Cosa puoi fare?»", "Try “What can you do?”"), 9);
         }
@@ -421,6 +422,7 @@ namespace LucyAI
         {
             if (disposed || session.Paused) return;
             IntPtr hwnd = Native.GetForegroundWindow();
+            if (hwnd != IntPtr.Zero && Desktop.ProcessId(hwnd) != Input.Self) LeaveApps(); // 1.12: also when it is the same window as before.
             if (!force && hwnd == session.Window) return;
             // Lucy's own chat box is a place to type, not a window to help with.
             if (hwnd != IntPtr.Zero && Desktop.ProcessId(hwnd) == Input.Self) return;
@@ -525,6 +527,7 @@ namespace LucyAI
             CancelLearn();
             DropServerQuestion();
             CancelServers();
+            StopApps(); // 1.12
             executor.Abort();
             overlay.Through(false); // An aborted action never reports back.
             DropPending();
@@ -624,16 +627,26 @@ namespace LucyAI
 
         private void Spoken(string heard)
         {
+            typed = false;
+            chat.Add(true, heard);
+            heard = Phrase(heard);
+            if (TryWriter(heard, false) || TryApps(heard, false, delegate { SpokenElsewhere(heard); })) return;
+            SpokenElsewhere(heard);
+        }
+
+        // Words that are not for one of Lucy's own programs.
+        private void SpokenElsewhere(string heard)
+        {
+            typed = false;
+            // "che ore sono?" with one of her programs in front: no other window has to come up.
+            if (appFront != null && Routing && DecisionRouter.Standalone(DecisionRouter.Parse(heard, true))) { Heard(heard); return; }
             // Lucy's own chat in front: the request is for the window behind it, as for a typed one.
             if (OwnWindowInFront())
             {
                 IntPtr target = ChatTarget();
                 if (target != IntPtr.Zero && Input.Bring(target)) Sync(false);
             }
-            typed = false;
-            chat.Add(true, heard);
-            heard = Phrase(heard);
-            if (!TryWriter(heard, false) && !TryMail(heard, false) && !TryLearn(heard, false) && !TryServers(heard, false)) Heard(heard);
+            if (!TryMail(heard, false) && !TryLearn(heard, false) && !TryServers(heard, false)) Heard(heard);
         }
 
         // Right click on the character: the same menu as the tray icon.
@@ -666,12 +679,19 @@ namespace LucyAI
             if (!Routing) WarmBrain(); // The rule-first path loads the planner only on demand.
         }
 
-        private void OnTyped(string text)
+        internal void OnTyped(string text)
         {
             if (disposed) return;
             if (session.Paused) { chat.Add(false, Lang.T("Sono in pausa. Premi Ctrl + Alt + P per riprendere.", "I’m paused. Press Ctrl + Alt + P to resume.")); return; }
             text = Phrase(text);
-            if (TryWriter(text, true) || TryMail(text, true) || TryLearn(text, true) || TryServers(text, true)) return;
+            if (TryWriter(text, true) || TryApps(text, true, delegate { TypedElsewhere(text); })) return;
+            TypedElsewhere(text);
+        }
+
+        // Words that are not for one of Lucy's own programs.
+        private void TypedElsewhere(string text)
+        {
+            if (TryMail(text, true) || TryLearn(text, true) || TryServers(text, true)) return;
             var intent = DecisionRouter.Parse(text, Routing);
             if (Routing && DecisionRouter.Standalone(intent))
             {
@@ -777,7 +797,7 @@ namespace LucyAI
                 case "status": Reply(DecisionCatalog.Status(mode)); return;
                 case "clarify": Reply(Clarify(intent.Argument)); return;
                 case "help":
-                    if (Routing) { Reply(DecisionCatalog.Help(Capabilities(), mode) + ServersHelp()); return; }
+                    if (Routing) { Reply(DecisionCatalog.Help(Capabilities(), mode) + AppsHelp() + ServersHelp()); return; }
                     Reply(Lang.T("Chiedimi che tasto è, dove sei, oppure dov’è un comando: per esempio «dov’è Salva?». Ti mostro dove cliccare. " +
                                  "In modalità Agisci posso anche premere un pulsante, aprire un’app, cambiare finestra, scorrere, scrivere o premere tasti: per esempio «clicca Salva», «apri Calcolatrice», «scrivi Ciao» o «premi invio». " +
                                  "Posso leggere un testo con «leggi qui» e ricordare cosa è successo: «cosa diceva l’errore?». " +
@@ -3829,6 +3849,7 @@ namespace LucyAI
             if (jobs != null) jobs.Dispose();
             mcp.Dispose();
             StopServers();
+            CloseApps(); // 1.12: saves what is open.
             StopWake();
             if (modelsWindow != null) modelsWindow.Close();
             if (brainDialog != null) brainDialog.Close();

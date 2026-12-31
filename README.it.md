@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, una gattina con una stellina"></p>
 
-[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.11.0
+[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.12.0
 
 # LucyAI
 
@@ -36,6 +36,10 @@ L’installer include MiniLM. Lucy resta nel menu Start e si rimuove da **Impost
 | Memoria | «Cosa diceva l’errore?» · «Cosa ho fatto negli ultimi 10 minuti?» · «Torna alla finestra di prima» |
 | Perché l’ha fatto? | «Perché hai fatto così?» · «Perché hai cliccato Salva?» · «Cosa hai fatto prima?» |
 | Suggerimenti | Menu → **Suggerimenti / Suggestions** · «Attiva i suggerimenti sui download» · «Non chiedermelo più» · «Smetti di darmi suggerimenti» |
+| Programmi di Lucy | Menu → **Programmi di Lucy** · «Apri il foglio» · «Apri il documento» · «Apri i miei file» · «Apri il tuo browser» |
+| Tabelle | «Crea una tabella con le spese di casa» · «Aggiungi una riga» · «Fai il totale» |
+| Documenti | «Scrivi una lettera al condominio per il cancello rotto» · «Metti in grassetto il titolo» · «Inserisci la tabella spese» |
+| Foto, video e PDF | «Sfoglia le foto» · «Foto successiva» · «Apri il pdf contratto» · «Vai a pagina 3» · «Riassumi» |
 | File | «Trova il file preventivo» · «Apri il secondo» · «Sposta preventivo.pdf in Documenti» · «Rinomina preventivo.pdf in offerta» · «Annulla l’ultimo spostamento» |
 | Terminale (spento di default) | Menu → Modalità → **Comandi del terminale** · «Esegui il comando Get-Date» → «Sì» |
 | Memoria a lungo termine | «Ricorda che mia moglie si chiama Anna» · «Cosa sai di me?» · «Come si chiama mia moglie?» · «Dimentica la numero 2» · Menu → **Cosa ricordo di te…** |

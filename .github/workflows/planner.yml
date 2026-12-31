@@ -3,7 +3,7 @@ name: LucyAI Planner
 on:
   workflow_dispatch:
   push:
-    paths: ['src/NativePlan.cs', 'src/NativeBrain.cs', 'src/NativeCompose.cs', 'src/DecisionPlan.cs', 'src/NativeDecision.cs', 'src/McpRoute.cs', 'tests/corpus/*.jsonl', '.github/workflows/planner.yml']
+    paths: ['src/NativePlan.cs', 'src/NativeBrain.cs', 'src/NativeCompose.cs', 'src/DecisionPlan.cs', 'src/NativeDecision.cs', 'src/McpRoute.cs', 'src/MiniRoute.cs', 'tests/corpus/*.jsonl', '.github/workflows/planner.yml']
 permissions:
   contents: read
 concurrency:
@@ -56,4 +56,17 @@ jobs:
       - run: dotnet build mcp/LucyMcp.csproj -c Release --nologo -v quiet
       - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
       - run: bin\Tests.exe --tools "%RUNNER_TEMP%\steps" "%RUNNER_TEMP%\qwen"
+        shell: cmd
+  programs:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
+      - run: bin\Tests.exe --app-choice "%RUNNER_TEMP%\steps"
         shell: cmd
