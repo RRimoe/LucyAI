@@ -189,6 +189,26 @@ namespace LucyAI.Apps.Explorer
             }
         }
 
+        // "i video", "le immagini"; "" for the files of no special kind.
+        internal static string Many(string kind)
+        {
+            switch (kind)
+            {
+                case "folder": return Lang.T("le cartelle", "folders");
+                case "image": return Lang.T("le immagini", "pictures");
+                case "pdf": return Lang.T("i PDF", "PDFs");
+                case "video": return Lang.T("i video", "videos");
+                case "audio": return Lang.T("i file audio", "audio files");
+                case "sheet": return Lang.T("i fogli di calcolo", "spreadsheets");
+                case "word": return Lang.T("i documenti", "documents");
+                case "slides": return Lang.T("le presentazioni", "presentations");
+                case "archive": return Lang.T("gli archivi", "archives");
+                case "program": return Lang.T("i programmi", "programs");
+                case "text": return Lang.T("i file di testo", "text files");
+                default: return Lang.T("gli altri file", "other files");
+            }
+        }
+
         // Segoe MDL2 Assets, part of Windows 10 and 11: no icon files to load.
         internal static string Glyph(string kind)
         {
@@ -206,6 +226,58 @@ namespace LucyAI.Apps.Explorer
                 case "program": return "\uECAA";
                 default: return "\uE8A5";
             }
+        }
+    }
+
+    // "Quanto occupano i video?": the answer, not a list to read.
+    internal sealed class FolderWeight
+    {
+        // OneDrive files that are only online: they take no room here, and reading them would download them.
+        internal const FileAttributes OnlineOnly = FileAttributes.Offline | (FileAttributes)0x400000 | (FileAttributes)0x40000;
+        internal long Bytes, LargestBytes;
+        internal int Files;
+        internal bool Partial;      // Out of time, or a folder could not be read: at least this much.
+        internal string Largest = "";
+        internal readonly Dictionary<string, long> Kinds = new Dictionary<string, long>();
+
+        // kind "" counts every file. Linked folders are left out, so nothing is counted twice.
+        internal static FolderWeight Of(IEnumerable<string> roots, string kind, TimeSpan most, System.Threading.CancellationToken token)
+        {
+            var sum = new FolderWeight();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var pending = new Stack<string>(roots);
+            var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            while (pending.Count > 0)
+            {
+                string folder = pending.Pop();
+                if (!visited.Add(folder.TrimEnd('\\', '/'))) continue;
+                try
+                {
+                    foreach (var info in new DirectoryInfo(folder).EnumerateFileSystemInfos())
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (clock.Elapsed > most) { sum.Partial = true; return sum; }
+                        var file = info as FileInfo;
+                        if (file == null)
+                        {
+                            if ((info.Attributes & FileAttributes.ReparsePoint) == 0) pending.Push(info.FullName);
+                            continue;
+                        }
+                        if ((file.Attributes & OnlineOnly) != 0) continue;
+                        string actual = FileList.KindOf(file.Name, false);
+                        if (kind.Length > 0 && actual != kind) continue;
+                        long size = file.Length, before;
+                        sum.Files++;
+                        sum.Bytes += size;
+                        sum.Kinds.TryGetValue(actual, out before);
+                        sum.Kinds[actual] = before + size;
+                        if (size > sum.LargestBytes) { sum.LargestBytes = size; sum.Largest = file.Name; }
+                    }
+                }
+                catch (IOException) { sum.Partial = true; }
+                catch (UnauthorizedAccessException) { sum.Partial = true; }
+            }
+            return sum;
         }
     }
 

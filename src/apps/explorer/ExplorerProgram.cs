@@ -18,7 +18,7 @@ namespace LucyAI.Apps.Explorer
     internal sealed class ExplorerProgram : MiniProgram
     {
         internal const string Show = "show_folder", Back = "go_back", Up = "go_up", List = "list_files", Search = "search_files", Sort = "sort_files", Select = "select_files",
-            Open = "open_item", NewFolder = "new_folder", Rename = "rename_item", Copy = "copy_items", Move = "move_items";
+            Open = "open_item", NewFolder = "new_folder", Rename = "rename_item", Copy = "copy_items", Move = "move_items", Measure = "measure_space";
 
         internal override string Id { get { return "explorer"; } }
         internal override string Name { get { return Lang.T("File", "Files"); } }
@@ -39,6 +39,9 @@ namespace LucyAI.Apps.Explorer
             return new MiniParam { Name = name, About = about, Required = required, Kind = kind, Choices = choices };
         }
 
+        internal static readonly string[] Kinds = { "all", "image", "pdf", "video", "audio", "sheet", "word", "slides", "archive", "program", "text", "folder" };
+        private static MiniParam OfKind(string about) { return P("kind", about, false, MiniKind.Text, Kinds); }
+
         private const string Which = "file name as shown; leave out for the selected files";
         private static readonly MiniAction[] All = {
             new MiniAction { Id = Show, It = "Mostra una cartella", En = "Show what is inside a folder", Risk = MiniRisk.Read, Opens = true,
@@ -51,18 +54,27 @@ namespace LucyAI.Apps.Explorer
             new MiniAction { Id = Sort, It = "Ordina i file", En = "Sort the files by name, date, size or type", Risk = MiniRisk.Read,
                 Params = new[] { P("by", "what to sort by", true, MiniKind.Text, new[] { FileList.ByName, FileList.ByDate, FileList.BySize, FileList.ByKind }), P("descending", "newest or largest first", false, MiniKind.Flag) } },
             new MiniAction { Id = Select, It = "Seleziona file", En = "Select a file, all files or none", Risk = MiniRisk.Read,
-                Params = new[] { P("name", "file name as shown, or all, or none", true) } },
+                Params = new[] { P("name", "file name as shown, or none"), OfKind("every file of this kind") } },
             new MiniAction { Id = Open, It = "Apri un file o una cartella", En = "Open one of the files shown", Risk = MiniRisk.Read, Params = new[] { P("name", Which) } },
             new MiniAction { Id = NewFolder, It = "Crea una cartella", En = "Create a new folder", Risk = MiniRisk.Outside,
                 Params = new[] { P("name", "name of the new folder", true), P("place", "where; leave out for the folder shown") } },
             new MiniAction { Id = Rename, It = "Rinomina un file o una cartella", En = "Rename a file or folder", Risk = MiniRisk.Outside,
                 Params = new[] { P("new_name", "the new name", true), P("name", Which) } },
             new MiniAction { Id = Copy, It = "Copia file in una cartella", En = "Copy files to another folder", Risk = MiniRisk.Outside,
-                Params = new[] { P("to", "destination folder", true), P("name", Which) } },
+                Params = new[] { P("to", "destination folder", true), P("name", Which), OfKind("every file of this kind, instead of name") } },
             new MiniAction { Id = Move, It = "Sposta file in una cartella", En = "Move files to another folder", Risk = MiniRisk.Outside,
-                Params = new[] { P("to", "destination folder", true), P("name", Which) } },
+                Params = new[] { P("to", "destination folder", true), P("name", Which), OfKind("every file of this kind, instead of name") } },
+            new MiniAction { Id = Measure, It = "Quanto spazio occupano i file", En = "Tell how much disk space files or a folder take up", Risk = MiniRisk.Read, Opens = true,
+                Params = new[] { OfKind("only files of this kind"), P("folder", "folder name or path; leave out for the folder shown") } },
             new MiniAction { Id = MiniApps.Undo, It = "Annulla l’ultimo spostamento o cambio di nome", En = "Undo the last move or rename", Risk = MiniRisk.Outside }
         };
+
+        // The file selected in the window, for the other programs.
+        internal override IList<MiniShared> Share(Map saved)
+        {
+            string file = MiniJson.Str(saved, "file") ?? "";
+            return file.Length == 0 ? new MiniShared[0] : new[] { new MiniShared { Part = "selected", Kind = MiniKind.File, Name = Path.GetFileName(file), Value = file } };
+        }
 
         internal override MiniView Create(IMiniHost host) { return new ExplorerView(host); }
         internal override MiniCommand Read(string text, bool open) { return ExplorerWords.Read(text, open); }
@@ -91,6 +103,9 @@ namespace LucyAI.Apps.Explorer
         private static readonly Regex OpenFile = new Regex(@"^(?:apri|aprimi|open)\s+(?<n>[^\\/:*?""<>|]+\.[A-Za-z0-9]{1,5})$", Raw);
         private static readonly Regex Transfer = new Regex(@"^(?:(?<c>copia|duplica|copy)|sposta|muovi|metti|move|put)(?<it>lo|la|li|le)?\s+(?:(?<n>.*?)\s+)?(?:dentro|nella|nelle|nello|negli|nei|nel|in|to|into)\s+(?<d>.+)$", Raw);
         private static readonly Regex NewName = new Regex(@"^(?:rinomina(?<it>lo|la)?|rename)\s+(?:(?<n>.+?)\s+)?(?:in|to|as|come)\s+(?<d>.+)$", Raw);
+        private static readonly Regex TransferKind = new Regex(@"^(?:(?<c>copia|duplica|copy)|sposta|muovi|metti|move|put)\s+(?:(?<all>tutti|tutte|all)(?:\s+(?:i|gli|le|the|my))?|i|gli|le)\s+(?<k>.+?)\s+(?:dentro|nella|nelle|nello|negli|nei|nel|sulla|sul|su|in|to|into|on)\s+(?<d>.+)$", Raw);
+        private static readonly Regex AllOfKind = new Regex(@"^(?:tutti|tutte|all)(?: (?:i|gli|le|the))? (?<k>.+)$|^(?:i|gli|le) (?<k>.+)$");
+        private static readonly Regex Weight = new Regex(@"^quanto (?:spazio )?(?:occupano|occupa|pesano|pesa)(?: in tutto)? (?<x>.+)$|^how much (?:disk )?space (?:do|does|is|are) (?<x>.+?) (?:take up|take|takes|use|using|taking up)(?: (?<w>(?:in|on) .+))?$|^how big is (?<x>.+)$");
         private static readonly Regex Marked = new Regex(@"^(?:questo|questa|questi|queste|quelli|quelle|it|this|that|these|those|them|(?:questi|i|gli|the|these|this|questo|il)\s+(?:file|files|elementi|items)(?:\s+(?:selezionati|selezionato))?|la selezione|the selection|(?:the\s+)?selected (?:file|files|items))$", Raw);
         private static readonly Regex HasExtension = new Regex(@"\.[A-Za-z0-9]{1,5}$");
         private static readonly Regex Ordinal = new Regex(@"\b(?:primo|prima|first)\b");
@@ -103,6 +118,14 @@ namespace LucyAI.Apps.Explorer
             string s = Intent.Normalize(raw);
             if (s.Length == 0) return null;
             if (Mine.IsMatch(s)) return new MiniCommand(ExplorerProgram.Show);
+            var weight = Weight.Match(s);
+            if (weight.Success) return Weigh((weight.Groups["x"].Value + " " + weight.Groups["w"].Value).Trim(), open);
+            var many = open ? TransferKind.Match(raw) : Match.Empty;
+            if (many.Success)
+            {
+                string kind = KindOf(many.Groups["k"].Value, many.Groups["all"].Success);
+                if (kind != null) return new MiniCommand(many.Groups["c"].Success ? ExplorerProgram.Copy : ExplorerProgram.Move, "kind", kind, "to", FileWords.Unquote(many.Groups["d"].Value));
+            }
             var known = FileWords.Parse(text);
             if (known != null) return open ? FromFiles(known, s) : null;
             var match = Inside.Match(raw);
@@ -126,7 +149,10 @@ namespace LucyAI.Apps.Explorer
             if (match.Success)
             {
                 string name = match.Groups["n"].Value;
-                if (Everything.IsMatch(Intent.Normalize(name))) return new MiniCommand(ExplorerProgram.Select, "name", "all");
+                if (Everything.IsMatch(Intent.Normalize(name))) return new MiniCommand(ExplorerProgram.Select, "kind", "all");
+                var group = AllOfKind.Match(Intent.Normalize(name));
+                string kind = group.Success ? KindOf(group.Groups["k"].Value, false) : null;
+                if (kind != null) return new MiniCommand(ExplorerProgram.Select, "kind", kind);
                 return NotFiles.IsMatch(name) ? null : new MiniCommand(ExplorerProgram.Select, "name", Bare(name));
             }
             match = OpenFile.Match(raw);
@@ -143,6 +169,31 @@ namespace LucyAI.Apps.Explorer
                     return Named(match.Groups["c"].Success ? ExplorerProgram.Copy : ExplorerProgram.Move, "to", match.Groups["d"].Value, name);
             }
             return null;
+        }
+
+        // The kind a plural names; null when it is not one. all: "tutti i file" is every file.
+        private static string KindOf(string words, bool all)
+        {
+            string s = Intent.Normalize(words);
+            if (Regex.IsMatch(s, "^(?:archivi|zip|file zip|archives|zip files)$")) return "archive";
+            if (Regex.IsMatch(s, "^(?:programmi|installer|programs|installers)$")) return "program";
+            if (Regex.IsMatch(s, "^(?:file|files)$")) return all ? "all" : null;
+            if (Regex.IsMatch(s, "^(?:file di testo|text files)$")) return "text";
+            string kind = FileWords.KindOf(s);
+            if (kind.Length == 0) kind = FileWords.KindOf(s.EndsWith("s", StringComparison.Ordinal) ? s.Substring(0, s.Length - 1) : s);
+            return kind.Length == 0 ? null : kind;
+        }
+
+        // "i miei video", "le foto in download", "la cartella lavoro", "questa cartella".
+        private static MiniCommand Weigh(string words, bool open)
+        {
+            string bare = Regex.Replace(words, @"^(?:(?:tutti|tutte|all|i|gli|le|la|il|lo|the|my|miei|mie|mia|mio) )+", "");
+            if (Regex.IsMatch(bare, "^(?:qui|questa cartella|this folder|here|this)$")) return open ? new MiniCommand(ExplorerProgram.Measure) : null;
+            string kind = KindOf(bare, true), left, place;
+            if (kind == "folder") return null;
+            if (kind != null) return new MiniCommand(ExplorerProgram.Measure, "kind", kind);
+            if (FileWords.SplitDest(bare, out left, out place) && (kind = KindOf(left, true)) != null && kind != "folder") return new MiniCommand(ExplorerProgram.Measure, "kind", kind, "folder", place);
+            return FileWords.LooksLikeFolder(bare) ? new MiniCommand(ExplorerProgram.Measure, "folder", bare) : null;
         }
 
         // "sposta preventivo.pdf in Documenti", "apri il secondo"… as FileWords reads them, on the folder shown.
@@ -199,7 +250,7 @@ namespace LucyAI.Apps.Explorer
         private readonly IMiniHost host;
         private readonly ExplorerPanel panel = new ExplorerPanel();
         private readonly List<TaskCompletionSource<string>> waiting = new List<TaskCompletionSource<string>>();
-        private string restoring; // The saved folder while it is being read.
+        private string restoring, restoringFile; // The saved folder and file while they are being read.
         private bool closed;
 
         internal ExplorerView(IMiniHost host)
@@ -207,6 +258,7 @@ namespace LucyAI.Apps.Explorer
             this.host = host;
             panel.OpenHere = host.OpenFile;
             panel.TitleChanged += delegate { restoring = null; OnChanged(); };
+            panel.Picked += delegate { if (!closed && restoring == null) { restoringFile = null; OnChanged(); } };
         }
 
         internal override FrameworkElement Body { get { return panel; } }
@@ -220,14 +272,23 @@ namespace LucyAI.Apps.Explorer
             foreach (var task in waiting.ToArray()) task.TrySetResult(Lang.T("Ho chiuso la finestra dei file.", "I closed the files window."));
         }
 
-        internal override Map Save() { return MiniJson.Map("folder", restoring ?? panel.Here, "sort", panel.SortedBy, "descending", panel.Descending); }
+        internal override Map Save() { return MiniJson.Map("folder", restoring ?? panel.Here, "sort", panel.SortedBy, "descending", panel.Descending, "file", restoringFile ?? Marked()); }
+
+        // The one selected file, when Lucy may use it.
+        private string Marked()
+        {
+            var chosen = panel.Chosen();
+            return chosen.Count == 1 && panel.Items.Any(i => !i.Folder && i.Path == chosen[0]) && Permitted(chosen[0]) != null ? chosen[0] : "";
+        }
 
         internal override void Load(Map saved)
         {
             string folder = MiniJson.Str(saved, "folder") ?? "";
             object down;
+            string file = MiniJson.Str(saved, "file") ?? "";
             restoring = folder;
-            panel.Restore(folder, MiniJson.Str(saved, "sort") ?? "", saved.TryGetValue("descending", out down) && down is bool && (bool)down);
+            restoringFile = file;
+            panel.Restore(folder, MiniJson.Str(saved, "sort") ?? "", saved.TryGetValue("descending", out down) && down is bool && (bool)down, file);
         }
 
         // --- state ----------------------------------------------------------------------------------
@@ -288,7 +349,16 @@ namespace LucyAI.Apps.Explorer
                 }
                 case ExplorerProgram.Select:
                 {
-                    if (name == "all") { panel.Select(panel.Items.Select(i => i.Path).ToArray()); return MiniResult.Done(Lang.T("Ho selezionato tutto: ", "I selected everything: ") + Amount(panel.Items) + "."); }
+                    string group = MiniJson.Str(args, "kind") ?? (name == "all" ? "all" : "");
+                    if (group.Length > 0)
+                    {
+                        // "Select everything" takes the folders too; "all the PDFs" only those.
+                        var fits = group == "all" ? panel.Items.ToList() : panel.Items.Where(i => i.Kind == group).ToList();
+                        if (fits.Count == 0) return MiniResult.No(None(group));
+                        panel.Select(fits.Select(i => i.Path).ToArray());
+                        return MiniResult.Done(Lang.T("Ho selezionato ", "I selected ") + Amount(fits) + ".");
+                    }
+                    if (name.Length == 0) return MiniResult.No(Nothing());
                     if (name == "none") { panel.Select(); return MiniResult.Done(Lang.T("Ho tolto la selezione.", "I cleared the selection.")); }
                     var item = Pick(name, out error);
                     return item == null ? MiniResult.No(error) : MiniResult.Done(Lang.T("Ho selezionato ", "I selected ") + Quoted(item.Name) + ".");
@@ -296,8 +366,9 @@ namespace LucyAI.Apps.Explorer
                 case ExplorerProgram.Open: return await Open(name, token);
                 case ExplorerProgram.NewFolder: return await Create(name, MiniJson.Str(args, "place") ?? "", token);
                 case ExplorerProgram.Rename: return await Rename(name, MiniJson.Str(args, "new_name") ?? "", token);
-                case ExplorerProgram.Copy: return await Transfer(name, MiniJson.Str(args, "to") ?? "", false, token);
-                case ExplorerProgram.Move: return await Transfer(name, MiniJson.Str(args, "to") ?? "", true, token);
+                case ExplorerProgram.Copy: return await Transfer(name, MiniJson.Str(args, "kind") ?? "", MiniJson.Str(args, "to") ?? "", false, token);
+                case ExplorerProgram.Move: return await Transfer(name, MiniJson.Str(args, "kind") ?? "", MiniJson.Str(args, "to") ?? "", true, token);
+                case ExplorerProgram.Measure: return await Measured(MiniJson.Str(args, "kind") ?? "", MiniJson.Str(args, "folder") ?? "", token);
                 case MiniApps.Undo:
                     error = panel.UndoTouches().Select(Refused).FirstOrDefault(e => e != null) ?? await Until(panel.Undo, token);
                     return error == null ? MiniResult.Done(Lang.T("Ho rimesso tutto com’era.", "I put everything back.")) : MiniResult.No(error);
@@ -389,6 +460,30 @@ namespace LucyAI.Apps.Explorer
                 (panel.Items.Count == 1 ? Quoted(panel.Items[0].Name) : Amount(panel.Items)) + ".", Told());
         }
 
+        // Only the totals: "In Download i video occupano 4,2 GB (12 file). Il più grande è …".
+        private async Task<MiniResult> Measured(string kind, string folder, CancellationToken token)
+        {
+            if (kind == "all") kind = "";
+            string place = panel.Here;
+            if (folder.Trim().Length > 0)
+            {
+                var found = await Place(folder, token);
+                if (found.Value != null) return MiniResult.No(found.Value);
+                place = found.Key;
+            }
+            if (place.Length > 0 && Refused(place) != null) return MiniResult.No(Refused(place));
+            var roots = place.Length > 0 ? new List<string> { place } : host.Roots.ToList();
+            var sum = await Task.Run(() => FolderWeight.Of(roots, kind, TimeSpan.FromSeconds(20), token), token);
+            string where = place.Length > 0 ? Lang.T("In ", "In ") + Folders.Describe(place) : Lang.T("Nelle tue cartelle", "In your folders");
+            if (sum.Files == 0) return MiniResult.Done(where + Lang.T(" non trovo ", " I can’t find ") + (kind.Length == 0 ? Lang.T("nessun file", "any files") : Lang.T("niente di questo tipo: ", "any of these: ") + FileList.Many(kind)) + ".");
+            string size = (sum.Partial ? Lang.T("almeno ", "at least ") : "") + FileList.SizeText(sum.Bytes), count = " (" + sum.Files + " file" + (Lang.English && sum.Files != 1 ? "s" : "") + ")";
+            string say = where + " " + (kind.Length == 0 ? Lang.T("i file occupano ", "files take up ") : FileList.Many(kind) + Lang.T(" occupano ", " take up ")) + size + count + ".";
+            var top = sum.Kinds.OrderByDescending(k => k.Value).Take(3).ToList();
+            if (kind.Length == 0 && top.Count > 1) say += Lang.T(" Di più: ", " Mostly: ") + String.Join(", ", top.Select(k => FileList.Many(k.Key) + " " + FileList.SizeText(k.Value))) + ".";
+            else if (sum.Files > 1) say += Lang.T(" Il più grande è ", " The largest is ") + Quoted(sum.Largest) + ", " + FileList.SizeText(sum.LargestBytes) + ".";
+            return MiniResult.Done(say, MiniJson.Map("bytes", (double)sum.Bytes, "files", (double)sum.Files, "partial", sum.Partial));
+        }
+
         private async Task<MiniResult> Open(string name, CancellationToken token)
         {
             string error;
@@ -446,11 +541,16 @@ namespace LucyAI.Apps.Explorer
             return MiniResult.Done(Lang.T("Ora si chiama ", "It’s now called ") + Quoted(Path.GetFileName(now)) + Lang.T(". Per tornare indietro di’ «annulla l’ultimo spostamento».", ". To go back, say “undo the last move”."));
         }
 
-        private async Task<MiniResult> Transfer(string name, string to, bool move, CancellationToken token)
+        private async Task<MiniResult> Transfer(string name, string kind, string to, bool move, CancellationToken token)
         {
             string error;
             List<FileItem> chosen;
-            if (name.Length > 0)
+            if (kind.Length > 0 && name.Length == 0)
+            {
+                chosen = panel.Items.Where(i => kind == "all" ? !i.Folder : i.Kind == kind).ToList();
+                if (chosen.Count == 0) return MiniResult.No(None(kind));
+            }
+            else if (name.Length > 0)
             {
                 var item = Pick(name, out error);
                 if (item == null) return MiniResult.No(error);
@@ -470,6 +570,7 @@ namespace LucyAI.Apps.Explorer
             var found = await Place(to, token);
             if (found.Value != null) return MiniResult.No(found.Value);
             string target = found.Key;
+            chosen.RemoveAll(i => String.Equals(i.Path, target, StringComparison.OrdinalIgnoreCase)); // "tutte le cartelle in Archivio": not Archivio itself.
             if (move && chosen.All(i => String.Equals(Path.GetDirectoryName(i.Path), target, StringComparison.OrdinalIgnoreCase))) return MiniResult.No(Lang.T("È già lì.", "It’s already there."));
             error = await Until(then => panel.Put(chosen.Select(i => i.Path).ToList(), target, move, then, token), token);
             if (error != null) return MiniResult.No(error);
@@ -563,6 +664,7 @@ namespace LucyAI.Apps.Explorer
         private string Refused(string path) { string error; return FileSafety.Allowed(path, Profile, host.Roots, out error) == null ? error : null; }
         private bool Fixed(FileItem item) { return item.Drive || FileSafety.IsRoot(item.Path, Profile, host.Roots) || FileSafety.IsRoot(item.Path, Profile, Folders.Roots()); }
         private static string Quoted(string name) { return Lang.T("«", "“") + name + Lang.T("»", "”"); }
+        private static string None(string kind) { return kind == "all" ? Lang.T("Qui non ci sono file.", "There are no files here.") : Lang.T("Qui non trovo file di questo tipo: ", "I can’t find any of these here: ") + FileList.Many(kind) + "."; }
         private static string Nothing() { return Lang.T("Prima seleziona un file o dimmi il suo nome.", "Select a file first, or tell me its name."); }
 
         // --- sample ---------------------------------------------------------------------------------

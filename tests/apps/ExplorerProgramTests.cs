@@ -69,6 +69,9 @@ namespace LucyAI
                 { "Lucy, apri i miei file", "show_folder" }, { "open my files", "show_folder" }, { "apri il file manager", "show_folder" },
                 { "cosa c'è in Download?", "show_folder folder=Download" }, { "che file ci sono nella cartella Fatture 2026", "show_folder folder=cartella Fatture 2026" },
                 { "what's in Documents", "show_folder folder=Documents" }, { "sfoglia Immagini", "show_folder folder=Immagini" },
+                { "quanto occupano i video?", "measure_space kind=video" }, { "quanto spazio occupano le foto in Download", "measure_space folder=download kind=image" },
+                { "quanto pesa la cartella Lavoro", "measure_space folder=cartella lavoro" }, { "how much space do my videos take up", "measure_space kind=video" }, { "quanto occupano i Documenti", "measure_space folder=documenti" },
+                { "quanto pesa un elefante", "-" }, { "how big is the moon", "-" }, { "quanto occupa questa cartella", "-" },
                 // Files.cs keeps its own phrases, and the rest is not about files.
                 { "trova il file preventivo", "-" }, { "sposta preventivo.pdf in Documenti", "-" }, { "apri Documenti", "-" }, { "indietro", "-" },
                 { "cosa c'è in tv stasera", "-" }, { "cosa c'è in programma", "-" }, { "seleziona tutto", "-" }, { "ordina per data", "-" }, { "apri Excel", "-" }
@@ -82,7 +85,9 @@ namespace LucyAI
                 { "ordina per data", "sort_files by=date descending=True" }, { "ordina i file per nome", "sort_files by=name descending=False" }, { "ordina dal più grande", "sort_files by=size descending=True" },
                 { "sort by size ascending", "sort_files by=size descending=False" }, { "ordina dal più vecchio", "sort_files by=date descending=False" },
                 { "trova il file preventivo", "search_files words=preventivo" }, { "cerca fattura Rossi in questa cartella", "search_files words=fattura Rossi" },
-                { "seleziona tutto", "select_files name=all" }, { "deseleziona", "select_files name=none" }, { "seleziona Preventivo Rossi.pdf", "select_files name=Preventivo Rossi.pdf" },
+                { "seleziona tutto", "select_files kind=all" }, { "seleziona tutti i pdf", "select_files kind=pdf" }, { "sposta tutti i pdf in Clienti", "move_items kind=pdf to=Clienti" }, { "copia le foto sul Desktop", "copy_items kind=image to=Desktop" },
+                { "move all the videos to Documents", "move_items kind=video to=Documents" }, { "sposta tutti i file in Clienti", "move_items kind=all to=Clienti" }, { "quanto occupa questa cartella", "measure_space" },
+                { "deseleziona", "select_files name=none" }, { "seleziona Preventivo Rossi.pdf", "select_files name=Preventivo Rossi.pdf" },
                 { "aprilo", "open_item" }, { "apri il primo", "open_item name=#1" }, { "apri il secondo", "open_item name=#2" }, { "apri Relazione finale.docx", "open_item name=Relazione finale.docx" },
                 { "apri la cartella che lo contiene", "show_folder of=" },
                 { "crea una cartella Offerte", "new_folder name=Offerte" }, { "crea la cartella Offerte in Documenti", "new_folder name=Offerte place=Documenti" },
@@ -164,6 +169,14 @@ namespace LucyAI
                 act("go_up", new object[0]);
                 check(act("search_files", new object[] { "words", "bianchi" }).Ok && view.Panel.Items.Count == 1, "explorer: searches");
                 check(act("show_folder", new object[] { "of", "#1" }).Ok && view.Panel.Here == box && view.Panel.Chosen().Single().EndsWith("Bianchi.pdf"), "explorer: from a result to its folder");
+                var weight = act("measure_space", new object[] { "kind", "pdf" });
+                check(weight.Ok && weight.Say.Contains("i PDF occupano 12 B (2 file)") && weight.Say.Contains("Bianchi.pdf"), "explorer: only the total: " + weight.Say);
+                check(act("measure_space", new object[0]).Say.Contains("Di più: i PDF 12 B"), "explorer: what takes the room");
+                check(act("move_items", new object[] { "kind", "pdf", "to", "Offerte" }).Ok && Directory.GetFiles(Path.Combine(box, "Offerte")).Length == 2 && File.Exists(Path.Combine(box, "Note.txt")), "explorer: moves a kind at once");
+                check(act("undo", new object[0]).Ok && Directory.GetFiles(box, "*.pdf").Length == 2, "explorer: and one undo brings all back");
+                act("select_files", new object[] { "name", "Note.txt" });
+                var shared = program.Share(view.Save());
+                check(shared.Count == 1 && shared[0].Kind == MiniKind.File && (string)shared[0].Value == Path.Combine(box, "Note.txt"), "explorer: the selected file for the other programs");
                 act("sort_files", new object[] { "by", "size", "descending", true });
                 var saved = view.Save();
                 check(MiniJson.Str(saved, "folder") == box && MiniJson.Str(saved, "sort") == "size", "explorer: remembers folder and order");

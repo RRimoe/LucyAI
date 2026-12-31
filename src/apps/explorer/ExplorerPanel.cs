@@ -23,7 +23,6 @@ namespace LucyAI.Apps.Explorer
     internal sealed class ExplorerPanel : UserControl
     {
         private const long MaxPicture = 40L * 1024 * 1024;
-        private const FileAttributes OnlineOnly = FileAttributes.Offline | (FileAttributes)0x400000 | (FileAttributes)0x40000; // OneDrive: reading would download it.
 
         private static readonly Brush Accent = MiniUi.Mint, Ink = MiniUi.White, Dim = MiniUi.Muted, Field = MiniUi.Dark, Edge = MiniUi.Line, Back = MiniUi.Back,
             Panel = MiniUi.Panel, Danger = Solid(255, 255, 122, 138);
@@ -52,6 +51,7 @@ namespace LucyAI.Apps.Explorer
         // Opens a file in one of Lucy's own programs; false: use the usual app.
         internal Func<string, bool> OpenHere;
         internal event Action TitleChanged;
+        internal event Action Picked;     // The selection changed.
 
         internal string Here { get { return trail.Here; } }
         internal string SortedBy { get { return sort; } }
@@ -217,10 +217,10 @@ namespace LucyAI.Apps.Explorer
         }
 
         // Where the person left it last time; the start page when that folder is gone.
-        internal void Restore(string place, string by, bool descending)
+        internal void Restore(string place, string by, bool descending, string chosen)
         {
             if (Array.IndexOf(new[] { FileList.ByName, FileList.ByDate, FileList.BySize, FileList.ByKind }, by) >= 0) { sort = by; down = descending; }
-            Go(place, delegate(string error) { if (error != null && !released && !going && trail.Here.Length == 0) Go("", null); });
+            Go(place, delegate(string error) { if (error == null && chosen.Length > 0) Select(chosen); if (error != null && !released && !going && trail.Here.Length == 0) Go("", null); });
         }
 
         // Invented files for the pictures of the tests: nothing is read from the disk.
@@ -456,6 +456,8 @@ namespace LucyAI.Apps.Explorer
         {
             Count();
             Buttons();
+            var picked = Picked;
+            if (picked != null) picked();
             details.Children.Clear();
             int turn = ++previewing;
             if (list.SelectedItems.Count != 1)
@@ -484,7 +486,7 @@ namespace LucyAI.Apps.Explorer
                         foreach (var info in new DirectoryInfo(item.Path).EnumerateFileSystemInfos()) if (FileList.Visible(info) && ++count > FileList.Most) break;
                         extra = count > FileList.Most ? Lang.T("Più di ", "More than ") + Elements(FileList.Most) : Elements(count);
                     }
-                    else if ((File.GetAttributes(item.Path) & OnlineOnly) != 0) extra = Lang.T("Solo online: si scarica quando lo apri.", "Online only: it downloads when you open it.");
+                    else if ((File.GetAttributes(item.Path) & FolderWeight.OnlineOnly) != 0) extra = Lang.T("Solo online: si scarica quando lo apri.", "Online only: it downloads when you open it.");
                     else if (item.Kind == "image" && item.Size < MaxPicture) picture = Picture(item.Path, out extra);
                     else if (FileList.Readable(item.Path)) text = Beginning(item.Path);
                 }
