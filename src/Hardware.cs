@@ -93,8 +93,8 @@ namespace LucyAI
                     try
                     {
                         Native.Description about;
-                        // 2: software adapter, such as Microsoft Basic Render Driver.
-                        if (adapter.GetDesc1(out about) != 0 || (about.Flags & 2) != 0) continue;
+                        // 2: software adapter. Microsoft (0x1414) Basic Render Driver does not always say so.
+                        if (adapter.GetDesc1(out about) != 0 || (about.Flags & 2) != 0 || about.Vendor == 0x1414) continue;
                         adapters.Add(new Adapter { Name = about.Name, Vendor = about.Vendor, DedicatedGb = Gb((ulong)about.Dedicated), SharedGb = Gb((ulong)about.Shared) });
                     }
                     finally { Marshal.ReleaseComObject(adapter); }

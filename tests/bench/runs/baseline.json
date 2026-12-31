@@ -1,10 +1,13 @@
 {
-  "suites": ["speed", "steps", "unseen.jsonl", "words"],
-  "repeats": 2,
+  "suites": [
+    "speed",
+    "words"
+  ],
+  "repeats": 3,
   "variants": [
-    { "name": "steps today", "role": "steps" },
-    { "name": "words today", "role": "words" },
-    { "name": "steps today, 2 cores", "role": "steps", "cores": 2 },
-    { "name": "words today, 2 cores", "role": "words", "cores": 2 }
+    {
+      "name": "words today",
+      "role": "words"
+    }
   ]
 }

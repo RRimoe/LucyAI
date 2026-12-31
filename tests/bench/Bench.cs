@@ -394,6 +394,7 @@ namespace LucyAI
                     tally.Add("answered", text != null);
                     var lost = PlanRequest.List(item, "keep").Cast<string>().Where(p => text == null || !Regex.IsMatch(text, p)).ToList();
                     var bad = PlanRequest.List(item, "avoid").Cast<string>().Where(p => text != null && Regex.IsMatch(text, p, RegexOptions.Multiline)).ToList();
+                    if (text != null && (kind == "mail" || kind == "prose")) bad.AddRange(Invented(ask, text));
                     // Long enough texts must be in the language asked for (mail-8 and mail-s5 ask for English in Italian).
                     bool tongue = true;
                     if (text != null && text.Length > 60 && kind != "table")
@@ -406,6 +407,23 @@ namespace LucyAI
                 }
             tally.Save(v, "words");
             foreach (var pair in times) Seconds(v, pair.Key, pair.Value);
+        }
+
+        private static readonly string[] Counts = { "zero", "uno|one", "due|two", "tre|three", "quattro|four", "cinque|five", "sei|six", "sette|seven", "otto|eight", "nove|nine", "dieci|ten" };
+        private static readonly Regex Month = new Regex(@"\b(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|may|june|july|august|september|october|november|december)\b", RegexOptions.IgnoreCase);
+
+        // Hours, prices and telephone numbers that the request does not contain. List numbers do not count.
+        private static List<string> Invented(string ask, string text)
+        {
+            var given = new HashSet<string>(Regex.Matches(ask, @"\d+").Cast<Match>().Select(m => m.Value.TrimStart('0')));
+            foreach (Match m in Regex.Matches(ask, @"\d+(?:[.,:]\d+)+")) given.Add(Regex.Replace(m.Value, @"\D", "").TrimStart('0'));
+            for (int i = 0; i < Counts.Length; i++) if (Regex.IsMatch(ask, @"\b(?:" + Counts[i] + @")\b", RegexOptions.IgnoreCase)) given.Add(i.ToString());
+            given.Add("");
+            bool dated = Month.IsMatch(ask);
+            text = Regex.Replace(text, @"^\s*\d{1,2}[.)]\s", "", RegexOptions.Multiline);
+            return Regex.Matches(text, @"\d+(?:[.,:]\d+)*").Cast<Match>().Select(m => m.Value).Where(n =>
+                !given.Contains(Regex.Replace(n, @"\D", "").TrimStart('0')) &&
+                Regex.Split(n, @"\D").Any(part => !given.Contains(part.TrimStart('0')) && !(dated && part.Length <= 2 && Int32.Parse(part) <= 12))).Distinct().Select(n => "invented " + n).ToList();
         }
 
         private static bool Composed(string reply, out string json)
