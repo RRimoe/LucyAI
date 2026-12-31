@@ -1,0 +1,31 @@
+name: LucyAI Decision Trial
+# Temporary, on the 1.13.0 study branch only: compares decision models on the same phrases.
+on:
+  push:
+    branches: ['claude/project-thread-aferni']
+    paths: ['.github/workflows/decision-trial.yml']
+permissions:
+  contents: read
+jobs:
+  models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {id: d3lite, repo: ggml-org/vllm-d3-lite-GGUF, f: 'Q8_0', v: 'e,i,b,x,r,n', b: b12939}
+          - {id: d3nano, repo: ggml-org/vllm-d3-nano-GGUF, f: 'Q8_0|Q4_K_M', v: 'e,i,x', b: b12939}
+          - {id: d3mini, repo: ggml-org/vllm-d3-mini-GGUF, f: 'Q4_K_M|Q8_0', v: 'e,x', b: b12939}
+          - {id: d1, repo: LiquidAI/d1-2B-GGUF, f: 'Q8_0', v: 'e,i,x', b: latest}
+          - {id: julia, repo: ggml-org/Julia-1-GGUF, f: 'Q8_0|F16', v: 'e,i,x', b: b12939}
+          - {id: nev, repo: EryriLabs/Nev-2B-GGUF, f: 'systemone.*Q8_0', v: 'e,x', b: latest}
+          - {id: pplx, repo: perplexity-ai/pplx-decider-flash-gguf-v1.2, f: 'Q4_K_M|Q8_0', v: 'e,x', b: latest}
+          - {id: h2o, repo: h2oai/h2o-lightning-4b-gguf, f: 'Q4_K_M', v: 'e,x', b: latest}
+    steps:
+      - uses: actions/checkout@v6
+        with: {persist-credentials: false}
+      - run: python3 trial/decide.py "$R" "$F" dev "$V" out.jsonl "$B"
+        env: {R: '${{ matrix.repo }}', F: '${{ matrix.f }}', V: '${{ matrix.v }}', B: '${{ matrix.b }}', GITHUB_TOKEN: '${{ github.token }}'}
+      - if: always()
+        run: tail -30 /tmp/server.log || true; echo RAWBEGIN; gzip -c out.jsonl | base64 -w 900; echo RAWEND
