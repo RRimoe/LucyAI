@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
@@ -402,9 +403,18 @@ namespace LucyAI
                 {
                     bool folderOnly = ask.Request.Op == FileRequest.OpenFolder && !Directory.Exists(ask.Source);
                     // 1.12: a picture, a video or a PDF opens in Lucy. Documents to edit stay with the user's own programs.
-                    var own = folderOnly || ask.Mcp != null || Directory.Exists(ask.Source) ? null : MiniApps.ForFile(ask.Source);
+                    var own = folderOnly || ask.Mcp != null || ask.Task != null || Directory.Exists(ask.Source) ? null : MiniApps.ForFile(ask.Source);
                     if (own != null && !own.Documents && OpenFile(ask.Source))
                     {
+                        result = ask.Source;
+                        text = Lang.T("Apro «" + name + "».", "Opening “" + name + "”.");
+                        break;
+                    }
+                    // A folder opens in Lucy's file manager, unless she is working for a task or an assistant.
+                    var files = ask.Mcp != null || ask.Task != null || !Directory.Exists(ask.Source) ? null : MiniApps.Ready.FirstOrDefault(p => p.Id == "explorer");
+                    if (files != null)
+                    {
+                        ((IMiniHost)this).Run(files.Id, new MiniCommand("show_folder", "folder", ask.Source));
                         result = ask.Source;
                         text = Lang.T("Apro «" + name + "».", "Opening “" + name + "”.");
                         break;
