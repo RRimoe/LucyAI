@@ -95,7 +95,7 @@ namespace LucyAI
             bool card = Same(result.Cpu, result.Card), helper = Same(result.Cpu, result.Helper);
             if (!card && !helper)
             {
-                result.Why = result.Card.Error != null ? "failed" : "wrong";
+                result.Why = result.Card.Error == "timeout" ? "slower" : result.Card.Error != null ? "failed" : "wrong";
                 return result;
             }
             var use = card && (!helper || result.Card.Seconds <= result.Helper.Seconds * 1.05) ? Use.Card : Use.Helper;
@@ -304,7 +304,7 @@ namespace LucyAI
                     reading.Right = Holds(colour, count);
                 }
             }
-            catch (Exception e) { reading.Error = e.GetType().Name; }
+            catch (Exception e) { reading.Error = e is TimeoutException ? "timeout" : e.GetType().Name; }
             finally
             {
                 if (process != null)
@@ -386,7 +386,10 @@ namespace LucyAI
                 "chat_template_kwargs", MiniJson.Map("enable_thinking", false), "messages", new object[] { NativePlan.Message("user", text) });
             using (var limit = Limit(token))
             {
-                var choices = PlanRequest.List(NativeBrain.Post(url, Encoding.UTF8.GetBytes(MiniJson.Write(body)), limit.Token), "choices");
+                Map answer;
+                try { answer = NativeBrain.Post(url, Encoding.UTF8.GetBytes(MiniJson.Write(body)), limit.Token); }
+                catch (Exception) when (limit.IsCancellationRequested) { throw new TimeoutException(); }
+                var choices = PlanRequest.List(answer, "choices");
                 string content = choices.Count == 0 ? null : MiniJson.Str(MiniJson.Obj(choices[0] as Map, "message"), "content");
                 if (content == null) throw new InvalidDataException();
                 return content;
