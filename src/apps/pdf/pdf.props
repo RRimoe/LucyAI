@@ -1,0 +1,6 @@
+<Project>
+  <!-- PDFium 162.0.8244, win-x64, unchanged from the package bblanchon.PDFium.Win32. See licenses\PDFium.txt. -->
+  <ItemGroup>
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)pdfium.dll.gz" LogicalName="pdfium.gz" WithCulture="false" />
+  </ItemGroup>
+</Project>
