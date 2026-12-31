@@ -75,11 +75,12 @@ namespace LucyAI
                 Func<string, bool> has = text => Texts(pane.Body).Any(t => t.Contains(text));
                 while (!has("Porta qui le tue cose") && wait.Elapsed.TotalSeconds < 10) AppTests.Pump(50);
                 check(has("Porta qui le tue cose") && has("Cronologia"), "import: offered at the first opening, with the choice of what");
+                if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != null) Picture(pane.Body, Path.Combine("shots", "browser-importa.jpg"));
                 pane.Import(found[0], true, true, true);
                 wait.Restart();
                 while (pane.Store.Marks.Count == 0 && wait.Elapsed.TotalSeconds < 15) AppTests.Pump(50);
                 AppTests.Pump(300);
-                check(pane.Store.Marks.Count == 1 && pane.Store.Recent.Any(r => r.Url == at + "storia") && !has("Porta qui le tue cose") && has("Ho aggiunto 1 preferiti") , "import: the things are here and the offer is gone");
+                check(pane.Store.Marks.Count == 1 && pane.Store.Recent.Any(r => r.Url == at + "storia") && !has("Porta qui le tue cose") && has("Ho aggiunto 1 preferito,") , "import: the things are here and the offer is gone");
                 check(BrowserSites.Find("argos") == at + "argos", "import: the open browser knows them");
             }
             finally
@@ -90,6 +91,17 @@ namespace LucyAI
                 try { Directory.Delete(root, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             }
             check(BrowserStore.Open == null, "import: closed, nothing stays behind");
+        }
+
+        // For the "Pictures" step of the workflow. The first page is WPF only, so it can be drawn without the screen.
+        private static void Picture(FrameworkElement from, string path)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            var image = new System.Windows.Media.Imaging.RenderTargetBitmap((int)from.ActualWidth, (int)from.ActualHeight, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+            image.Render(from);
+            var code = new System.Windows.Media.Imaging.JpegBitmapEncoder();
+            code.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(image));
+            using (var file = File.Create(path)) code.Save(file);
         }
 
         private static IEnumerable<string> Texts(DependencyObject from)

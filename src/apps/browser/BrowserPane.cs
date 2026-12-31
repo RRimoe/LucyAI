@@ -474,9 +474,10 @@ namespace LucyAI.Apps.Browser
             finally { importing = false; }
             if (disposed) return;
             var said = new List<string>();
-            if (found.Marks != null) said.Add(store.Import(found.Marks) + Lang.T(" preferiti", " bookmarks"));
-            if (found.Visits != null) said.Add(store.ImportVisits(found.Visits) + Lang.T(" pagine della cronologia", " pages of the history"));
-            if (found.Engines != null) said.Add(store.ImportEngines(found.Engines) + Lang.T(" ricerche di siti", " site searches"));
+            Func<int, string, string, string> count = (n, one, more) => n + " " + (n == 1 ? one : more);
+            if (found.Marks != null) said.Add(count(store.Import(found.Marks), Lang.T("preferito", "bookmark"), Lang.T("preferiti", "bookmarks")));
+            if (found.Visits != null) said.Add(count(store.ImportVisits(found.Visits), Lang.T("pagina della cronologia", "page of the history"), Lang.T("pagine della cronologia", "pages of the history")));
+            if (found.Engines != null) said.Add(count(store.ImportEngines(found.Engines), Lang.T("ricerca di un sito", "site search"), Lang.T("ricerche di siti", "site searches")));
             string text = said.Count == 0 ? "" : Lang.T("Ho aggiunto ", "I added ") + String.Join(", ", said.ToArray()) + ".";
             if (found.Failed.Count > 0) text = (text + " " + Lang.T("Qualcosa non si è potuto leggere: chiudi ", "Something could not be read: close ") + source.Browser + Lang.T(" e riprova dal menu ⋯.", " and try again from the ⋯ menu.")).Trim();
             choosing = false;
