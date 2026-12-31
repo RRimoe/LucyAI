@@ -60,6 +60,14 @@ namespace LucyAI.Apps.Media
             return MediaWords.Parse(text, true, view.Pane.Playing, !view.Pane.Playing);
         }
 
+        // The open picture, for a document to use. A video has no place in one.
+        internal override IList<MiniShared> Share(Map saved)
+        {
+            string file = MiniJson.Str(saved, "file");
+            if (file == null || MediaTypes.KindOf(file) != MediaKind.Image || !File.Exists(file)) return new MiniShared[0];
+            return new[] { new MiniShared { Part = "main", Kind = MiniKind.File, Name = Path.GetFileName(file), Value = file } };
+        }
+
         internal override MiniView Create(IMiniHost host)
         {
             var view = new MediaView(host);

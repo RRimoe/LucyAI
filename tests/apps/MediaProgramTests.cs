@@ -98,6 +98,9 @@ namespace LucyAI
                       !AppTests.Do(program, view, "open_file", "path", Path.Combine(folder, "none.png")).Ok, "media: nothing open, network and missing files");
                 var result = AppTests.Do(program, view, "browse_folder", "folder", folder);
                 check(result.Ok && result.Say.StartsWith("1.png") && view.Title == "1.png" && pane.Scale == 1, "media: browsing starts from the first file, a small picture is not enlarged (" + result.Say + ")");
+                var shared = program.Share(view.Save());
+                check(shared.Count == 1 && shared[0].Kind == MiniKind.File && shared[0].Name == "1.png" && (string)shared[0].Value == Path.Combine(folder, "1.png") &&
+                      program.Share(MiniJson.Map("file", Path.Combine(folder, "5.mp4"))).Count == 0, "media: offers the open picture to the other programs");
                 check(!AppTests.Do(program, view, "previous").Ok, "media: says it is the first file");
                 check(!AppTests.Do(program, view, "play").Ok, "media: a picture does not play");
                 check(AppTests.Do(program, view, "next").Ok && pane.Turned == 1 && pane.Shown.PixelWidth < 3000 && pane.Scale < 1, "media: a phone photo is upright and decoded small");
