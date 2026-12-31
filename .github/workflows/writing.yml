@@ -15,15 +15,14 @@ jobs:
       max-parallel: 10
       matrix:
         include:
-          - model: gemma4-e4b-nothink unsloth/gemma-4-E4B-it-qat-GGUF gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf
+          - model: sum-gemma4-e2b unsloth/gemma-4-E2B-it-qat-GGUF gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf 30 talk
             extra: --reasoning-budget 0 --cache-ram 0
-          - model: gemma4-e2b-nocache unsloth/gemma-4-E2B-it-qat-GGUF gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf
+          - model: sum-gemma4-e4b unsloth/gemma-4-E4B-it-qat-GGUF gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf 30 talk
             extra: --reasoning-budget 0 --cache-ram 0
-          - model: qwen3.5-2b-nocache unsloth/Qwen3.5-2B-GGUF Qwen3.5-2B-Q4_K_M.gguf
+          - model: sum-gemma4-26b unsloth/gemma-4-26B-A4B-it-GGUF gemma-4-26B-A4B-it-UD-IQ3_S.gguf 40 talk
+            extra: --reasoning-budget 0 --cache-ram 0
+          - model: sum-qwen3.5-2b unsloth/Qwen3.5-2B-GGUF Qwen3.5-2B-Q4_K_M.gguf 30 talk
             extra: --cache-ram 0
-          - model: qwen4-35b-a3b-new unsloth/Qwen4-35B-A3B-GGUF UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf 55
-            extra: --cache-ram 0
-            build: latest
     steps:
       - uses: actions/checkout@v6
         with:
