@@ -19,10 +19,12 @@ namespace LucyAI
         internal static void Run(Action<bool, string> check)
         {
             check(Words(0, 0) == "qwen3.5-2b" && Words(3.9, 0) == "qwen3.5-2b", "models: little or unknown memory, the lightest");
-            check(Words(7.9, 0) == "gemma-4-e2b" && Words(7.9, 1.95) == "gemma-4-e2b" , "models: 8 GB of memory");
-            check(Words(15.8, 0) == "gemma-4-e4b" && Words(7.9, 5.9) == "gemma-4-e4b" && Words(15.8, 7.8) == "gemma-4-e4b", "models: 16 GB of memory, or a 6 to 8 GB card");
-            check(ModelChoice.Best(ModelChoice.Words, new Hardware { Cores = 2, RamGb = 15.8 }).Alias == "gemma-4-e2b", "models: 16 GB but two cores");
-            check(Words(31.8, 11.8) == "gemma-4-12b" && Words(3.9, 11.8) != "gemma-4-12b", "models: a 12 GB card");
+            check(Words(5.9, 0) == "gemma-4-e2b" && Words(31.8, 0) == "gemma-4-e2b" && Words(7.9, 0) == "gemma-4-e2b" && Words(7.9, 1.95) == "gemma-4-e2b" , "models: on the processor the quick one, whatever the memory");
+            check(Words(15.8, 7.8) == "gemma-4-e2b" && Words(15.8, 11.8) == "gemma-4-e4b" && Words(31.8, 15.8) == "gemma-4-12b" && Words(3.9, 15.8) != "gemma-4-12b", "models: cards of 8, 12 and 16 GB");
+            Func<int, double, double, string> steps = (cores, ram, card) => { var pc = Pc(ram, card); pc.Cores = cores; return ModelChoice.Best(ModelChoice.Steps, pc).Alias; };
+            check(steps(4, 15.8, 0) == "d3-lite" && steps(8, 7.9, 0) == "d3-lite" && steps(8, 15.8, 0) == "d3-nano" && steps(4, 7.9, 5.9) == "d3-nano", "models: the one that chooses the steps");
+            foreach (double card in new[] { 7.8, 11.8, 15.8 })
+                check(ModelChoice.Best(ModelChoice.Steps, Pc(15.8, card)).Gb + ModelChoice.Best(ModelChoice.Words, Pc(15.8, card)).Gb <= card - 1, "models: both fit on a card of " + card);
             foreach (var table in new[] { ModelChoice.Steps, ModelChoice.Words })
             {
                 check(table.All(m => m.Hash.Length == 64 && m.Url.StartsWith("https://huggingface.co/", StringComparison.Ordinal) && m.Url.Contains("/resolve/") && !m.Url.Contains("/main/") && m.File.EndsWith(".gguf", StringComparison.Ordinal)),

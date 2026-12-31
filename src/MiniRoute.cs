@@ -18,6 +18,7 @@ namespace LucyAI
 
         // Other programs' names: "crea una tabella in Excel" is for Excel.
         private static readonly Regex Others = new Regex(@"\b(?:excel|word|powerpoint|outlook|chrome|edge|firefox|opera|brave|google|gmail|acrobat|adobe|notepad|blocco note|libreoffice|vlc|paint|esplora risorse|file explorer|xlsx?|docx?|ods|odt)\b");
+        private static readonly Regex Bring = new Regex(@"^(?:importa|import|copia|copy|porta|trasferisci|transfer|bring) .*(?:da|from) (?:google |microsoft )?(?:chrome|edge|brave)$"); // Into Lucy's own.
         private const string Polite = @"(?:(?:lucy|per favore|puoi|potresti|mi|please|can you|could you) )*", Article = @"(?:(?:il|lo|la|i|gli|le|un|uno|una|l|the|a|an|my|mio|mia|miei|mie|tuo|tua|tuoi|your|new|nuovo|nuova) )*";
         private static readonly Regex Start = new Regex("^" + Polite + @"(?:apri(?:mi)?|aprire|mostra(?:mi)?|avvia|open|show(?: me)?|start) " + Article + @"(?<what>.+)$");
         private static readonly Regex End = new Regex("^" + Polite + @"(?:chiudi|chiudere|close) " + Article + @"(?<what>.+)$");
@@ -31,7 +32,7 @@ namespace LucyAI
         {
             string said = Intent.Normalize(text);
             if (said.Length == 0) return null;
-            bool others = Others.IsMatch(said);
+            bool others = Others.IsMatch(said) && !Bring.IsMatch(said);
             foreach (string id in open)
             {
                 var program = programs.FirstOrDefault(p => p.Id == id);

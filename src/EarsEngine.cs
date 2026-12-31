@@ -14,6 +14,8 @@ namespace LucyAI
         bool Spot(float[] samples);     // True when the spotter thinks it heard «Ehi Lucy».
         void Warm();                    // Starts loading the recognizer, without waiting.
         string Transcribe(float[] samples);
+        void Restart();                 // The voice detector forgets what it heard.
+        bool Quick { get; }             // The last transcription took little: more can be asked.
         void Rest();                    // Frees the recognizer's memory.
     }
 
@@ -94,6 +96,8 @@ namespace LucyAI
             public void Dispose() { foreach (var text in texts) Marshal.FreeHGlobal(text); Marshal.FreeHGlobal(Data); }
         }
 
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxVoiceActivityDetectorReset(IntPtr detector);
+
         private readonly IntPtr detector, spotter;
         private readonly int threads;
         private volatile bool biased; // The model in use can be told which words to expect.
@@ -106,7 +110,7 @@ namespace LucyAI
             // The library ends the process when a file is missing: say it properly instead.
             foreach (string file in SmallFiles) if (!File.Exists(Folder + "/" + file)) throw new FileNotFoundException(file);
             threads = Math.Max(1, Math.Min(4, Environment.ProcessorCount / 2));
-            using (var config = new Block(112).Text(0, Folder + "/vad.onnx").Real(8, .5f).Real(12, .25f).Real(16, .1f).Int(20, 512).Real(24, 60)
+            using (var config = new Block(112).Text(0, Folder + "/vad.onnx").Real(8, .4f).Real(12, .25f).Real(16, .1f).Int(20, 512).Real(24, 60)
                 .Int(32, Rate).Int(36, 1).Text(40, "cpu"))
                 detector = SherpaOnnxCreateVoiceActivityDetector(config.Data, 5);
             int length = Encoding.UTF8.GetByteCount(Keywords);
@@ -124,6 +128,11 @@ namespace LucyAI
             if (!speaking) SherpaOnnxVoiceActivityDetectorClear(detector); // The session keeps its own audio.
             return speaking;
         }
+
+        public void Restart() { SherpaOnnxVoiceActivityDetectorReset(detector); }
+
+        // On a slow PC reading ahead would only make her fall behind.
+        public bool Quick { get; private set; } = true;
 
         public void OpenSpotter()
         {
@@ -170,6 +179,7 @@ namespace LucyAI
         {
             Warm();
             IntPtr engine = recognizer.GetAwaiter().GetResult();
+            var watch = System.Diagnostics.Stopwatch.StartNew(); // Without the time to load the model.
             bool brief = biased && samples.Length < Brief;
             string text = Decode(engine, samples, Rate / 5, brief);
             // A very short word sometimes needs more silence around it.
@@ -178,6 +188,7 @@ namespace LucyAI
                 string again = Decode(engine, samples, Rate, brief);
                 if (again.Length > 0 && (text.Length == 0 || !WakeWord.Foreign(again))) text = again;
             }
+            Quick = watch.ElapsedMilliseconds < 1200;
             return text;
         }
 
