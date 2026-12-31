@@ -1,0 +1,21 @@
+name: probe
+# Temporary, on the 1.13.0 study branch only: how the decision model is built, before trying to train it.
+on:
+  push:
+    branches: ['claude/project-thread-aferni']
+    paths: ['.github/workflows/probe.yml']
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: |
+          curl -s 'https://huggingface.co/api/models/vllm-sr/d3-lite?blobs=true' | jq -c '.sha, (.siblings[]|[.rfilename,.size])'
+          mkdir m; cd m
+          for f in $(curl -s https://huggingface.co/api/models/vllm-sr/d3-lite | jq -r '.siblings[].rfilename' | grep -E '\.(py|json|txt|jinja|md)$' | grep -vE 'tokenizer.json|vocab|merges'); do mkdir -p $(dirname $f); curl -sL -o $f https://huggingface.co/vllm-sr/d3-lite/resolve/main/$f; done
+          wc -c $(find . -type f)
+          cat config.json; for f in *.py; do echo "=== $f"; cat $f; done
+          curl -sL https://raw.githubusercontent.com/ggml-org/llama.cpp/b12939/convert_hf_to_gguf.py | grep -n -i "d3\|decision" | head
+          git clone -q --depth 1 -b b12939 https://github.com/ggml-org/llama.cpp /tmp/l; grep -rniE "D3For|d3_|systemone" /tmp/l --include=*.py --include=*.cpp --include=*.h | cut -c1-220 | head -60
