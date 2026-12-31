@@ -18,7 +18,6 @@ namespace LucyAI
     {
         internal static void Run(Action<bool, string> check)
         {
-            if (Environment.GetEnvironmentVariable("LUCY_PROBE") == "1") { Lang.English = false; BrowserProbe.Run(); return; }
             bool english = Lang.English;
             Lang.English = false;
             try
