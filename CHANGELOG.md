@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.13.0
+
+- Il web si apre nel browser di Lucy: «apri LinkedIn», «vai su Gmail», «cerca su internet voli per Palermo». I siti più noti si aprono direttamente, senza passare da una ricerca. Per usare il tuo basta nominarlo: «apri LinkedIn su Chrome», «vai su Gmail nel mio browser».
+- Le frasi dette a voce funzionano come quelle scritte, in italiano e in inglese, qualunque lingua usi Lucy. «Create a table with item, price and quantity» crea subito la tabella, senza passare dal modello.
+- «Aggiungi una riga» detto mentre un’altra finestra è davanti arriva al programma di Lucy ancora visibile.
+
 ## 1.12.0
 
 - Lucy ha programmi suoi: foglio, documento, browser, file, foto e video, PDF. Si aprono accanto a lei e li usa direttamente, senza cercare pulsanti sullo schermo. Li trovi anche nel menu, in **Programmi di Lucy**.

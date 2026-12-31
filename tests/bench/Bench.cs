@@ -97,7 +97,13 @@ namespace LucyAI
                 if (steps) ModelStore.AddSteps(home, CancellationToken.None, delegate { }); else ModelStore.AddChat(home, CancellationToken.None, delegate { });
             }
             var config = new LocalModel(home, name).Load();
-            if (v.Gguf != null) config.Gguf = Fetch(v.Gguf);
+            if (v.Gguf != null)
+            {
+                // Lucy words some requests differently for each family, which she reads from the model's name.
+                config.Gguf = Fetch(v.Gguf);
+                string stem = Path.GetFileNameWithoutExtension(config.Gguf).ToLowerInvariant();
+                config.Model = stem.Substring(0, Math.Min(60, stem.Length));
+            }
             v.Download = new FileInfo(config.Gguf).Length;
             if (v.Draft != null) { v.Draft = Fetch(v.Draft); v.Download += new FileInfo(v.Draft).Length; }
             if (v.Engine != null) config.Server = Unpack(v.Engine);
@@ -386,7 +392,7 @@ namespace LucyAI
                         string reply = NativeBrain.Plan(MiniJson.Write(MiniJson.Map("lang", lang, "text", ask, "app", "", "elements", new object[0])), server, CancellationToken.None, null);
                         if (reply.StartsWith("plan ", StringComparison.Ordinal)) text = MiniJson.Str((Map)MiniJson.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(reply.Substring(5)))), "say"); else why = reply;
                     }
-                    else if (kind == "sum") text = NativeBrain.Say(McpWords.Sum(ask, MiniJson.Str(item, "source"), english), 160, null, server, CancellationToken.None);
+                    else if (kind == "sum") text = NativeBrain.Say(Sum(ask, MiniJson.Str(item, "source"), english, server.Model), 160, null, server, CancellationToken.None);
                     else text = NativeBrain.Say(MiniRoute.Prose(ask, english), 900, null, server, CancellationToken.None, true);
                     double took = watch.Elapsed.TotalSeconds;
                     if (!times.ContainsKey(kind)) times[kind] = new List<double>();
@@ -394,6 +400,7 @@ namespace LucyAI
                     tally.Add("answered", text != null);
                     var lost = PlanRequest.List(item, "keep").Cast<string>().Where(p => text == null || !Regex.IsMatch(text, p)).ToList();
                     var bad = PlanRequest.List(item, "avoid").Cast<string>().Where(p => text != null && Regex.IsMatch(text, p, RegexOptions.Multiline)).ToList();
+                    if (text != null && (kind == "mail" || kind == "prose")) bad.AddRange(Invented(ask, text));
                     // Long enough texts must be in the language asked for (mail-8 and mail-s5 ask for English in Italian).
                     bool tongue = true;
                     if (text != null && text.Length > 60 && kind != "table")
@@ -406,6 +413,30 @@ namespace LucyAI
                 }
             tally.Save(v, "words");
             foreach (var pair in times) Seconds(v, pair.Key, pair.Value);
+        }
+
+        private static readonly string[] Counts = { "zero", "uno|one", "due|two", "tre|three", "quattro|four", "cinque|five", "sei|six", "sette|seven", "otto|eight", "nove|nine", "dieci|ten" };
+        private static readonly Regex Month = new Regex(@"\b(?:gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre|january|february|march|april|may|june|july|august|september|october|november|december)\b", RegexOptions.IgnoreCase);
+
+        // Hours, prices and telephone numbers that the request does not contain. List numbers do not count.
+        private static List<string> Invented(string ask, string text)
+        {
+            var given = new HashSet<string>(Regex.Matches(ask, @"\d+").Cast<Match>().Select(m => m.Value.TrimStart('0')));
+            foreach (Match m in Regex.Matches(ask, @"\d+(?:[.,:]\d+)+")) given.Add(Regex.Replace(m.Value, @"\D", "").TrimStart('0'));
+            for (int i = 0; i < Counts.Length; i++) if (Regex.IsMatch(ask, @"\b(?:" + Counts[i] + @")\b", RegexOptions.IgnoreCase)) given.Add(i.ToString());
+            given.Add("");
+            bool dated = Month.IsMatch(ask);
+            text = Regex.Replace(text, @"^\s*\d{1,2}[.)]\s", "", RegexOptions.Multiline);
+            return Regex.Matches(text, @"\d+(?:[.,:]\d+)*").Cast<Match>().Select(m => m.Value).Where(n =>
+                !given.Contains(Regex.Replace(n, @"\D", "").TrimStart('0')) &&
+                Regex.Split(n, @"\D").Any(part => !given.Contains(part.TrimStart('0')) && !(dated && part.Length <= 2 && Int32.Parse(part) <= 12))).Distinct().Select(n => "invented " + n).ToList();
+        }
+
+        // An older Lucy measured with "base" has no model among the arguments.
+        private static object[] Sum(string ask, string source, bool english, string model)
+        {
+            var method = typeof(McpWords).GetMethod("Sum", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            return (object[])method.Invoke(null, new object[] { ask, source, english, model }.Take(method.GetParameters().Length).ToArray());
         }
 
         private static bool Composed(string reply, out string json)

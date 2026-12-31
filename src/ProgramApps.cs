@@ -96,7 +96,24 @@ namespace LucyAI
         }
 
         // Called by Sync: another app came to the front.
-        private void LeaveApps() { appFront = null; }
+        private void LeaveApps()
+        {
+            if (appFront != null) { appLeft = appFront; appLeftAt = DateTime.UtcNow; }
+            appFront = null;
+        }
+
+        internal MiniView AppView(string id) { MiniWindow window; return appWindows.TryGetValue(id, out window) ? window.View : null; } // For the tests.
+
+        private string appLeft;
+        private DateTime appLeftAt;
+        private static readonly TimeSpan BesideFor = TimeSpan.FromMinutes(10);
+
+        // The program the user was in until a moment ago, when its window is still there to see.
+        private string Beside()
+        {
+            MiniWindow window;
+            return appLeft != null && DateTime.UtcNow - appLeftAt < BesideFor && appWindows.TryGetValue(appLeft, out window) && window.IsVisible && window.WindowState != System.Windows.WindowState.Minimized ? appLeft : null;
+        }
 
         private MiniView FrontView { get { MiniWindow window; return appFront != null && appWindows.TryGetValue(appFront, out window) ? window.View : null; } }
 
@@ -178,6 +195,12 @@ namespace LucyAI
             var open = appOrder.ToList();
             // Another app is in front: only words that name a program's own things, not "fai il totale".
             var found = MiniRoute.Find(text, MiniApps.Ready.ToList(), appFront == null ? new List<string>() : open, (p, name) => SavedAs(p, name) != null);
+            // 1.13: "aggiungi una riga" said while another window has the focus, with the program still in view beside it. Only words that mean nothing else.
+            if (found == null && appFront == null && kind == "unknown" && Beside() != null)
+            {
+                found = MiniRoute.Find(text, MiniApps.Ready.ToList(), new List<string> { Beside() }, (p, name) => false);
+                if (found != null && (found.Command == null || found.Command.Action == MiniApps.Press || found.Command.Action == MiniApps.TypeText)) found = null;
+            }
             if (found == null && appFront == null) return false;
             typed = written;
             if (found != null) { voice.Stop(); return Follow(found, text); }
@@ -560,7 +583,8 @@ namespace LucyAI
                 {
                     StartWords();
                     var token = cancel.Token;
-                    sum = await Task.Run(() => NativeBrain.Say(McpWords.Sum(text, content, english), 220, null, NativeBrain.Load(), token));
+                    var server = NativeBrain.Load();
+                    if (server != null) sum = await Task.Run(() => NativeBrain.Say(McpWords.Sum(text, content, english, server.Model), 220, null, server, token));
                 }
             }
             catch (Exception) { }

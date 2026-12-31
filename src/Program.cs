@@ -128,6 +128,12 @@ namespace LucyAI
                 catch (Exception) { Environment.ExitCode = 1; }
                 return;
             }
+            if (args.Length == 1 && args[0] == Speaking.Option)
+            {
+                try { Environment.ExitCode = Speaking.Run(Voice.Root); }
+                catch (Exception) { Environment.ExitCode = 1; }
+                return;
+            }
             if (args.Length > 0 && args[0] == "--uninstall")
             {
                 Environment.ExitCode = args.Length > 1 && args[1] == "--quiet" ? SetupWindow.Quiet(null) : SetupWindow.Show(null);
@@ -182,7 +188,7 @@ namespace LucyAI
         {
             if (modelsWindow == null)
             {
-                modelsWindow = new ModelsWindow(LocalizeMenu);
+                modelsWindow = new ModelsWindow(LocalizeMenu) { Sees = delegate { localModel.Stop(); NativeBrain.Forget(); }, Chooses = stepsModel.Stop };
                 modelsWindow.Closed += delegate { modelsWindow = null; };
                 modelsWindow.Show();
             }
@@ -586,7 +592,7 @@ namespace LucyAI
             {
                 overlay.Audio(message);
                 if (message == "listening")
-                    overlay.Message(Lang.T("MICROFONO ATTIVO", "MICROPHONE ON"), Lang.T("Ti ascolto…", "Listening…"), Lang.T("Prova «Che tasto è?» oppure «Dov’è Salva?»", "Try “What button is this?” or “Where is Save?”"),
+                    overlay.Message(Lang.T("MICROFONO ATTIVO", "MICROPHONE ON"), Lang.T("Ti ascolto…", "Listening…"), voice.Dictation != null ? DictationNote() : Lang.T("Prova «Che tasto è?» oppure «Dov’è Salva?»", "Try “What button is this?” or “Where is Save?”"),
                         canStop ? Lang.T("Ctrl + Alt + X    ·    Ferma", "Ctrl + Alt + X    ·    Stop") : Lang.T("Ferma dal menu", "Stop from the tray"), 10);
                 return;
             }
@@ -597,7 +603,8 @@ namespace LucyAI
                 return;
             }
             if (message == "silence") {
-                overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Non ti ho sentito", "I didn’t hear you"), Lang.T("Controlla il microfono e riprova.", "Check your microphone and try again."), Lang.T("Ascolto terminato", "Listening ended"), 5);
+                overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Non ti ho sentito", "I didn’t hear you"), voice.Dictation != null ? DictationNote() :
+                    Lang.T("Controlla il microfono e riprova. In «Modelli» c’è «Prova microfono».", "Check your microphone and try again. “Test microphone” is under “Models”."), Lang.T("Ascolto terminato", "Listening ended"), 5);
                 return;
             }
             if (message.StartsWith("error")) {
@@ -623,9 +630,16 @@ namespace LucyAI
             Spoken(heard);
         }
 
+        // Windows dictation understands far less, and only one language: never leave the user thinking that Lucy is deaf.
+        private string DictationNote()
+        {
+            return Ears.Installed(Voice.Root) ? Lang.T("Il mio ascolto non è partito: uso la dettatura di Windows (" + voice.Dictation + "), che capisce meno.", "My own listening did not start: I am using Windows dictation (" + voice.Dictation + "), which understands less.") :
+                Lang.T("Sto usando la dettatura di Windows (" + voice.Dictation + "), che capisce meno. In «Modelli» scarica Parakeet.", "I am using Windows dictation (" + voice.Dictation + "), which understands less. Download Parakeet under “Models”.");
+        }
+
         private static bool OwnWindowInFront() { return Desktop.ProcessId(Native.GetForegroundWindow()) == Input.Self; }
 
-        private void Spoken(string heard)
+        internal void Spoken(string heard)
         {
             typed = false;
             chat.Add(true, heard);
@@ -706,6 +720,7 @@ namespace LucyAI
             if (Web.Parse(text) != null) { voice.Stop(); typed = true; webWindow = ChatTarget(); Heard(text, intent); return; } // 1.2 web: no window needed.
             if (FactsTyped(text)) return; // 1.2 memory: facts need no window either.
             IntPtr target = ChatTarget();
+            if (target == IntPtr.Zero || appFront != null) { typed = true; if (OwnWeb(text, target)) { voice.Stop(); return; } } // 1.13: nor does Lucy's browser.
             if (target == IntPtr.Zero)
             {
                 chat.Add(false, Lang.T("Apri prima la finestra in cui ti serve aiuto, poi scrivimi.", "Open the window you need help with first, then write to me."));
@@ -2458,7 +2473,7 @@ namespace LucyAI
         private ReadRequest reading;
         private DispatcherTimer readingTimer;
 
-        private bool CanReadText { get { return WindowsOcr.Available; } }
+        private bool CanReadText { get { return ScreenReader.Installed(Voice.Root) || WindowsOcr.Available; } }
 
         // kind: "here" (around the pointer), "error" (the foreground dialog), "find" (Guide me fallback),
         // "see" (vision model, around the pointer).
@@ -2520,7 +2535,7 @@ namespace LucyAI
                         hidden.AddRange(passwords);
                         using (var shot = Capture.Grab(job.Region, hidden))
                         {
-                            if (kind != "see") lines = WindowsOcr.Recognize(shot, lang);
+                            if (kind != "see") lines = ScreenReader.Recognize(Voice.Root, shot, lang);
                             job.Image = shot.Size;
                             if (lines == null && kind == "see")
                             {
@@ -2557,12 +2572,12 @@ namespace LucyAI
                         readingTimer.Tick += delegate { EndReading(); };
                     }
                     readingTimer.Stop();
-                    readingTimer.Interval = TimeSpan.FromSeconds(voice.ExternalBrain ? Voice.ExternalThinkSeconds + 5 : 50);
+                    readingTimer.Interval = TimeSpan.FromSeconds(voice.ExternalBrain ? Voice.ExternalThinkSeconds + 5 : kind == "see" ? Sight.Seconds + 10 : 50);
                     readingTimer.Start();
                     if (kind == "see")
                     {
                         overlay.Message("LUCY", app, Lang.T("Guardo l’immagine…", "Looking at the picture…"), BrainLabel(true), 40);
-                        if (!ExternalVision) localModel.Start();
+                        if (!ExternalVision) StartWords();
                         voice.See(file, lang, job.Heard);
                     }
                     else voice.Read(file, lang);
@@ -2659,7 +2674,7 @@ namespace LucyAI
                 case "refused:own": return Lang.T("Non leggo le mie finestre.", "I don’t read my own windows.");
                 case "refused:private": return Lang.T("Questa app può contenere dati privati: non la leggo.", "This app may hold private data, so I won’t read it.");
                 case "unsafe": return Lang.T("Non riesco a controllare i campi password di questa finestra, quindi non la leggo.", "I can’t check this window for password fields, so I won’t read it.");
-                case "vision-off": return Lang.T("La descrizione immagini non è inclusa in Native.", "Image descriptions are unavailable in Native.");
+                case "vision-off": return Lang.T("Per guardare le immagini mi serve un file in più: lo trovi in Modelli, sotto «Conversazione locale».", "To look at pictures I need one more file: find it in Models, under “Local conversation”.");
                 case "vision-failed": return Lang.T("Il modello locale non è riuscito a descrivere l’immagine.", "The local model couldn’t describe the picture.");
                 case "ocr-off": return Lang.T("OCR di Windows non disponibile per questa lingua.", "Windows OCR is unavailable for this language.");
                 case "outside": return Lang.T("Punta il mouse sul testo, dentro la finestra, e riprova.", "Point at the text inside the window and try again.");
@@ -3739,6 +3754,7 @@ namespace LucyAI
                 case Web.Search:
                 {
                     string engine = ask.Engine.Length > 0 ? ask.Engine : settings.SearchEngine;
+                    if (ask.Engine.Length == 0 && Hers() && OwnBrowser(new MiniCommand("search_web", "query", ask.Query), heard, false)) return true;
                     OpenWeb(Web.SearchUrl(engine, ask.Query), Lang.T("Cerco «", "Searching for “") + ask.Query + Lang.T("» nel browser.", "” in your browser."));
                     return true;
                 }
@@ -3778,6 +3794,15 @@ namespace LucyAI
 
         // Opens a search or a site in the default browser; in Observe mode only gives the link.
         private void OpenWeb(string url, string say)
+        {
+            // 1.13: Lucy's own browser, unless the user named another or Windows lacks its engine.
+            if (Hers() && OwnBrowser(new MiniCommand("go_to", "place", url), url, say == null)) return;
+            OpenTheirs(url, say);
+        }
+
+        private bool Hers() { return mode != Mode.Observe && !theirWeb; }
+
+        private void OpenTheirs(string url, string say)
         {
             if (mode == Mode.Observe)
             {

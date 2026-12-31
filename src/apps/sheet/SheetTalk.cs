@@ -25,7 +25,7 @@ namespace LucyAI.Apps.Sheet
             for (string before = null; before != said;)
             {
                 before = said;
-                said = Regex.Replace(said, @"^(?:(?:ehi |hey )?lucy|ok|ora|adesso|poi|allora|per favore|per piacere|please|now|then|(?:mi )?(?:puoi|potresti)|can you|could you|vorrei|voglio che tu)[\s,:]+", "", Loose);
+                said = Regex.Replace(said, @"^(?:(?:ehi |hey )?lucy|ok|ora|adesso|poi|allora|per favore|per piacere|please|now|then|(?:mi )?(?:puoi|potresti)|can you|could you|vorrei che tu|vorrei(?!\s+un)|voglio che tu|I(?:['’]d| would) like you to)[\s,:]+", "", Loose);
                 said = Regex.Replace(said, @"[\s,]+(?:per favore|per piacere|please|grazie|thanks)$", "", Loose);
             }
             return Make(said) ?? (open ? Change(said) : null);
@@ -34,14 +34,21 @@ namespace LucyAI.Apps.Sheet
         private static MiniCommand Make(string said)
         {
             // "Crea una tabella nel documento" is for whoever writes the document.
-            var made = Try(said, @"(?:crea(?:mi|re)?|fa(?:i|mmi|re)|prepara(?:mi|re)?|inizia(?:re)?|genera(?:mi|re)?|create|make(?: me)?|start|build|apri(?:mi)?|open)\s+(?:un['’]?a?\s+|a\s+|an\s+)?(?:altr[ao]\s+|another\s+)?(?:nuov[ao]\s+|new\s+)?(?:vuot[ao]\s+|empty\s+|blank\s+)?" + Table + @"(?<rest>[\s,:].+)?");
+            var made = Try(said, @"(?:crea(?:mi|re)?|fa(?:i|mmi|re)|prepara(?:mi|re)?|inizia(?:re)?|genera(?:mi|re)?|dammi|voglio|vorrei|mi serve|ho bisogno di|create(?: me)?|make(?: me)?|give me|I (?:want|need)|I(?:['’]d| would) like|start|build|apri(?:mi)?|open)\s+(?:un['’]?a?\s+|a\s+|an\s+)?(?:altr[ao]\s+|another\s+)?(?:nuov[ao]\s+|new\s+)?(?:vuot[ao]\s+|empty\s+|blank\s+)?" + Table + @"(?<rest>[\s,:].+)?");
             if (!made.Success) { made = Try(said, @"(?:nuov[ao]|new)\s+" + Table + @"(?<rest>[\s,:].+)?"); if (!made.Success) return null; }
             string rest = Regex.Replace(made.Groups["rest"].Value.Trim(), @"^(?:vuot[ao]|nuov[ao]|empty|blank)\b\s*", "", Loose).Trim(' ', ',', ':');
             bool plain = Regex.IsMatch(said, @"^(?:apri|open)", Loose);
             if (plain && !Regex.IsMatch(said, @"\b(?:nuov[ao]|new|vuot[ao]|empty|blank)\b", Loose)) return null; // "apri il foglio spese" is a saved one
             if (Regex.IsMatch(rest, @"\b(?:excel|word|google|documento|document|testo|pagina|page|mail|e-?mail|doc|docs|powerpoint)\b", Loose)) return null;
             if (rest.Length == 0) return new MiniCommand("empty_table");
-            var columns = Regex.Match(rest, @"^(?<t>.*?)[\s,:]*\b(?:con|with)\s+(?:(?:le|i|the|queste|these)\s+)?(?:(?:seguenti|following)\s+)?(?:colonne|campi|columns|fields)[\s:]+(?<c>.+)$", Loose);
+            var columns = Regex.Match(rest, @"^(?<t>.*?)[\s,:]*\b(?:con|with)\s+(?:(?:le|i|the|queste|these)\s+)?(?:(?:seguenti|following|\d+|due|tre|quattro|cinque|sei|two|three|four|five|six)\s+)?(?:colonne|campi|columns|fields)[\s:,]+(?:(?:called|named|chiamate|di nome)\s+)?(?<c>.+)$", Loose);
+            if (!columns.Success) columns = Regex.Match(rest, @"^(?<t>.*?)[\s,:]*\b(?:con|with)\s+(?:(?:le|the)\s+)?(?<c>.+?)\s+(?:come colonne|as columns|columns)$", Loose);
+            if (!columns.Success)
+            {
+                // "with item, price and quantity", as people say it: short names one after the other, no contents.
+                var list = Regex.Match(rest, @"^(?<t>.*?)[\s,:]*\b(?:con|with)\s+(?<c>[^\d:]+)$", Loose);
+                if (list.Success && Split(list.Groups["c"].Value, true).Count > 1 && Split(list.Groups["c"].Value, true).All(n => Heading.IsMatch(n))) columns = list;
+            }
             if (columns.Success)
             {
                 var names = Names(columns.Groups["c"].Value);
@@ -54,6 +61,8 @@ namespace LucyAI.Apps.Sheet
             if (named.Success) return new MiniCommand("empty_table", "title", Clean(named.Groups["n"].Value));
             return called.Length > 0 && called.Length <= 60 ? new MiniCommand("new_table", "title", called) : new MiniCommand("new_table");
         }
+
+        private static readonly Regex Heading = new Regex(@"^(?!(?:il|lo|la|i|gli|le|un|una|the|a|an|my|our|all|mie|miei|mio|mia|tutt[eio]|alcun[ei]|some|di|del|della|dei|delle|of)\s|l['’])[^\s]+(?:\s[^\s]+)?$", Loose);
 
         private static string Clean(string text) { return (text ?? "").Trim().Trim('«', '»', '"', '“', '”', '\'', ':', ',').Trim(); }
 
@@ -73,7 +82,8 @@ namespace LucyAI.Apps.Sheet
             var parts = Regex.Split(Clean(text), marks).Select(Clean).Where(p => p.Length > 0).ToList();
             if (ands && parts.Count > 0)
             {
-                var last = Regex.Split(parts[parts.Count - 1], @"\s+(?:e|ed|and)\s+", Loose).Select(Clean).Where(p => p.Length > 0).ToList();
+                // "item, price, and quantity"
+                var last = Regex.Split(Regex.Replace(parts[parts.Count - 1], @"^(?:e|ed|and)\s+", "", Loose), @"\s+(?:e|ed|and)\s+", Loose).Select(Clean).Where(p => p.Length > 0).ToList();
                 parts.RemoveAt(parts.Count - 1);
                 parts.AddRange(last);
             }
@@ -106,6 +116,11 @@ namespace LucyAI.Apps.Sheet
         private static MiniCommand Change(string said)
         {
             Match m;
+            // "B two", "B 2": as speech is written down.
+            said = Regex.Replace(said, @"\b(?<w>in|into|nella|cella|cell)\s+(?<c>[a-z])\s+(?<n>\d{1,4}|[a-z]{2,9})\b", x => {
+                int row = TimePhrase.Number(x.Groups["n"].Value.ToLowerInvariant());
+                return row > 0 ? x.Groups["w"].Value + " " + x.Groups["c"].Value + row : x.Value;
+            }, Loose);
             if (Try(said, @"(?:annulla|undo)(?:\s+(?:l['’]\s*ultima (?:modifica|azione|operazione)|the last change|last change))?|torna indietro di uno").Success) return new MiniCommand("undo");
             if (Try(said, @"(?:ripeti|ripristina|rifai|redo)(?:\s+(?:l['’]\s*ultima )?(?:modifica|azione|operazione))?").Success) return new MiniCommand("redo");
 

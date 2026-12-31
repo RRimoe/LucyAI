@@ -216,6 +216,26 @@ namespace LucyAI
         // The real programs side by side: each phrase reaches the right one, and the ones for the rest of Lucy reach none.
         // front: the program the user is in, "" when it is another app. expected: program.action, program:open… or "-".
         private static readonly string[][] Side = {
+            // 1.13: the same in English and as speech is written down, with Lucy in Italian.
+            new[] { "", "Create a table with item, price and quantity.", "sheet.empty_table" },
+            new[] { "", "Crea una tabella, con le colonne, voce, prezzo e quantità.", "sheet.empty_table" },
+            new[] { "", "I want a table with the columns name and phone.", "sheet.empty_table" },
+            new[] { "", "Create a table with my monthly expenses.", "sheet.new_table" },
+            new[] { "", "Write a letter to the landlord about the broken boiler.", "writer.write" },
+            new[] { "", "Create a new document.", "writer.new_document" },
+            new[] { "", "Show me my downloads.", "explorer.show_folder" },
+            new[] { "", "Open the Downloads folder.", "explorer.show_folder" },
+            new[] { "", "Open the contract PDF.", "pdf.open_file" },
+            new[] { "", "Browse my photos.", "media.browse_folder" },
+            new[] { "", "Open your browser.", "browser.open_browser" },
+            new[] { "sheet", "Add a row with rent, 800.", "sheet.add_row" },
+            new[] { "sheet", "Write 800 in B two.", "sheet.set_cell" },
+            new[] { "sheet", "What's the total?", "sheet.aggregate" },
+            new[] { "writer", "Make the title bold.", "writer.style" },
+            new[] { "pdf", "Go to page three.", "pdf.go_to_page" },
+            new[] { "", "Importa i preferiti da Chrome.", "browser.import_data" }, new[] { "", "import my bookmarks from Edge", "browser.import_data" },
+            new[] { "", "I want a coffee", "-" },
+            new[] { "", "vorrei una mail", "-" },
             new[] { "", "crea un documento", "writer.new_document" },
             new[] { "", "scrivi una lettera al condominio per il cancello rotto", "writer.write" },
             new[] { "", "apri il tuo browser", "browser.open_browser" },
@@ -305,6 +325,31 @@ namespace LucyAI
                     var text = MiniStore.List("writer").Select(d => MiniStore.Load("writer", d.Id)).Select(d => MiniApps.Find("writer").Share(d.Data).FirstOrDefault(s => s.Kind == MiniKind.Prose)).FirstOrDefault(s => s != null);
                     Console.WriteLine("The document holds " + (text == null ? "nothing" : (string)text.Value));
                     check(text != null && ((string)text.Value).Contains("affitto"), "the document takes the table of the closed sheet");
+                    // Said in English while Lucy speaks Italian: the same table, by the same rules and at once.
+                    Action<string> speak = delegate(string words) { lucy.Spoken(words); Pump(700); };
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    speak("Create a table with item, price and quantity.");
+                    speak("Write rent in A2.");
+                    speak("Write 800 in B two.");
+                    Console.WriteLine("Three spoken requests took {0:F1} s, waits included", clock.Elapsed.TotalSeconds);
+                    var spoken = lucy.AppView("sheet");
+                    string grid = spoken == null ? "nothing" : MiniJson.Write(((List<List<object>>)sheet.Share(spoken.Save()).First().Value).Select(r => (object)r).ToList());
+                    Console.WriteLine("The spoken sheet holds " + grid);
+                    check(grid.Contains("Quantity") && grid.Contains("rent") && grid.Contains("800"), "spoken English makes and fills a table like typed Italian");
+                    check(clock.Elapsed.TotalSeconds < 10, "without waiting for a model");
+                    // A site opens in Lucy's browser, straight at its address.
+                    string saved = "";
+                    clock.Restart();
+                    lucy.OnTyped("apri linkedin");
+                    while (clock.Elapsed.TotalSeconds < 30 && !saved.Contains("linkedin.com"))
+                    {
+                        Pump(300);
+                        var pane = lucy.AppView("browser");
+                        saved = pane == null ? "" : MiniJson.Write(pane.Save());
+                    }
+                    Console.WriteLine("Her browser after «apri linkedin»: " + saved);
+                    check(saved.Contains("linkedin.com") && !saved.Contains("google."), "«apri linkedin» opens the site in Lucy's browser, without a search");
+                    say("chiudi il tuo browser");
                     lucy.SetMode(before, false);
                 }
             }

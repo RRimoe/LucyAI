@@ -82,7 +82,7 @@ setTimeout(function () {
     Ask 'da chrome apri claude e vai nel progetto argos'
     $null = Wait-For { (Titles) -match 'Argos - Claude' } 60 'bookmark, section of the projects, project'
 
-    Ask 'ora vai su gmail e scrivi una mail scrivendo che sarò in ferie fino al 4 gennaio'
+    Ask 'ora da chrome vai su gmail e scrivi una mail scrivendo che sarò in ferie fino al 4 gennaio'
     $null = Wait-For { (Said) -match 'modello per i testi' } 60 'bookmark, slow page, new message; the writing model is missing and she says so'
     Assert ((Titles) -match 'Gmail') 'the mailbox is open'
     Ask 'no'
@@ -91,7 +91,7 @@ setTimeout(function () {
     $null = Wait-For { (Said) -match 'La mail è scritta' } 20 'she says it is written and leaves the sending to the user'
     Assert ((Titles) -notmatch 'SENT') 'nothing was sent'
 
-    Ask 'vai su claude'
+    Ask 'vai su claude con chrome'
     $null = Wait-For { (Titles) -match '^Claude - ' } 40 'another bookmark from the mailbox'
 
     # Bookmarks hidden on ordinary pages: a new tab shows them. The advertised results on the page are left alone.
@@ -102,10 +102,14 @@ setTimeout(function () {
     Open-Chrome $start 'hidden'
     $null = Wait-For { (Titles) -match 'migliori modelli' } 40 'Chrome with the bookmarks hidden'
     Start-Sleep 3
-    Ask 'puoi andare su gmail?'
+    Ask 'puoi andare su gmail con chrome?'
     $null = Wait-For { (Titles) -match 'Gmail - Google Chrome' } 40 'the bookmark in a new tab'
-    Ask 'vai su zanzibarnet'
+    Ask 'da chrome vai su zanzibarnet'
     $null = Wait-For { (Said) -match 'ho aperto la ricerca' } 60 'an unknown name becomes a search, not a guess'
+    # 1.13: without naming Chrome the web is Lucy's own browser.
+    Ask 'apri linkedin'
+    $null = Wait-For { (Said) -match 'Siamo su' } 60 'a site opens in the browser of Lucy'
+    Assert ((Titles) -notmatch 'linkedin') 'and not in Chrome'
     Write-Host "`nBrowser checks passed"
 }
 finally {

@@ -11,7 +11,7 @@ namespace LucyAI
         private SpeechRecognitionEngine recognizer;
         private CancellationTokenSource inference;
 
-        private static RecognizerInfo Recognizer()
+        internal static RecognizerInfo Recognizer()
         {
             try
             {
@@ -30,6 +30,7 @@ namespace LucyAI
         private bool microphone;
         internal bool Hearing { get { return request != 0 || recognizer != null; } } // A request is being recorded.
         internal bool MicrophoneOn { get { return microphone || recognizer != null; } }
+        internal string Dictation { get; private set; } // The language of the Windows dictation, when it listened in place of Lucy's own ears.
         private void ShowMicrophone() { if (MicrophoneChanged != null) MicrophoneChanged(); }
 
         internal bool Ready { get { return Ears.Installed(Root) || Recognizer() != null; } }
@@ -112,18 +113,22 @@ namespace LucyAI
         // follow: right after «Ehi Lucy», when the user may already be saying the request.
         internal void Listen(bool follow = false)
         {
+            Dictation = null;
             if (Ears.Installed(Root))
             {
                 long mine = BeginNative(90); // Longer than the listening process's own limits.
                 request = mine;
-                if (Listener.Send((follow ? "follow " : "listen ") + mine.ToString(System.Globalization.CultureInfo.InvariantCulture))) return;
+                WarmVoice();
+                if (Listener.Send((follow ? "follow " : "listen ") + mine.ToString(System.Globalization.CultureInfo.InvariantCulture) + Lang.T(" it", " en"))) return;
                 request = 0;
                 if (Recognizer() == null) { CompleteNative(mine, "error microphone"); return; }
             }
             long id = BeginNative(20);
             try
             {
-                recognizer = new SpeechRecognitionEngine(Recognizer());
+                var windows = Recognizer();
+                recognizer = new SpeechRecognitionEngine(windows);
+                Dictation = windows.Culture.Parent.NativeName;
                 recognizer.LoadGrammar(new DictationGrammar());
                 recognizer.InitialSilenceTimeout = TimeSpan.FromSeconds(8);
                 recognizer.SetInputToDefaultAudioDevice();
@@ -174,7 +179,14 @@ namespace LucyAI
 
         // Native preview uses Windows OCR and a text-only local model. No external providers.
         internal void Read(string png, string lang) { receive("ocr-none"); }
-        internal void See(string png, string lang, string question) { receive("seen-none"); }
+        internal void See(string png, string lang, string question)
+        {
+            long id = BeginNative(Sight.Seconds + 5);
+            inference = new CancellationTokenSource();
+            var token = inference.Token;
+            Task.Run(() => Sight.See(png, question, lang == "en", NativeBrain.Load(), token)).ContinueWith(task =>
+                ui.BeginInvoke(new Action(() => CompleteNative(id, task.Status == TaskStatus.RanToCompletion ? task.Result : "seen-none"))), TaskScheduler.Default);
+        }
         internal void Probe(string url, string model, string key) { receive("probe-none invalid"); }
     }
 }

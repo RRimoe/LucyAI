@@ -48,6 +48,7 @@ namespace LucyAI.Apps.Browser
         internal BrowserPane(IMiniHost host)
         {
             this.host = host;
+            BrowserStore.Open = store;
             Engine = host.SearchEngine;
             for (int i = 0; i < 5; i++) root.RowDefinitions.Add(new RowDefinition { Height = i == 4 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
 
@@ -91,7 +92,7 @@ namespace LucyAI.Apps.Browser
 
             // Also the keys pressed inside the page: the engine hands them back when it does not use them.
             root.AddHandler(Keyboard.KeyDownEvent, new KeyEventHandler(Shortcut));
-            root.Loaded += delegate { WakeActive(); };
+            root.Loaded += delegate { WakeActive(); Offer(); };
             rest.Tick += delegate { RestOthers(); };
             rest.Start();
             tabs.Add(active = NewTab("", ""));
@@ -288,17 +289,10 @@ namespace LucyAI.Apps.Browser
             body.Children.Add(MiniUi.Text(Lang.T("Dove andiamo?", "Where shall we go?"), 22));
             body.Children.Add(MiniUi.Text(Lang.T("Scrivi qui sopra un indirizzo o cosa cerchi, oppure dimmelo: «vai su Wikipedia», «cerca voli per Palermo».",
                 "Type an address or a search above, or just tell me: “go to Wikipedia”, “search flights to Palermo”."), 13, MiniUi.Muted));
+            if (sources != null && sources.Count > 0 && (choosing || !store.Offered)) body.Children.Add(ImportCard());
             var tiles = new WrapPanel { Margin = new Thickness(0, 10, 0, 10) };
             foreach (var mark in store.Marks.Take(60)) tiles.Children.Add(MarkButton(mark, 36, 200));
             body.Children.Add(tiles);
-            if (store.Marks.Count == 0)
-            {
-                body.Children.Add(MiniUi.Text(Lang.T("Non hai ancora preferiti. Posso copiare quelli di Chrome, Edge o Brave: solo nomi e indirizzi, non le password.",
-                    "You have no bookmarks yet. I can copy the ones from Chrome, Edge or Brave: only names and addresses, no passwords."), 13));
-                var import = MiniUi.Button(Lang.T("Copia i preferiti", "Copy the bookmarks"), Lang.T("Copia i preferiti degli altri browser", "Copy the bookmarks of the other browsers"), Import, true);
-                import.HorizontalAlignment = HorizontalAlignment.Left;
-                body.Children.Add(import);
-            }
             start.Content = body;
         }
 
@@ -385,7 +379,7 @@ namespace LucyAI.Apps.Browser
                 all.Items.Add(entry);
             }
             menu.Items.Add(all);
-            add(Lang.T("Copia i preferiti da Chrome, Edge o Brave", "Copy bookmarks from Chrome, Edge or Brave"), true, Import);
+            add(Lang.T("Importa da Chrome o Edge…", "Import from Chrome or Edge…"), true, ChooseImport);
             menu.Items.Add(new Separator());
             add(Lang.T("Cancella i dati di navigazione…", "Clear browsing data…"), true, Clear);
             menu.IsOpen = true;
@@ -396,33 +390,101 @@ namespace LucyAI.Apps.Browser
             if (!global::LucyAI.Web.Open(active.Url)) Notice(Lang.T("Non riesco ad aprire il tuo browser.", "I can’t open your browser."), null, null);
         }
 
-        private async void Import()
+        // --- things from another browser ------------------------------------------------------------------------------------
+
+        private List<ImportSource> sources;  // null until looked for.
+        private bool choosing, importing;
+        internal Func<List<ImportSource>> Finder = () => BrowserImport.Sources();
+
+        // The first time only, when there is something to copy: on the empty tab the choice itself, on a page one line.
+        private async void Offer()
         {
-            int added = 0, files = 0;
-            var found = await Task.Run(delegate {
-                var all = new List<BrowserMark>();
-                foreach (string file in BrowserStore.Sources())
-                    try
-                    {
-                        // The other browser may be open: only read.
-                        using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                        using (var reader = new StreamReader(stream, Encoding.UTF8))
-                        {
-                            var marks = BrowserStore.Read(reader.ReadToEnd());
-                            if (marks != null) { all.AddRange(marks); files++; }
-                        }
-                    }
-                    catch (IOException) { }
-                    catch (UnauthorizedAccessException) { }
-                return all;
-            });
+            if (store.Offered || sources != null) return;
+            sources = new List<ImportSource>();
+            var found = await Task.Run(Finder);
+            sources = found;
+            if (disposed || store.Offered || found.Count == 0) return;
+            ShowStart();
+            if (active.Url.Length > 0 && !Noticed)
+            {
+                Offered();
+                Notice(Lang.T("Vuoi portare qui preferiti e cronologia di ", "Would you like to bring here the bookmarks and history of ") + found[0].Browser + "?", Lang.T("Scegli cosa", "Choose what"), ChooseImport);
+            }
+        }
+
+        private void Offered() { if (!store.Offered) { store.Offered = true; OnChanged(); } }
+
+        internal async void ChooseImport()
+        {
+            if (importing) return;
+            if (active.Url.Length > 0 || active.Live) { if (Open("", true) == null) return; }
+            var found = await Task.Run(Finder);
             if (disposed) return;
-            added = store.Import(found);
+            sources = found;
+            choosing = true;
+            ShowStart();
+            Refresh();
+            start.ScrollToTop();
+            if (found.Count == 0) Notice(Lang.T("Non ho trovato Chrome, Edge, Brave o Vivaldi su questo PC.", "I did not find Chrome, Edge, Brave or Vivaldi on this PC."), null, null);
+        }
+
+        private UIElement ImportCard()
+        {
+            var card = new StackPanel { Margin = new Thickness(14, 10, 14, 12) };
+            var from = sources[0];
+            card.Children.Add(MiniUi.Text(Lang.T("Porta qui le tue cose", "Bring your things here"), 16, MiniUi.Mint));
+            foreach (var item in sources.Count > 1 ? sources : new List<ImportSource>())
+            {
+                var source = item;
+                var choice = new RadioButton { Content = new TextBlock { Text = source.Label }, IsChecked = source == from, Foreground = MiniUi.White, Margin = new Thickness(8, 3, 8, 3), GroupName = "from" };
+                AutomationProperties.SetName(choice, source.Label);
+                choice.Checked += delegate { from = source; };
+                card.Children.Add(choice);
+            }
+            if (sources.Count == 1) card.Children.Add(MiniUi.Text(Lang.T("Da ", "From ") + from.Label, 13));
+            Func<string, CheckBox> box = text => {
+                var check = new CheckBox { Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap }, IsChecked = true, Foreground = MiniUi.White, Margin = new Thickness(8, 4, 8, 4) };
+                AutomationProperties.SetName(check, text);
+                card.Children.Add(check);
+                return check;
+            };
+            var marks = box(Lang.T("Preferiti", "Bookmarks"));
+            var visits = box(Lang.T("Cronologia: aiuta «apri LinkedIn» e i suggerimenti", "History: it helps “open LinkedIn” and the suggestions"));
+            var engines = box(Lang.T("Ricerche dei siti: «cerca scarpe su Amazon»", "Site searches: “search shoes on Amazon”"));
+            card.Children.Add(MiniUi.Text(Lang.T("Resta tutto su questo PC. Password e accessi non si copiano, perché il browser li protegge: nei siti entrerai una volta anche qui.",
+                "Everything stays on this PC. Passwords and sign-ins are not copied, because the browser protects them: you will sign in to sites once here too."), 12, MiniUi.Muted));
+            var go = MiniUi.Button(Lang.T("Importa", "Import"), Lang.T("Importa le cose scelte", "Import what is chosen"), delegate {
+                if (marks.IsChecked == true || visits.IsChecked == true || engines.IsChecked == true) Import(from, marks.IsChecked == true, visits.IsChecked == true, engines.IsChecked == true);
+            }, true);
+            var no = MiniUi.Button(Lang.T("Non ora", "Not now"), Lang.T("Non importare ora", "Do not import now"), delegate { choosing = false; Offered(); ShowStart(); });
+            var line = new WrapPanel();
+            line.Children.Add(go);
+            line.Children.Add(no);
+            card.Children.Add(line);
+            return new Border { Background = MiniUi.Panel, CornerRadius = new CornerRadius(10), Margin = new Thickness(4, 12, 4, 12), Child = card };
+        }
+
+        internal async void Import(ImportSource source, bool marks, bool visits, bool engines)
+        {
+            if (importing) return;
+            importing = true;
+            Notice(Lang.T("Sto copiando da ", "Copying from ") + source.Browser + "…", null, null);
+            ImportResult found = null;
+            try { found = await Task.Run(() => BrowserImport.Read(source, marks, visits, engines)); }
+            finally { importing = false; }
+            if (disposed) return;
+            var said = new List<string>();
+            Func<int, string, string, string> count = (n, one, more) => n + " " + (n == 1 ? one : more);
+            if (found.Marks != null) said.Add(count(store.Import(found.Marks), Lang.T("preferito", "bookmark"), Lang.T("preferiti", "bookmarks")));
+            if (found.Visits != null) said.Add(count(store.ImportVisits(found.Visits), Lang.T("pagina della cronologia", "page of the history"), Lang.T("pagine della cronologia", "pages of the history")));
+            if (found.Engines != null) said.Add(count(store.ImportEngines(found.Engines), Lang.T("ricerca di un sito", "site search"), Lang.T("ricerche di siti", "site searches")));
+            string text = said.Count == 0 ? "" : Lang.T("Ho aggiunto ", "I added ") + String.Join(", ", said.ToArray()) + ".";
+            if (found.Failed.Count > 0) text = (text + " " + Lang.T("Qualcosa non si è potuto leggere: chiudi ", "Something could not be read: close ") + source.Browser + Lang.T(" e riprova dal menu ⋯.", " and try again from the ⋯ menu.")).Trim();
+            choosing = false;
+            store.Offered = true;
             ShowMarks();
             OnChanged();
-            Notice(added > 0 ? Lang.T("Preferiti copiati: ", "Bookmarks copied: ") + added + "." :
-                files > 0 ? Lang.T("Non ci sono preferiti nuovi da copiare.", "There are no new bookmarks to copy.") :
-                Lang.T("Non ho trovato preferiti di altri browser su questo PC.", "I found no bookmarks of other browsers on this PC."), null, null);
+            Notice(text, null, null);
         }
 
         private void Clear()
@@ -479,7 +541,7 @@ namespace LucyAI.Apps.Browser
                 e.Handled = true;
                 var chosen = hints.IsOpen ? hintList.SelectedItem as ListBoxItem : null;
                 if (chosen != null) { Pick(chosen); return; }
-                string url = BrowserRules.Address(address.Text, Engine);
+                string url = store.SiteSearch(address.Text, true) ?? BrowserRules.Address(address.Text, Engine);
                 if (url != null) Navigate(url);
             }
             else if (e.Key == Key.Escape)
@@ -572,7 +634,10 @@ namespace LucyAI.Apps.Browser
                 case "search_web":
                     string query = Arg(args, "query");
                     if (query.Length == 0) return MiniResult.No(Lang.T("Cosa cerco?", "What shall I search for?"));
-                    return await Visit(global::LucyAI.Web.SearchUrl(Engine, query), Lang.T("Ecco i risultati per «", "Here are the results for “") + query + Lang.T("».", "”."), token);
+                    return await Visit(store.SiteSearch(query, false) ?? global::LucyAI.Web.SearchUrl(Engine, query), Lang.T("Ecco i risultati per «", "Here are the results for “") + query + Lang.T("».", "”."), token);
+                case "import_data":
+                    ChooseImport();
+                    return MiniResult.Done(Lang.T("Scegli cosa portare qui e premi Importa.", "Choose what to bring here and press Import."));
                 case "back": case "forward":
                     if (action == "back" ? !active.CanBack : !active.CanForward) return MiniResult.No(BrowserRules.Why("first"));
                     if (action == "back") active.Core.GoBack(); else active.Core.GoForward();
@@ -733,12 +798,29 @@ namespace LucyAI.Apps.Browser
         private async Task<MiniResult> Reach(string place, string then, CancellationToken token)
         {
             if (place.Length == 0) return MiniResult.No(Lang.T("Dove vado?", "Where shall I go?"));
+            // "…e cerca scarpe": the last thing to do, with the site's own search.
+            string wanted = null;
+            var last = DecisionPlan.Parts(then);
+            var search = InSite.Match(last[last.Count - 1]);
+            if (search.Success)
+            {
+                wanted = search.Groups["q"].Value.Trim();
+                then = String.Join(Lang.T(" e ", " and "), last.Take(last.Count - 1).ToArray());
+            }
             string site = place.IndexOf(' ') < 0 ? global::LucyAI.Web.SiteUrl(place) : null;
+            if (site == null) site = BrowserSites.Find(store, place) ?? global::LucyAI.Web.Known(place);
+            if (site != null)
+            {
+                // Already open, perhaps further inside: the user finds it as they left it.
+                string from = site.Split('?', '#')[0];
+                var there = new[] { active }.Concat(tabs).FirstOrDefault(t => t.Url.StartsWith(from, StringComparison.Ordinal));
+                if (there != null) site = there.Url;
+            }
             string goal = then, first = site == null ? Lang.T("vai su ", "go to ") + place : null;
             if (site != null)
             {
                 var went = await Visit(site, null, token);
-                if (then.Length == 0) return went;
+                if (then.Length == 0) return wanted == null ? went : await SearchHere(wanted, token);
             }
             else goal = first + (then.Length > 0 ? Lang.T(" e ", " and ") + then : "");
             var history = new List<string>();
@@ -753,8 +835,17 @@ namespace LucyAI.Apps.Browser
                 request.History.AddRange(history);
                 around.Title = active.Label;
                 var next = global::LucyAI.Reach.Next(request, around);
-                if (next.Kind == global::LucyAI.Reach.Kind.Search) return await Visit(global::LucyAI.Web.SearchUrl(Engine, next.Name),
-                    Lang.T("Non trovo «", "I can’t find “") + next.Name + Lang.T("» tra i preferiti e le schede, quindi ho aperto la ricerca. Scegli tu il sito giusto.", "” in the bookmarks and tabs, so I opened a search. Choose the right site."), token);
+                if (next.Kind == global::LucyAI.Reach.Kind.Search)
+                {
+                    string said = Lang.T("Non trovo «", "I can’t find “") + next.Name + Lang.T("» tra i preferiti e i siti visitati, quindi ho aperto la ricerca. Scegli tu il sito giusto.", "” in the bookmarks and visited sites, so I opened a search. Choose the right site.");
+                    var results = await Visit(global::LucyAI.Web.SearchUrl(Engine, next.Name), said, token);
+                    if (!results.Ok || store.Marks.Count > 0) return results;
+                    var found = sources = await Task.Run(Finder);
+                    if (disposed || found.Count == 0) return results;
+                    Offered();
+                    Notice(Lang.T("Con i preferiti e la cronologia di ", "With the bookmarks and history of ") + found[0].Browser + Lang.T(" la prossima volta trovo subito i tuoi siti.", " I can find your sites straight away next time."), Lang.T("Scegli cosa importare", "Choose what to import"), ChooseImport);
+                    return results;
+                }
                 if (next.Kind == global::LucyAI.Reach.Kind.Compose)
                 {
                     var wrote = await Compose(next, token);
@@ -765,7 +856,7 @@ namespace LucyAI.Apps.Browser
                     return MiniResult.No(Lang.T("Siamo su «", "We are on “") + PlanRequest.Line(active.Label, 60) + Lang.T("». Non so ancora come fare il resto: «", "”. I don’t know how to do the rest yet: “") + PlanRequest.Line(next.Goal ?? then, 100) + Lang.T("».", "”."));
                 switch (MiniJson.Str(next.Plan, "action"))
                 {
-                    case "done": return Here();
+                    case "done": return wanted == null ? Here() : await SearchHere(wanted, token);
                     case "wait": history.Add("waited"); await Task.Delay(active.Loading ? 1500 : 900, token); continue;
                     case "keys": Open("", true); history.Add("pressed ctrl+t"); continue;
                     case "invoke":
@@ -778,6 +869,30 @@ namespace LucyAI.Apps.Browser
                 }
             }
             return MiniResult.No(BrowserRules.Why("noanswer"));
+        }
+
+        private static readonly System.Text.RegularExpressions.Regex InSite = new System.Text.RegularExpressions.Regex(
+            @"^(?:poi |then )?(?:cerca|cercami|search(?: for)?|look for|find) (?<q>.+)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        private async Task<MiniResult> SearchHere(string words, CancellationToken token)
+        {
+            string name = BrowserSites.SiteName(active.Url);
+            var known = name.Length == 0 ? null : store.Engines.FirstOrDefault(e => BrowserSites.SiteName(e.Url) == name);
+            string found = Lang.T("Ecco i risultati per «", "Here are the results for “") + words + Lang.T("».", "”.");
+            if (known != null) return await Visit(BrowserStore.Search(known.Url, words), found, token);
+            for (int look = 0; look < 5; look++)
+            {
+                var view = await active.Look(false);
+                var field = view == null ? null : view.Items.FirstOrDefault(i => i.Search && i.Enabled);
+                if (field == null) { await Task.Delay(900, token); continue; } // Still loading.
+                var typed = await active.Type(field, words);
+                if (!typed.Ok) return Tell(typed);
+                var entered = await active.Enter(Ask);
+                if (!entered.Ok) return Tell(entered);
+                await active.Settle(8000, token);
+                return MiniResult.Done(found);
+            }
+            return MiniResult.No(Lang.T("Siamo su «", "We are on “") + PlanRequest.Line(active.Label, 60) + Lang.T("», ma non trovo il campo di ricerca.", "”, but I can’t find its search field."));
         }
 
         // Subject and message in the fields of the page. Recipient and sending stay with the user.
@@ -837,7 +952,7 @@ namespace LucyAI.Apps.Browser
 
         internal override void Load(Map saved)
         {
-            store = new BrowserStore(saved);
+            BrowserStore.Open = store = new BrowserStore(saved);
             foreach (var tab in tabs) tab.Dispose();
             tabs.Clear();
             foreach (var mark in store.Tabs) tabs.Add(NewTab(mark.Url, mark.Name));
@@ -864,6 +979,7 @@ namespace LucyAI.Apps.Browser
         {
             if (disposed) return;
             disposed = true;
+            if (BrowserStore.Open == store) BrowserStore.Open = null;
             rest.Stop();
             hints.IsOpen = false;
             foreach (var tab in tabs) tab.Dispose();

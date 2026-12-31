@@ -18,6 +18,8 @@ namespace LucyAI
             internal int Loads, Heard;
             public bool Voice(float[] chunk) { return chunk[0] > 0; }
             public void OpenSpotter() { }
+            public void Restart() { }
+            public bool Quick { get { return true; } }
             public bool Spot(float[] samples) { return samples.Contains(.9f); }
             public void Warm() { Loads++; }
             public string Transcribe(float[] samples) { Heard = samples.Length; return Text; }
@@ -37,6 +39,21 @@ namespace LucyAI
                 "Ehi, lì ci sono le chiavi.", "È lui che lo dice.", "Le luci sono accese.", "E lui sì che è bravo.", "E lo so", "Dillo a Lucy", "", null, "…" })
                 check(WakeWord.Command(other) == null, "wake: not the name: " + other);
             check(WakeWord.Command("Ei, losi", true) == "" && WakeWord.Command("Ehi Luca", true) == null && WakeWord.Command("È Lucia", true) == null, "wake: short phrase");
+            foreach (string name in new[] { "Rei Lucy", "Yeah Lucy.", "I Lucy", "Bay Lucy", "Lucy!", "Ej, Lucy" })
+                check(WakeWord.Command(name, true) == "" , "wake: called alone: " + name);
+            foreach (string other in new[] { "Dai Lucy", "La Lucy", "Di Lucy", "Le luci", "Luci", "E lo sa.", "Hey Usia" })
+                check(WakeWord.Command(other, true) == null, "wake: not called: " + other);
+            foreach (var pair in new[] { "Se|Se", "See|Sì", "Sí|Sì", "C|Sì", "Sy|Sy", "Черка.|Cerca", "Cerka|Cerca", "Continúa.|Continua", "Enola|Annulla", "Va been.|Va bene", "Kiudi|Chiudi",
+                "Circa|Circa", "Certa|Certa", "Sai|Sai", "Apri Chrome|Apri Chrome", "No.|No", "Leggi il messaggio|Leggi il messaggio" })
+                check(ShortWords.Fix(pair.Split('|')[0], false) == pair.Split('|')[1], "short words: " + pair + " -> " + ShortWords.Fix(pair.Split('|')[0], false));
+            check(ShortWords.Fix("See", true) == "See", "short words: English stays as it is");
+            foreach (var pair in new[] { "La riunione è alle 15:30 del 12 gennaio 2027.|La riunione è alle quindici e trenta del dodici gennaio duemilaventisette.",
+                "Costa 19,90 € IVA inclusa.|Costa diciannove euro e novanta IVA inclusa.", "Il totale è 2.500 euro.|Il totale è duemilacinquecento euro.", "Sono al 75%.|Sono al settantacinque per cento.",
+                "Premi Ctrl + Alt + V|Premi control, Alt, vu", "Salvo «Spese.xlsx»?|Salvo Spese punto ics elle esse ics?", "123.456 file|centoventitremilaquattrocentocinquantasei file",
+                "Versione 1.13.0|Versione uno punto tredici punto zero", "Scrivi a info@example.com|Scrivi a info chiocciola example punto com", "Fatto! 🎉|Fatto!", "|" })
+                check(SpokenText.Prepare(pair.Split('|')[0], false) == pair.Split('|')[1], "spoken: " + pair + " -> " + SpokenText.Prepare(pair.Split('|')[0], false));
+            check(SpokenText.Prepare("$2,500 at 9:05", true) == "two thousand five hundred dollars at nine oh five", "spoken: English: " + SpokenText.Prepare("$2,500 at 9:05", true));
+            check(SpokenText.Pieces("Fatto, ho salvato. Vuoi altro?").Count == 2 && SpokenText.Pieces("…").Count == 0, "spoken: one sentence at a time");
             check(WakeWord.Foreign("Ти Бай.") && !WakeWord.Foreign("Perché è così"), "wake: other alphabets");
 
             var fake = new Fake();
@@ -73,6 +90,17 @@ namespace LucyAI
             check(all() == "wake:Apri" && fake.Heard < EarsSession.Rate * 5, "ears: a long talk before the name is dropped");
             session.Listen(true); hear(.5f, 1); session.Stop(); hear(0, 2);
             check(all() == "listening:", "ears: stop");
+            fake.Text = "Apri Excel";
+            session.Listen(true); hear(.5f, 1); hear(0, .5);
+            check(all() == "listening:|thinking:|text:Apri Excel", "ears: a finished sentence ends early");
+            fake.Text = "Crea una tabella con le";
+            session.Listen(true); hear(.5f, 1); hear(0, 1);
+            check(all() == "listening:", "ears: an unfinished sentence waits");
+            fake.Text = "Crea una tabella con le spese"; hear(.5f, 1); hear(0, .5);
+            check(all() == "thinking:|text:Crea una tabella con le spese", "ears: and goes on after the pause");
+            session.Listen(true); hear(.5f, 1); hear(.1f, 1.3);
+            check(all() == "listening:|thinking:|text:Crea una tabella con le spese", "ears: a television in the background does not keep a request open");
+            check(EarsSession.Enough("Apri") == EarsSession.Silence && EarsSession.Enough("Cerca le foto dell’") == EarsSession.Hanging, "ears: how long a pause may last");
             session.SetWake(false); hear(.9f, 1); hear(0, 2);
             check(all() == "" && !session.Needed, "ears: off");
 
@@ -103,7 +131,7 @@ namespace LucyAI
             Process(root, check);
             string samples = Path.Combine(Voice.Root, "tests", "voice");
             foreach (string dll in new[] { "sherpa-onnx-c-api.dll", "onnxruntime.dll" })
-                if (!File.Exists(Path.Combine(Voice.Root, "bin", dll))) File.Copy(Path.Combine(root, "bin", dll), Path.Combine(Voice.Root, "bin", dll));
+                File.Copy(Path.Combine(root, "bin", dll), Path.Combine(Voice.Root, "bin", dll), true);
             Directory.SetCurrentDirectory(Path.Combine(root, "models"));
             using (var ears = new SherpaEars())
             {
@@ -121,7 +149,58 @@ namespace LucyAI
                 string text = ears.Transcribe(Wav(Path.Combine(samples, "cmd_0.wav")));
                 check(text == "Apri Excel e crea una tabella con le spese di gennaio.", "transcript: " + text);
                 Console.WriteLine("samples " + time.Elapsed.TotalSeconds.ToString("F1") + " s, memory " + System.Diagnostics.Process.GetCurrentProcess().WorkingSet64 / 1048576 + " MB");
+                Speak(root, ears, check);
                 if (args.Length > 2) Fleurs(ears, args[2]);
+            }
+        }
+
+        // Lucy's voice, heard by Lucy: speed, memory and whether the words can be understood.
+        private static void Speak(string root, IEars ears, Action<bool, string> check)
+        {
+            ModelStore.AddVoice(root, CancellationToken.None, delegate { });
+            check(Speaking.Installed(root), "voice downloaded and verified");
+            long before = System.Diagnostics.Process.GetCurrentProcess().WorkingSet64;
+            using (var voice = new SherpaVoice())
+            {
+                int wrong = 0, words = 0;
+                double spent = 0, length = 0, first = 0;
+                foreach (string line in new[] { "Ho aperto Excel e ho preparato la tabella con le spese di gennaio.", "La riunione è fissata per giovedì alle dieci e mezza.",
+                    "Non trovo il file che cerchi. Vuoi che guardi anche nella cartella Documenti?", "Posso scrivere la bozza, ma l’invio resta a te.",
+                    "Il documento è pronto: l’ho salvato sul desktop.", "Domani mattina ricordati di chiamare il medico.", "Ho trovato tre messaggi nuovi e nessuno sembra urgente.",
+                    "Questa finestra serve a scegliere la stampante e il numero di copie.", "Per continuare premi il pulsante verde in basso a destra.", "Ho cambiato il titolo del grafico, come mi avevi chiesto.",
+                    "Il totale delle fatture di marzo è più alto di quello di febbraio.", "Se vuoi posso leggere ad alta voce la pagina aperta." })
+                {
+                    var time = Stopwatch.StartNew();
+                    float[] sound = voice.Say(line, Voice.Timbre, false);
+                    spent += time.Elapsed.TotalSeconds;
+                    if (first == 0) first = spent;
+                    length += sound.Length / (double)voice.Rate;
+                    var low = new float[(int)(sound.Length * (long)EarsSession.Rate / voice.Rate)]; // Good enough for the ears.
+                    for (int i = 0; i < low.Length; i++)
+                    {
+                        int at = (int)(i * (long)voice.Rate / EarsSession.Rate), n = 0;
+                        for (int k = at; k < Math.Min(sound.Length, at + voice.Rate / EarsSession.Rate + 1); k++, n++) low[i] += sound[k];
+                        low[i] /= Math.Max(1, n);
+                    }
+                    string heard = ears.Transcribe(low);
+                    string[] a = Words(line), b = Words(heard);
+                    words += a.Length;
+                    wrong += Distance(a, b);
+                    Console.WriteLine("  said: " + heard);
+                }
+                Console.WriteLine("voice: {0:F2} s for a second of speech, first sentence {1:F1} s, {2} steps, +{3} MB, wrong words {4} of {5}", spent / length, first, voice.Steps,
+                    (System.Diagnostics.Process.GetCurrentProcess().WorkingSet64 - before) / 1048576, wrong, words);
+                check(wrong * 10 <= words, "voice understood");
+            }
+            // The speaking process. Build machines have no loudspeaker: it must say so and stay alive.
+            using (var process = System.Diagnostics.Process.Start(new ProcessStartInfo(Path.Combine(root, "bin", "LucyAI.exe"), Speaking.Option) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true }))
+            {
+                process.StandardInput.WriteLine("say it 1 " + Ears.Encode("Ciao, sono Lucy."));
+                var read = process.StandardOutput.ReadLineAsync();
+                Console.WriteLine("speaking process: " + (read.Wait(15000) ? read.Result : "speaks"));
+                check(!process.HasExited, "speaking process stays alive");
+                process.StandardInput.Close();
+                check(process.WaitForExit(15000) && process.ExitCode == 0, "speaking process ends with Lucy");
             }
         }
 
@@ -193,7 +272,7 @@ namespace LucyAI
             return clean.ToString().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         }
 
-        private static int Distance(string[] a, string[] b)
+        internal static int Distance(string[] a, string[] b)
         {
             var row = Enumerable.Range(0, b.Length + 1).ToArray();
             for (int i = 1; i <= a.Length; i++)
