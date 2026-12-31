@@ -17,8 +17,11 @@ namespace LucyAI
             // Not in the temporary folder: it is inside AppData, which Lucy leaves alone.
             string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "lucy-sheet-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
+            // Lucy calls the programs from her message loop: work done aside comes back to this thread.
+            var before = System.Threading.SynchronizationContext.Current;
+            System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
             try { Window(check, folder); }
-            finally { Lang.English = english; Directory.Delete(folder, true); }
+            finally { System.Threading.SynchronizationContext.SetSynchronizationContext(before); Lang.English = english; Directory.Delete(folder, true); }
         }
 
         private static void Window(Action<bool, string> check, string folder)
