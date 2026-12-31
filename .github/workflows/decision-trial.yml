@@ -13,15 +13,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {id: d1, repo: LiquidAI/d1-2B-GGUF, f: 'Q8_0', v: 'e,i,x', b: b12939}
-          - {id: nev, repo: EryriLabs/Nev-2B-GGUF, f: 'systemone.*Q8_0', v: 'e,x', b: b12939}
-          - {id: pplx, repo: perplexity-ai/pplx-decider-flash-gguf-v1.2, f: 'q8_0', v: 'e,x', b: b12939}
-          - {id: h2o, repo: h2oai/h2o-lightning-4b-gguf, f: 'stock-Q4_K_M', v: 'e,x', b: b12939}
+        split: [blind, apps]
     steps:
       - uses: actions/checkout@v6
         with: {persist-credentials: false}
-      - run: python3 trial/decide.py "$R" "$F" dev "$V" out.jsonl "$B"
-        env: {R: '${{ matrix.repo }}', F: '${{ matrix.f }}', V: '${{ matrix.v }}', B: '${{ matrix.b }}', GITHUB_TOKEN: '${{ github.token }}'}
-      - if: always()
-        run: tail -30 /tmp/server.log || true; echo RAWBEGIN; gzip -c out.jsonl | base64 -w 900; echo RAWEND
+      - run: |
+          for m in lite nano mini; do
+            python3 trial/decide.py ggml-org/vllm-d3-$m-GGUF "^vllm.*($([ $m = mini ] && echo Q4_K_M || echo Q8_0))" ${{ matrix.split }} e out.$m b12939
+            echo RAWBEGIN; gzip -c out.$m | base64 -w 900; echo RAWEND
+          done
+        env: {GITHUB_TOKEN: '${{ github.token }}'}

@@ -205,6 +205,10 @@ namespace LucyAI
             var chosen = MiniRoute.Choose("metti il latte nella lista", notes, "x", (state, question, options) => { offered = state; return options.ToDictionary(o => o.Key, o => o.Key == "add" ? .8 : .05); });
             check(chosen != null && chosen.Id == "add" && offered.Contains("On screen: x"), "a model picks among the actions of the program");
             check(MiniRoute.Choose("come stai", notes, "", (state, question, options) => options.ToDictionary(o => o.Key, o => o.Key == MiniRoute.None ? .9 : .02)) == null, "or none of them");
+            bool unsure;
+            Func<string, double, bool> doubt = (id, value) => { MiniRoute.Choose("metti il latte nella lista", notes, "x", (state, question, options) => options.ToDictionary(o => o.Key, o => o.Key == id ? value : .01), out unsure); return unsure; };
+            check(doubt("add", .75) && !doubt("add", .85), "Lucy asks before a change she is not sure of");
+            check(MiniRoute.Choose("metti il latte nella lista", notes, "x", (state, question, options) => options.ToDictionary(o => o.Key, o => o.Key == "add" ? .4 : .01), out unsure) == null && !unsure, "a guess is not even proposed");
             var items = new List<PlanRequest.Item> { new PlanRequest.Item { Id = "e1", Role = "button", Name = "Accedi" }, new PlanRequest.Item { Id = "e2", Role = "link", Name = "Accedi con un codice" }, new PlanRequest.Item { Id = "e3", Role = "link", Name = "Aiuto" }, new PlanRequest.Item { Id = "e4", Role = "link", Name = "Aiuto" } };
             check(MiniRoute.Control(items, "accedi").Id == "e1" && MiniRoute.Control(items, "codice").Id == "e2" && MiniRoute.Control(items, "Aiuto") == null, "a control is pressed only when its name is clear");
         }
