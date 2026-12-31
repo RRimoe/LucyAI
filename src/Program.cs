@@ -583,7 +583,12 @@ namespace LucyAI
             if (disposed) return;
             if (BrainMessage(message)) return; // 1.0 external brain: status and Test replies, also while paused.
             if (session.Paused) return;
-            if (session.Window != Native.GetForegroundWindow() && !OwnWindowInFront()) { Sync(false); return; }
+            if (session.Window != Native.GetForegroundWindow() && !OwnWindowInFront())
+            {
+                Sync(false);
+                if (message.StartsWith("text ", StringComparison.Ordinal)) HeardElsewhere(message.Substring(5));
+                return;
+            }
             if (message == "no-voice") {
                 Notify(Lang.T("Voce italiana Windows non disponibile.", "No English Windows voice available."));
                 return;
@@ -638,6 +643,24 @@ namespace LucyAI
         }
 
         private static bool OwnWindowInFront() { return Desktop.ProcessId(Native.GetForegroundWindow()) == Input.Self; }
+
+        // 1.13: another window came to the front while Lucy was listening. What needs no window is still done;
+        // the rest would act on the wrong one, so Lucy says what she heard instead of staying silent.
+        private void HeardElsewhere(string encoded)
+        {
+            string heard;
+            try { heard = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(encoded)); }
+            catch (FormatException) { return; }
+            typed = false;
+            chat.Add(true, heard);
+            heard = Phrase(heard);
+            Action rest = delegate {
+                if (DecisionRouter.Standalone(DecisionRouter.Parse(heard, true))) { Heard(heard); return; }
+                overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("È cambiata la finestra", "The window changed"),
+                    Lang.T("Ho sentito «" + heard + "». Ripetilo per farlo in questa finestra.", "I heard “" + heard + "”. Say it again to do it in this window."), Lang.T("Non ho fatto niente", "I did nothing"), 8);
+            };
+            if (!TryWriter(heard, false) && !TryApps(heard, false, rest)) rest();
+        }
 
         internal void Spoken(string heard)
         {
