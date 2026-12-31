@@ -305,7 +305,7 @@ namespace LucyAI
             var token = cancel.Token;
             Task.Run(delegate {
                 string sum = null;
-                try { sum = NativeBrain.Say(McpWords.Sum(ask.Request, text, english), 160, null, NativeBrain.Load(), token); }
+                try { var server = NativeBrain.Load(); sum = server == null ? null : NativeBrain.Say(McpWords.Sum(ask.Request, text, english, server.Model), 160, null, server, token); }
                 catch (Exception) { }
                 dispatcher.BeginInvoke(new Action(delegate {
                     using (cancel)
