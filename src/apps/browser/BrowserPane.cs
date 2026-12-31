@@ -40,7 +40,7 @@ namespace LucyAI.Apps.Browser
         private readonly List<string> downloads = new List<string>();
         private BrowserStore store = new BrowserStore();
         private BrowserTab active;
-        private bool typing, disposed, missing, full;
+        private bool typing, disposed, full;
         private WindowState before;
         private WindowStyle style;
         internal string Engine = global::LucyAI.Web.Google;
@@ -227,6 +227,7 @@ namespace LucyAI.Apps.Browser
         private void Refresh()
         {
             if (disposed || active == null) return;
+            bool keys = strip.IsKeyboardFocusWithin; // Rebuilding the strip must not drop the keyboard.
             strip.Children.Clear();
             foreach (var item in tabs)
             {
@@ -245,6 +246,7 @@ namespace LucyAI.Apps.Browser
                 close.BorderThickness = new Thickness(0);
                 strip.Children.Add(name);
                 strip.Children.Add(close);
+                if (here && keys) name.Focus();
                 if (here) name.Dispatcher.BeginInvoke(new Action(name.BringIntoView), DispatcherPriority.Background);
             }
             back.IsEnabled = active.CanBack;
@@ -335,8 +337,7 @@ namespace LucyAI.Apps.Browser
         private void Failed(Exception e)
         {
             if (disposed) return;
-            missing = e is WebView2RuntimeNotFoundException;
-            if (missing) Notice(BrowserRules.Why("noengine") + Lang.T(" Si scarica gratis da Microsoft.", " It is a free download from Microsoft."),
+            if (e is WebView2RuntimeNotFoundException) Notice(BrowserRules.Why("noengine") + Lang.T(" Si scarica gratis da Microsoft.", " It is a free download from Microsoft."),
                 Lang.T("Scaricalo", "Get it"), delegate { global::LucyAI.Web.Open(BrowserEngine.GetIt); });
             else Notice(Lang.T("La pagina non si è aperta. Riprova tra poco.", "The page did not open. Try again in a moment."), Lang.T("Riprova", "Try again"), WakeActive);
             Refresh();
@@ -534,7 +535,7 @@ namespace LucyAI.Apps.Browser
                 var going = tab.Go(url);
                 Refresh();
                 await going;
-                if (tab.Live && tab == active) Keyboard.ClearFocus();
+                if (tab == active) tab.Focus();
             }
             catch (Exception e) { Failed(e); }
         }

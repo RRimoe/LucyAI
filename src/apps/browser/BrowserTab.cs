@@ -139,6 +139,8 @@ namespace LucyAI.Apps.Browser
             else { Tell(); await Wake(); }
         }
 
+        internal void Focus() { if (Live && shown) view.Focus(); }
+
         internal bool CanBack { get { return Live && Core.CanGoBack; } }
         internal bool CanForward { get { return Live && Core.CanGoForward; } }
 
