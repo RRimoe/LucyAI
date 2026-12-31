@@ -105,10 +105,133 @@ namespace LucyAI
             }
             finally { MiniStore.Root = root; }
 
+            Routes(check);
+
             var area = new System.Drawing.Rectangle(0, 0, 1920, 1040);
             check(MiniWindow.Room(area, new System.Drawing.Rectangle(1500, 400, 408, 628)).Right <= 1500, "a program opens on the left of Lucy");
             check(MiniWindow.Room(area, new System.Drawing.Rectangle(12, 400, 408, 628)).Left >= 420, "or on her right when she is on the left");
             check(area.Contains(MiniWindow.Room(new System.Drawing.Rectangle(0, 0, 1024, 728), new System.Drawing.Rectangle(604, 90, 408, 628))), "a small screen keeps it inside");
+        }
+
+        // A small program that takes notes, to check Lucy's side without depending on the real ones.
+        private sealed class Notes : MiniProgram
+        {
+            internal readonly List<string> Ran = new List<string>();
+            internal int Closed;
+            internal override string Id { get { return "sheet"; } }
+            internal override string Name { get { return "Prova"; } }
+            internal override string[] Words { get { return new[] { "foglio di prova", "prova" }; } }
+            internal override string About { get { return "test notes"; } }
+            internal override bool Documents { get { return true; } }
+            internal override MiniAction[] Actions { get { return new[] {
+                new MiniAction { Id = "create", It = "Crea", En = "Create", Opens = true, Params = new[] { new MiniParam { Name = "name" } } },
+                new MiniAction { Id = "add", It = "Aggiungi", En = "Add a note", Params = new[] { new MiniParam { Name = "note", Required = true } } },
+                new MiniAction { Id = "export", It = "Esporta", En = "Export to a file", Risk = MiniRisk.Outside },
+                new MiniAction { Id = "undo", It = "Annulla", En = "Undo" } }; } }
+            internal override MiniCommand Read(string text, bool open)
+            {
+                string said = Intent.Normalize(text);
+                if (said.StartsWith("crea una prova ")) return new MiniCommand("create", "name", said.Substring(15));
+                if (!open) return said == "esporta" ? new MiniCommand("export") : null;
+                if (said.StartsWith("segna ")) return new MiniCommand("add", "note", said.Substring(6));
+                return said == "esporta" ? new MiniCommand("export") : null;
+            }
+            internal override MiniView Create(IMiniHost host) { return new Sheet { Owner = this }; }
+
+            private sealed class Sheet : MiniView
+            {
+                internal Notes Owner;
+                private string name = "";
+                private readonly System.Windows.Controls.TextBlock body = new System.Windows.Controls.TextBlock();
+                internal override FrameworkElement Body { get { return body; } }
+                internal override string Title { get { return name; } }
+                internal override Task<MiniResult> Run(string action, Map args, CancellationToken token)
+                {
+                    Owner.Ran.Add(action + ":" + (MiniJson.Str(args, "note") ?? MiniJson.Str(args, "name") ?? ""));
+                    if (action == "create") { name = MiniJson.Str(args, "name"); body.Text = ""; }
+                    if (action == "add") body.Text += MiniJson.Str(args, "note") + ";";
+                    OnChanged();
+                    return Task.FromResult(MiniResult.Done("ok"));
+                }
+                internal override string State() { return body.Text; }
+                internal override Map Save() { return MiniJson.Map("name", name, "text", body.Text); }
+                internal override void Load(Map saved) { name = MiniJson.Str(saved, "name"); body.Text = MiniJson.Str(saved, "text"); }
+                public override void Dispose() { Owner.Closed++; }
+            }
+        }
+
+        private static void Routes(Action<bool, string> check)
+        {
+            var notes = new Notes();
+            var all = new MiniProgram[] { notes };
+            string[] none = { }, open = { "sheet" };
+            Func<string, string[], string> find = delegate(string text, string[] on) {
+                var found = MiniRoute.Find(text, all, on, (p, name) => name == "spese");
+                return found == null ? "-" : found.Do + (found.Command == null ? found.Name : " " + found.Command.Action);
+            };
+            check(find("Crea una prova spese", none) == "run create", "a phrase that names what a program makes starts it");
+            check(find("crea una prova in Excel", none) == "-", "words for Excel are left to Excel");
+            check(find("segna pane", none) == "-" && find("segna pane", open) == "run add", "the program in front hears its own phrases");
+            check(find("esporta", none) == "-" && find("esporta", open) == "run export", "an action that needs the program open does not start it");
+            check(find("Apri il foglio di prova", none) == "open" && find("mostrami la tua prova", none) == "open", "a program opens by name");
+            check(find("chiudi la prova", none) == "-" && find("chiudi la prova", open) == "close", "only an open program is closed");
+            check(find("apri il foglio di prova spese", none) == "reopenspese" && find("riapri la prova delle spese", none) == "reopenspese", "a saved document opens by name");
+            check(find("quali prova ho salvato", none) == "list", "the saved documents are listed");
+            foreach (string other in new[] { "apri Calcolatrice", "apri Excel", "vai su Gmail", "chiudi la finestra", "clicca Salva", "apri il file preventivo" })
+                check(find(other, none) == "-" && find(other, open) == "-", "not for a program of Lucy's: " + other);
+            check(MiniRoute.Gate(MiniRisk.Read, Mode.Observe, false) == null && MiniRoute.Gate(MiniRisk.Edit, Mode.Observe, true) == "observe" && MiniRoute.Gate(MiniRisk.Edit, Mode.Guide, false) == null &&
+                MiniRoute.Gate(MiniRisk.Outside, Mode.Guide, true) == "ask" && MiniRoute.Gate(MiniRisk.Outside, Mode.Act, false) == "ask" && MiniRoute.Gate(MiniRisk.Outside, Mode.Act, true) == null, "each mode allows what it promises");
+            check(MiniRoute.Asks("Riassumi") && MiniRoute.Asks("cosa dice questa pagina?") && !MiniRoute.Asks("che ore sono?") && !MiniRoute.Asks("aggiungi una riga"), "questions about the content are recognised");
+            string offered = "";
+            var chosen = MiniRoute.Choose("metti il latte nella lista", notes, "x", (state, question, options) => { offered = state; return options.ToDictionary(o => o.Key, o => o.Key == "add" ? .8 : .05); });
+            check(chosen != null && chosen.Id == "add" && offered.Contains("On screen: x"), "a model picks among the actions of the program");
+            check(MiniRoute.Choose("come stai", notes, "", (state, question, options) => options.ToDictionary(o => o.Key, o => o.Key == MiniRoute.None ? .9 : .02)) == null, "or none of them");
+            var items = new List<PlanRequest.Item> { new PlanRequest.Item { Id = "e1", Role = "button", Name = "Accedi" }, new PlanRequest.Item { Id = "e2", Role = "link", Name = "Accedi con un codice" }, new PlanRequest.Item { Id = "e3", Role = "link", Name = "Aiuto" }, new PlanRequest.Item { Id = "e4", Role = "link", Name = "Aiuto" } };
+            check(MiniRoute.Control(items, "accedi").Id == "e1" && MiniRoute.Control(items, "codice").Id == "e2" && MiniRoute.Control(items, "Aiuto") == null, "a control is pressed only when its name is clear");
+        }
+
+        // The whole of Lucy with a program: typed words to saved document.
+        internal static void Lucy(Action<bool, string> check)
+        {
+            var notes = new Notes();
+            var real = MiniApps.All[0];
+            string root = MiniStore.Root;
+            MiniStore.Root = Path.Combine(Path.GetTempPath(), "lucy-apps-" + MiniStore.NewId());
+            MiniApps.All[0] = notes;
+            try
+            {
+                using (var lucy = new Program())
+                {
+                    var before = lucy.CurrentMode;
+                    lucy.SetMode(Mode.Guide, false);
+                    Action<string> say = delegate(string text) { lucy.OnTyped(text); Pump(250); };
+                    say("crea una prova spese");
+                    check(notes.Ran.SequenceEqual(new[] { "create:spese" }), "typed words open the program and run the action");
+                    say("segna pane");
+                    check(notes.Ran.Last() == "add:pane", "the open program hears the next words");
+                    say("esporta");
+                    check(!notes.Ran.Contains("export:"), "in Guide me a file is not written without a yes");
+                    say("no");
+                    check(!notes.Ran.Contains("export:"), "a no is respected");
+                    say("esporta");
+                    say("sì");
+                    check(notes.Ran.Last() == "export:", "a yes lets it go on");
+                    say("crea una prova casa");
+                    check(MiniStore.List("sheet").Count >= 1 && MiniStore.List("sheet").Any(d => d.Name == "spese"), "the document on screen is saved before a new one");
+                    say("chiudi la prova");
+                    check(notes.Closed == 1 && MiniStore.List("sheet").Count == 2, "closing saves and frees the program");
+                    say("riapri la prova spese");
+                    var saved = MiniStore.Load("sheet", MiniStore.List("sheet").First(d => d.Name == "spese").Id);
+                    check(MiniJson.Str(saved.Data, "text") == "pane;", "a document keeps its content");
+                    lucy.SetMode(Mode.Observe, false);
+                    int count = notes.Ran.Count;
+                    say("segna latte");
+                    check(notes.Ran.Count == count, "Observe changes nothing");
+                    lucy.SetMode(before, false);
+                }
+                check(notes.Closed == 2, "quitting closes the programs");
+            }
+            finally { MiniApps.All[0] = real; MiniStore.Root = root; }
         }
 
         // What Lucy counts on, for every program.

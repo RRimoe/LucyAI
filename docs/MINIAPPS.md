@@ -52,8 +52,8 @@ always need it. Lucy has **no action that deletes files**, and no action overwri
 - With `Documents = true`, an action marked `Opens` starts a **new** document: Lucy saves the one on screen and changes its id first.
 - Reserved ids: `open_file` (required `path`, for programs with `Extensions`), `undo` (for programs with `Documents`), `press` (`id`) and
   `type_text` (`id`, `text`) for programs that return `Controls`.
-- Parameters are simple values. `MiniKind.Rows` and `MiniKind.Prose` are for content: when the user's words don't contain it, Lucy
-  has the writing model prepare it and passes it to the action.
+- Parameters are simple values. `MiniKind.Rows` and `MiniKind.Prose` are for content: mark them `Required` and leave them out of `Args` when the
+  user's words don't contain them, and Lucy has the writing model prepare them. Optional ones are never prepared.
 - `Run` returns a `Task`. Expected problems are `MiniResult.No("…")` with a sentence for the user. `Say` is read aloud too: one or two
   sentences.
 - `Run` is also what your own buttons should call, so that hand and voice do the same thing.
@@ -61,7 +61,9 @@ always need it. Lucy has **no action that deletes files**, and no action overwri
 ### From words to actions
 
 1. `Read(text, open)`: the exact phrases, yours, no model needed. Return `null` unless you are sure. With `open == false` accept only
-   phrases that name what you make ("crea una tabella…", "apri il PDF contratto"). Lucy asks the program in front first.
+   phrases that name what you make ("crea una tabella…", "apri il PDF contratto"). Lucy asks the program in front first. She handles by
+   herself "apri/chiudi" plus one of your `Words`, "apri il foglio spese" for a saved document, "quali fogli ho salvato", "riassumi" and
+   questions about the content. Phrases that name another program (Excel, Word, Chrome…) never reach a closed program.
 2. If nobody is sure, the decision model chooses among the `En` descriptions of the open program's actions, and the language model
    fills the parameters. It is a small model: few actions, clearly different, plain words.
 
