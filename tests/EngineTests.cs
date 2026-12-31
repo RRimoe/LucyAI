@@ -36,6 +36,7 @@ namespace LucyAI
             check(says(Choose("PCH", Made(10), Made(20), Made(13)), Engine.Use.Processor, "slower"), "engine: a slow card");
             check(says(Choose("PCH", Made(10), Made(1, .2), Made(1, Double.NaN)), Engine.Use.Processor, "wrong"), "engine: a fast card with wrong answers");
             check(says(Choose("PCH", Made(10), Made(0, .9, "server"), Made(1, .9, null, false)), Engine.Use.Processor, "failed"), "engine: a card that fails");
+            check(says(Choose("PCH", Made(10), Made(0, .9, "timeout"), Made(0, .9, "timeout")), Engine.Use.Processor, "slower"), "engine: a card that never ends is a slow card");
             check(says(Choose("PCH", Made(10), Made(0, .9, "server"), Made(6)), Engine.Use.Helper, "ok"), "engine: no room for the model, still a help");
             check(says(Choose("PCHCP", Made(10), Made(9), Made(20), Made(9, .2), Made(10)), Engine.Use.Processor, "wrong"), "engine: right once and wrong the second time");
             check(says(Choose("PCHCP", Made(10), Made(9), Made(20), Made(9), Made(0, .9, "timeout")), Engine.Use.Processor, "cpu"), "engine: the processor that fails the second time");

@@ -1,6 +1,6 @@
 # Motori e velocità
 
-Che cosa fa girare i modelli di Lucy, che cosa è stato provato il 31 dicembre 2026 e perché. «Misurato» vuol dire provato con le richieste vere di Lucy su computer di GitHub Actions, sempre nello stesso lavoro del termine di paragone. «Pubblicato» vuol dire che lo dice qualcun altro. **Nessuna scheda grafica e nessuna NPU è stata provata da noi.**
+Che cosa fa girare i modelli di Lucy, che cosa è stato provato il 31 dicembre 2026 e perché. «Misurato» vuol dire provato con le richieste vere di Lucy su computer di GitHub Actions, sempre nello stesso lavoro del termine di paragone. «Pubblicato» vuol dire che lo dice qualcun altro. **Nessuna scheda grafica e nessuna NPU è stata provata da noi.** Con una scheda simulata dal processore (Mesa lavapipe) abbiamo verificato che Lucy la trova, ci sposta gli strati e, siccome è troppo lenta, torna al processore.
 
 ## In uso
 
