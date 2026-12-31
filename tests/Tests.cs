@@ -55,7 +55,7 @@ namespace LucyAI
                 ServersTests.Measure(args);
                 return;
             }
-            if (args.Length > 1 && args[0] == "--app") { AppTests.Run(Check, args[1]); Console.WriteLine("{0} checks passed", passed); return; }
+            if (args.Length > 1 && args[0] == "--app") { AppTests.Run(Check, args[1]); if (args[1] == "all") AppTests.Lucy(Check); Console.WriteLine("{0} checks passed", passed); return; }
             if (args.Length > 1 && args[0] == "--app-shots") { AppTests.Shots(args[1], args.Length > 2 ? args[2] : "all"); return; }
             DesktopChecks();
         }
@@ -177,6 +177,7 @@ namespace LucyAI
             hud.Update("", true);
             hud.Close();
             AppTests.Run(Check, "all");
+            AppTests.Lucy(Check);
             ChatTests.Smoke(Check);
             PerchTests.Smoke(Check);
             using (var desktop = new Program())
