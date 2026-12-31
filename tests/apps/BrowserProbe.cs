@@ -13,6 +13,7 @@ namespace LucyAI
     {
         internal static void Run()
         {
+            SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
             BrowserEngine.Folder = Path.Combine(Path.GetTempPath(), "lucy-probe");
             var pane = (BrowserPane)MiniApps.Find("browser").Create(new FakeHost { Yes = true });
             var window = new Window { Content = pane.Body, Width = 1100, Height = 760 };

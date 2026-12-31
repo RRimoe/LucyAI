@@ -7,7 +7,11 @@ permissions:
 jobs:
   browser:
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [checks, sites]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -17,16 +21,17 @@ jobs:
           dotnet-version: '10.0.x'
       - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
       - name: Browser
+        if: matrix.part == 'checks'
         shell: cmd
         run: bin\Tests.exe --app browser
       - name: Sites
-        if: always()
+        if: matrix.part == 'sites'
         shell: cmd
         run: |
           set LUCY_PROBE=1
           bin\Tests.exe --app browser
       - name: Picture
-        if: always()
+        if: matrix.part == 'sites'
         shell: pwsh
         run: |
           ./bin/Tests.exe --app-shots shots browser

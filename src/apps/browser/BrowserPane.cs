@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -550,6 +551,7 @@ namespace LucyAI.Apps.Browser
             catch (WebView2RuntimeNotFoundException e) { Failed(e); return MiniResult.No(BrowserRules.Why("noengine")); }
             catch (TimeoutException) { return MiniResult.No(BrowserRules.Why("noanswer")); }
             catch (InvalidOperationException) { return MiniResult.No(BrowserRules.Why("noanswer")); } // The tab was closed meanwhile.
+            catch (Exception e) when (e is COMException || e is IOException || e is UnauthorizedAccessException) { Failed(e); return MiniResult.No(BrowserRules.Why("noanswer")); }
         }
 
         private async Task<MiniResult> Act(string action, Map args, CancellationToken token)

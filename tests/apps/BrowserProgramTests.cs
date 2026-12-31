@@ -120,6 +120,8 @@ setTimeout(function () { document.title = 'Posta in arrivo (2) - prova@example.c
         private static void Live(Action<bool, string> check)
         {
             string folder = BrowserEngine.Folder;
+            // As inside Lucy: what follows an await comes back to the desktop thread.
+            SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
             BrowserEngine.Folder = Path.Combine(Path.GetTempPath(), "lucy-browser-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             var posts = new List<string>();
             using (var server = new HttpListener())
