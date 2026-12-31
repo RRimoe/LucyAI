@@ -1,5 +1,5 @@
 name: probe
-# Temporary, on the 1.13.0 study branch only: memory and shared prefixes of the decision models.
+# Temporary, on the 1.13.0 study branch only: the adapter switched on and off while the server runs.
 on:
   push:
     branches: ['claude/project-thread-aferni']
@@ -7,10 +7,11 @@ on:
 permissions:
   contents: read
 jobs:
-  speed:
+  switch:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with: {persist-credentials: false}
-      - run: python3 trial/speed.py
+      - run: ARGS="--lora-init-without-apply --lora $PWD/resources/lucy-steps-lora.gguf" SCALES=1 python3 trial/decide.py ggml-org/vllm-d3-lite-GGUF '^vllm.*Q8_0' apps e,e1,e0 out b13852; tail -5 /tmp/server.log
+        env: {GITHUB_TOKEN: '${{ github.token }}'}

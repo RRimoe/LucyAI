@@ -55,6 +55,8 @@ def prompt(c,v):
 F=open(out,'w'); F.write(json.dumps(dict(repo=repo,sha=info['sha'],file=name,size=size,build=r['tag_name'],split=split))+'\n')
 for v in variants.split(','):
     ok=wrong=ask_=0; T=[]
+    if os.environ.get('SCALES') and v[-1] in '01':
+        x=urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8099/lora-adapters',json.dumps([dict(id=0,scale=float(v[-1]))]).encode(),{'Content-Type':'application/json'})); print('SWITCH',v,x.status,x.read()[:200])
     for n,c in enumerate(cases):
         t=time.time()
         try: pr=ask(*prompt(c,v))
