@@ -15,8 +15,9 @@ namespace LucyAI
         private const string Mini = "https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2/resolve/2c4055b12046f11709e9df2c122e59ffbdc2f900/";
         private const string ModelHash = "66fc00f5f29afcaff34092e1bdd20008ca3918265a82fb9695a551e510cc4ebc";
         private const string TokenHash = "b60b6b43406a48bf3638526314f3d232d97058bc93472ff2de930d43686fa441";
-        private const string RuntimeHash = "dec964ab1ee36cc9b0ae247d13b376627992fc57dec0454354017ab8fd84f1ea";
-        private const string ProviderHash = "a2b3a50956aa75a9879c8472bc7df4f7a8072bcd2db19a1b7d988e7688f293ef";
+        internal const long SherpaSize = 5487616, RuntimeSize = 15818040, ProviderSize = 21816; // ONNX Runtime 1.28.2, from Microsoft's release.
+        private const string RuntimeHash = "1becbd71adbf49609d33195e29c9214969db3c3de69c81425bebe5a4b69aef97";
+        private const string ProviderHash = "2e3a2a3903f1d4b1b15cd6887593ed2f269cd2b24e3d729fead45406ec9a25ac";
         private const string ServerHash = "68a6b1fa1c3ed2ee6e0944fb2b377b6f751c6f6942d45d12ba186773332978be";
         private const string StepsHash = "14e1d3ad398bdc245b5afe42e4e2a90e12b17fac699d3ab28c3b7632aaacc827";
         private const string QwenHash = "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223";
@@ -101,8 +102,8 @@ namespace LucyAI
         {
             if (!Environment.Is64BitProcess || !File.Exists(Path.Combine(root, "bin", "lucy_decision.dll")))
                 throw new DllNotFoundException();
-            Runtime(root, "onnxruntime.dll", 14186016, RuntimeHash, token);
-            Runtime(root, "onnxruntime_providers_shared.dll", 22088, ProviderHash, token);
+            Runtime(root, "onnxruntime.dll", RuntimeSize, RuntimeHash, token);
+            Runtime(root, "onnxruntime_providers_shared.dll", ProviderSize, ProviderHash, token);
             PrepareEars(root, token);
             string folder = Path.Combine(root, "models", "decision");
             Fetch(Mini + "tokenizer.json", Path.Combine(folder, "tokenizer.json"), 17082913, TokenHash,
@@ -121,7 +122,7 @@ namespace LucyAI
 
         // 1.11: the voice detector and the «Ehi Lucy» spotter travel with Lucy (resources\ears.zip).
         private static readonly object[][] EarFiles = {
-            new object[] { "sherpa-onnx-c-api.dll", 4013056, "01021605e2186fc81301f78e224438183fb01576c21db2952ddf0322aa820da8" },
+            new object[] { "sherpa-onnx-c-api.dll", (int)SherpaSize, "f14df8688ed285bc9c006c3c1272eacd2e02a4840bac956517ab5d7b69ec26ba" },
             new object[] { "encoder.onnx", 4807159, "1e721676515bcd42a186979733981213c66c80db680e1cc582dfedf3be76e678" },
             new object[] { "decoder.onnx", 277985, "e40ff43297abe815e8898494c17e71bba2152d9d40fa3eb803f75d0f7533329a" },
             new object[] { "joiner.onnx", 163380, "eae9da0c7e1e6c6a3f4cc42d167899c388f6c6701b94cb96320e4f55df79624c" },
@@ -139,25 +140,60 @@ namespace LucyAI
             }
         }
 
-        // Speech recognition: NVIDIA Parakeet TDT 0.6B v3 (CC-BY-4.0), 25 European languages, converted for sherpa-onnx.
-        private const string Parakeet = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/resolve/2bda32ec70b097a55adaa07d9a7173915b43cc78/";
+        // Speech recognition: Parakeet Ultra (CC-BY-4.0), trained by Moondream from NVIDIA Parakeet TDT 0.6B v3, 25 European languages, converted for sherpa-onnx.
+        private const string Parakeet = "https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8/resolve/4b0343cafa24552cee726dedd0c36d7aaf97d87d/";
         internal static void AddSpeech(string root, CancellationToken token, Action<int> progress)
         {
             if (!Ears.Small(root))
             {
-                Runtime(root, "onnxruntime.dll", 14186016, RuntimeHash, token);
+                Runtime(root, "onnxruntime.dll", RuntimeSize, RuntimeHash, token);
                 PrepareEars(root, token);
             }
             string folder = Path.Combine(root, "models", SherpaEars.Speech);
             // Leftovers of a download that Windows interrupted.
             if (Directory.Exists(folder)) foreach (string part in Directory.GetFiles(folder, "*.part")) try { File.Delete(part); } catch (IOException) { }
             Fetch(Parakeet + "tokens.txt", Path.Combine(folder, "tokens.txt"), 93939, "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d", token, delegate { });
+            Fetch(Parakeet + "bpe.vocab", Path.Combine(folder, "bpe.vocab"), 117408, "41d5e71b3591642eff088151efd7acd4e750124cc0054c8ba9fa3245187a4804", token, delegate { });
             Fetch(Parakeet + "joiner.int8.onnx", Path.Combine(folder, "joiner.int8.onnx"), 6355277,
-                  "3164c13fc2821009440d20fcb5fdc78bff28b4db2f8d0f0b329101719c0948b3", token, delegate { });
-            Fetch(Parakeet + "decoder.int8.onnx", Path.Combine(folder, "decoder.int8.onnx"), 11845275,
-                  "179e50c43d1a9de79c8a24149a2f9bac6eb5981823f2a2ed88d655b24248db4e", token, n => progress((int)(n * 3 / 11845275)));
-            Fetch(Parakeet + "encoder.int8.onnx", Path.Combine(folder, "encoder.int8.onnx"), 652184281,
-                  "acfc2b4456377e15d04f0243af540b7fe7c992f8d898d751cf134c3a55fd2247", token, n => progress(3 + (int)(n * 97 / 652184281)));
+                  "8a71aaccfdba3d451775507a889afd2257d2e754463fd81095a8c8f290f924c2", token, delegate { });
+            Fetch(Parakeet + "decoder.int8.onnx", Path.Combine(folder, "decoder.int8.onnx"), 11845274,
+                  "1fab98fe6c12aded87d2da66272cc9e148d0a0044ce3850a12fe56302ec4a922", token, n => progress((int)(n * 3 / 11845274)));
+            Fetch(Parakeet + "encoder.int8.onnx", Path.Combine(folder, "encoder.int8.onnx"), 653312951,
+                  "11c856ea0e80397aeff33bdb14ff80e7adf67d331da1797626a9c57b16aa1250", token, n => progress(3 + (int)(n * 97 / 653312951)));
+            // The model of 1.11 is not needed any more: 670 MB back. If it is in use, the next start of the listening process no longer opens it.
+            string old = Path.Combine(root, "models", SherpaEars.OldSpeech);
+            if (Directory.Exists(old)) foreach (string file in SherpaEars.OldSpeechFiles)
+                try { File.Delete(Path.Combine(old, file)); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+
+        // Lucy's voice: Supertonic 3 by Supertone (weights OpenRAIL-M, code MIT), 31 languages, converted for sherpa-onnx.
+        private const string Supertonic = "https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/resolve/cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4/";
+        private static readonly object[][] VoiceFiles = {
+            new object[] { "tts.json", 8253, "42078d3aef1cd43ab43021f3c54f47d2d75ceb4e75f627f118890128b06a0d09" },
+            new object[] { "unicode_indexer.bin", 262144, "8402ca48e5189a8950138580b0fff64db6f072f24ac07cd54ba8b2fbb9883b30" },
+            new object[] { "voice.bin", 517168, "67d5209b0ee8ce6c74105ffbe12fe6a7628aea3b4ba2fcb308a4a67938a93ce8" },
+            new object[] { "duration_predictor.int8.onnx", 3700147, "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db" },
+            new object[] { "vocoder.int8.onnx", 25991073, "e923d60f53f95eb1ce235f1dc33ec56d9c057823c96fa6f8acf98f32b0da6152" },
+            new object[] { "text_encoder.int8.onnx", 36416150, "c7befd5ea8c3119769e8a6c1486c4edc6a3bc8365c67621c881bbb774b9902ff" },
+            new object[] { "vector_estimator.int8.onnx", 78400833, "20cd86fa5c6effedfda0e7cffe5b0569ca401c440a0c3a1d72bf39286c0db3fd" },
+        };
+
+        internal static void AddVoice(string root, CancellationToken token, Action<int> progress)
+        {
+            if (!Ears.Library(root))
+            {
+                Runtime(root, "onnxruntime.dll", RuntimeSize, RuntimeHash, token);
+                PrepareEars(root, token);
+            }
+            long all = 0, done = 0;
+            foreach (var file in VoiceFiles) all += (int)file[1];
+            foreach (var file in VoiceFiles)
+            {
+                long before = done;
+                Fetch(Supertonic + (string)file[0], Path.Combine(root, "models", Speaking.Folder, (string)file[0]), (int)file[1], (string)file[2], token,
+                      n => progress((int)((before + n) * 100 / all)));
+                done += (int)file[1];
+            }
         }
 
         // Opt-in models, each with its own llama-server. Existing server configurations stay as they are.

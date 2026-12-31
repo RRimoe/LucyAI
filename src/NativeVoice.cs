@@ -116,7 +116,8 @@ namespace LucyAI
             {
                 long mine = BeginNative(90); // Longer than the listening process's own limits.
                 request = mine;
-                if (Listener.Send((follow ? "follow " : "listen ") + mine.ToString(System.Globalization.CultureInfo.InvariantCulture))) return;
+                WarmVoice();
+                if (Listener.Send((follow ? "follow " : "listen ") + mine.ToString(System.Globalization.CultureInfo.InvariantCulture) + Lang.T(" it", " en"))) return;
                 request = 0;
                 if (Recognizer() == null) { CompleteNative(mine, "error microphone"); return; }
             }

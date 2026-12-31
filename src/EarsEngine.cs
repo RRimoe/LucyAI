@@ -21,21 +21,38 @@ namespace LucyAI
     // "models": the library opens files through the ANSI code page, so paths stay relative and work for any user name.
     internal sealed class SherpaEars : IEars
     {
-        internal const string Folder = "ears", Speech = "speech";
+        internal const string Folder = "ears", Speech = "speech-ultra", OldSpeech = "speech"; // OldSpeech: Parakeet v3, downloaded by 1.11 and 1.12.
         internal static readonly string[] SmallFiles = { "encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt", "vad.onnx" };
-        internal static readonly string[] SpeechFiles = { "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt" };
+        internal static readonly string[] OldSpeechFiles = { "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt" };
+        internal static readonly string[] SpeechFiles = { "encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt", "bpe.vocab" };
         internal const int Rate = 16000;
 
-        // Spelled the way an English spotter hears the Italian phrase. Loose on purpose: WakeWord checks the words.
-        internal const string Keywords =
-            "▁HE Y ▁ LU C Y :2.0 #0.1\n▁HE Y ▁ LU CI E :2.0 #0.1\n▁A ▁ LU C Y :2.0 #0.1\n▁E Y ▁ LU C Y :2.0 #0.1\n" +
-            "▁HE Y ▁LO O SE Y :2.0 #0.1\n▁HE Y ▁ LU S Y :2.0 #0.1\n▁A Y ▁ LU C Y :2.0 #0.1\n";
+        // What an English spotter writes when it hears the phrase, collected from many voices. Said the Italian way,
+        // «Ehi» becomes "A", "I" or nothing at all and the name has eight spellings. Loose on purpose: WakeWord checks the words.
+        internal static readonly string Keywords = Spellings();
+        private static string Spellings()
+        {
+            var lines = new StringBuilder();
+            foreach (string phrase in new[] { "▁HE Y ▁ LU C Y", "▁HE Y ▁ LU CI E", "▁E Y ▁ LU C Y", "▁HE Y ▁LO O SE Y", "▁HE Y ▁ LU S Y", "▁A Y ▁ LU C Y",
+                "▁ LU C Y", "▁LO O SE Y", "▁ LU CI", "▁LO S I E" }) lines.Append(phrase).Append(" :2.0 #0.1\n");
+            foreach (string call in new[] { "▁A ", "▁I " })
+                foreach (string name in new[] { "▁ LU C Y", "▁ LU CI", "▁LO O SE Y", "▁LO S I E", "▁LO O SE", "▁LO S S I E", "▁ LU S I", "▁LO U IS I E" })
+                    lines.Append(call).Append(name).Append(" :2.0 #0.1\n");
+            return lines.ToString();
+        }
+
+        // Words that a request may consist of. Alone they are too short for the recognizer, which knows 25 languages: it is told to
+        // expect them. «Sì» and «No» are not here: a confirmation must never be suggested.
+        internal const string Expected = "Continua/Cerca/Leggi/Salva/Avanti/Indietro/Aiuto/Grazie/Basta/Conferma/Pausa/Apri/Chiudi/Annulla/Scrivi/Ferma/Invia/" +
+            "Continue/Search/Read/Save/Next/Back/Help/Thanks/Stop/Confirm/Pause/Open/Close/Cancel/Write/Send";
+        internal const int Brief = Rate * 5 / 2;
 
         private const string Dll = "sherpa-onnx-c-api";
         private const DllImportSearchPath Where = DllImportSearchPath.AssemblyDirectory;
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern IntPtr SherpaOnnxCreateOfflineRecognizer(IntPtr config);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxDestroyOfflineRecognizer(IntPtr recognizer);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern IntPtr SherpaOnnxCreateOfflineStream(IntPtr recognizer);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern IntPtr SherpaOnnxCreateOfflineStreamWithHotwords(IntPtr recognizer, byte[] words);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxDestroyOfflineStream(IntPtr stream);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxAcceptWaveformOffline(IntPtr stream, int rate, float[] samples, int count);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxDecodeOfflineStream(IntPtr recognizer, IntPtr stream);
@@ -56,9 +73,9 @@ namespace LucyAI
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern int SherpaOnnxVoiceActivityDetectorDetected(IntPtr detector);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl), DefaultDllImportSearchPaths(Where)] private static extern void SherpaOnnxVoiceActivityDetectorClear(IntPtr detector);
 
-        // A C structure of version 1.12.23, written field by field at the offsets of its header. Everything else is zero,
+        // A C structure of version 2.0.4, written field by field at the offsets of its header. Everything else is zero,
         // which the library reads as "default". The library is pinned by hash, so the layout cannot drift.
-        private sealed class Block : IDisposable
+        internal sealed class Block : IDisposable
         {
             internal readonly IntPtr Data;
             private readonly List<IntPtr> texts = new List<IntPtr>();
@@ -79,6 +96,7 @@ namespace LucyAI
 
         private readonly IntPtr detector, spotter;
         private readonly int threads;
+        private volatile bool biased; // The model in use can be told which words to expect.
         private IntPtr stream;
         private System.Threading.Tasks.Task<IntPtr> recognizer;
 
@@ -88,13 +106,13 @@ namespace LucyAI
             // The library ends the process when a file is missing: say it properly instead.
             foreach (string file in SmallFiles) if (!File.Exists(Folder + "/" + file)) throw new FileNotFoundException(file);
             threads = Math.Max(1, Math.Min(4, Environment.ProcessorCount / 2));
-            using (var config = new Block(88).Text(0, Folder + "/vad.onnx").Real(8, .5f).Real(12, .25f).Real(16, .1f).Int(20, 512).Real(24, 60)
+            using (var config = new Block(112).Text(0, Folder + "/vad.onnx").Real(8, .5f).Real(12, .25f).Real(16, .1f).Int(20, 512).Real(24, 60)
                 .Int(32, Rate).Int(36, 1).Text(40, "cpu"))
                 detector = SherpaOnnxCreateVoiceActivityDetector(config.Data, 5);
             int length = Encoding.UTF8.GetByteCount(Keywords);
-            using (var config = new Block(184).Int(0, Rate).Int(4, 80).Text(8, Folder + "/encoder.onnx").Text(16, Folder + "/decoder.onnx")
-                .Text(24, Folder + "/joiner.onnx").Text(56, Folder + "/tokens.txt").Int(64, 1).Text(72, "cpu").Int(144, 4).Int(148, 1)
-                .Real(152, 1).Real(156, .25f).Text(168, Keywords).Int(176, length))
+            using (var config = new Block(192).Int(0, Rate).Int(4, 80).Text(8, Folder + "/encoder.onnx").Text(16, Folder + "/decoder.onnx")
+                .Text(24, Folder + "/joiner.onnx").Text(56, Folder + "/tokens.txt").Int(64, 1).Text(72, "cpu").Int(152, 4).Int(156, 1)
+                .Real(160, 1).Real(164, .25f).Text(176, Keywords).Int(184, length))
                 spotter = SherpaOnnxCreateKeywordSpotter(config.Data);
             if (detector == IntPtr.Zero || spotter == IntPtr.Zero) throw new InvalidOperationException("sherpa-onnx");
         }
@@ -133,11 +151,14 @@ namespace LucyAI
         {
             if (recognizer != null && !recognizer.IsFaulted) return;
             recognizer = System.Threading.Tasks.Task.Run(() => {
-                foreach (string file in SpeechFiles) if (!File.Exists(Speech + "/" + file)) throw new FileNotFoundException(file);
-                using (var config = new Block(464).Int(0, Rate).Int(4, 80).Text(8, Speech + "/encoder.int8.onnx").Text(16, Speech + "/decoder.int8.onnx")
-                    .Text(24, Speech + "/joiner.int8.onnx").Text(96, Speech + "/tokens.txt").Int(104, threads).Text(112, "cpu")
-                    .Text(120, "nemo_transducer").Text(384, "greedy_search").Int(392, 4))
+                biased = Complete(".", Speech, SpeechFiles);
+                string folder = biased ? Speech : OldSpeech;
+                if (!biased && !Complete(".", OldSpeech, OldSpeechFiles)) throw new FileNotFoundException(Speech);
+                using (var config = new Block(640).Int(0, Rate).Int(4, 80).Text(8, folder + "/encoder.int8.onnx").Text(16, folder + "/decoder.int8.onnx")
+                    .Text(24, folder + "/joiner.int8.onnx").Text(104, folder + "/tokens.txt").Int(112, threads).Text(120, "cpu")
+                    .Text(128, "nemo_transducer").Text(544, biased ? "modified_beam_search" : "greedy_search").Int(552, 4))
                 {
+                    if (biased) config.Text(136, "bpe").Text(144, folder + "/bpe.vocab").Real(568, 1.5f);
                     IntPtr made = SherpaOnnxCreateOfflineRecognizer(config.Data);
                     if (made == IntPtr.Zero) throw new InvalidOperationException("parakeet");
                     return made;
@@ -149,21 +170,22 @@ namespace LucyAI
         {
             Warm();
             IntPtr engine = recognizer.GetAwaiter().GetResult();
-            string text = Decode(engine, samples, Rate / 5);
+            bool brief = biased && samples.Length < Brief;
+            string text = Decode(engine, samples, Rate / 5, brief);
             // A very short word sometimes needs more silence around it.
             if (text.Length == 0 || WakeWord.Foreign(text))
             {
-                string again = Decode(engine, samples, Rate);
+                string again = Decode(engine, samples, Rate, brief);
                 if (again.Length > 0 && (text.Length == 0 || !WakeWord.Foreign(again))) text = again;
             }
             return text;
         }
 
-        private static string Decode(IntPtr engine, float[] samples, int silence)
+        private static string Decode(IntPtr engine, float[] samples, int silence, bool brief)
         {
             var padded = new float[samples.Length + 2 * silence];
             Array.Copy(samples, 0, padded, silence, samples.Length);
-            IntPtr one = SherpaOnnxCreateOfflineStream(engine);
+            IntPtr one = brief ? SherpaOnnxCreateOfflineStreamWithHotwords(engine, Encoding.UTF8.GetBytes(Expected + "\0")) : SherpaOnnxCreateOfflineStream(engine);
             try
             {
                 SherpaOnnxAcceptWaveformOffline(one, Rate, padded, padded.Length);
@@ -174,6 +196,12 @@ namespace LucyAI
                 finally { SherpaOnnxDestroyOfflineRecognizerResult(result); }
             }
             finally { SherpaOnnxDestroyOfflineStream(one); }
+        }
+
+        internal static bool Complete(string models, string folder, string[] files)
+        {
+            foreach (string file in files) if (!File.Exists(Path.Combine(models, folder, file))) return false;
+            return true;
         }
 
         private static string Utf8(IntPtr text)

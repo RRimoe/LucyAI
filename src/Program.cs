@@ -128,6 +128,12 @@ namespace LucyAI
                 catch (Exception) { Environment.ExitCode = 1; }
                 return;
             }
+            if (args.Length == 1 && args[0] == Speaking.Option)
+            {
+                try { Environment.ExitCode = Speaking.Run(Voice.Root); }
+                catch (Exception) { Environment.ExitCode = 1; }
+                return;
+            }
             if (args.Length > 0 && args[0] == "--uninstall")
             {
                 Environment.ExitCode = args.Length > 1 && args[1] == "--quiet" ? SetupWindow.Quiet(null) : SetupWindow.Show(null);
