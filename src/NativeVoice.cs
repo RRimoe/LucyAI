@@ -11,7 +11,7 @@ namespace LucyAI
         private SpeechRecognitionEngine recognizer;
         private CancellationTokenSource inference;
 
-        private static RecognizerInfo Recognizer()
+        internal static RecognizerInfo Recognizer()
         {
             try
             {
@@ -30,6 +30,7 @@ namespace LucyAI
         private bool microphone;
         internal bool Hearing { get { return request != 0 || recognizer != null; } } // A request is being recorded.
         internal bool MicrophoneOn { get { return microphone || recognizer != null; } }
+        internal string Dictation { get; private set; } // The language of the Windows dictation, when it listened in place of Lucy's own ears.
         private void ShowMicrophone() { if (MicrophoneChanged != null) MicrophoneChanged(); }
 
         internal bool Ready { get { return Ears.Installed(Root) || Recognizer() != null; } }
@@ -112,6 +113,7 @@ namespace LucyAI
         // follow: right after «Ehi Lucy», when the user may already be saying the request.
         internal void Listen(bool follow = false)
         {
+            Dictation = null;
             if (Ears.Installed(Root))
             {
                 long mine = BeginNative(90); // Longer than the listening process's own limits.
@@ -124,7 +126,9 @@ namespace LucyAI
             long id = BeginNative(20);
             try
             {
-                recognizer = new SpeechRecognitionEngine(Recognizer());
+                var windows = Recognizer();
+                recognizer = new SpeechRecognitionEngine(windows);
+                Dictation = windows.Culture.Parent.NativeName;
                 recognizer.LoadGrammar(new DictationGrammar());
                 recognizer.InitialSilenceTimeout = TimeSpan.FromSeconds(8);
                 recognizer.SetInputToDefaultAudioDevice();

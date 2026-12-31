@@ -132,7 +132,7 @@ namespace LucyAI
             new object[] { "decoder.onnx", 277985, "e40ff43297abe815e8898494c17e71bba2152d9d40fa3eb803f75d0f7533329a" },
             new object[] { "joiner.onnx", 163380, "eae9da0c7e1e6c6a3f4cc42d167899c388f6c6701b94cb96320e4f55df79624c" },
             new object[] { "tokens.txt", 5006, "fd2ded4050a55d2b1578870ba8697d02371980217806b7558bd0a5cc60f3ba53" },
-            new object[] { "vad.onnx", 643854, "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6" },
+            new object[] { "vad.onnx", 1250932, "59892301a48e373121ff29ef512598b4e5ff7ebba1a461e05d490fb3c21b354b" },
         };
 
         internal static void PrepareEars(string root, CancellationToken token)

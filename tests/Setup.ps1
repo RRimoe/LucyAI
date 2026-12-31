@@ -71,7 +71,7 @@ try {
         }
     }
     $null = Wait-For $question 180 'microphone question'
-    Assert (Test-Path (Join-Path $folder 'models\speech\encoder.int8.onnx')) 'The speech model is ready after the first start'
+    Assert (Test-Path (Join-Path $folder 'models\speech-ultra\encoder.int8.onnx')) 'The speech model is ready after the first start'
     Shot 'microphone'
 
     # Update over a running, older Lucy, with that question still open: she closes, the downloaded models stay.
@@ -86,7 +86,7 @@ try {
     Assert ($p.WaitForExit(120000) -and $p.ExitCode -eq 0) 'The update finishes'
     Assert (@(Get-Lucy).Count -eq 1 -and (Get-Lucy).Id -ne $before) 'The old Lucy closed and the new one opened'
     Assert ((Get-Content (Join-Path $folder 'models\llm.json') -Raw) -match 'kept') 'Downloaded models and settings stay'
-    Assert (Test-Path (Join-Path $folder 'models\speech\encoder.int8.onnx')) 'The speech model stays'
+    Assert (Test-Path (Join-Path $folder 'models\speech-ultra\encoder.int8.onnx')) 'The speech model stays'
     Assert ((Get-Content (Join-Path $folder 'LEGGIMI.txt') -Raw) -notmatch '^old') 'Program files are replaced'
     Assert (-not (Get-ChildItem $folder -Recurse -Include *.new, *.old)) 'No leftovers'
 

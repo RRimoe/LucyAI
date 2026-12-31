@@ -18,6 +18,8 @@ namespace LucyAI
             internal int Loads, Heard;
             public bool Voice(float[] chunk) { return chunk[0] > 0; }
             public void OpenSpotter() { }
+            public void Restart() { }
+            public bool Quick { get { return true; } }
             public bool Spot(float[] samples) { return samples.Contains(.9f); }
             public void Warm() { Loads++; }
             public string Transcribe(float[] samples) { Heard = samples.Length; return Text; }
@@ -88,6 +90,17 @@ namespace LucyAI
             check(all() == "wake:Apri" && fake.Heard < EarsSession.Rate * 5, "ears: a long talk before the name is dropped");
             session.Listen(true); hear(.5f, 1); session.Stop(); hear(0, 2);
             check(all() == "listening:", "ears: stop");
+            fake.Text = "Apri Excel";
+            session.Listen(true); hear(.5f, 1); hear(0, .5);
+            check(all() == "listening:|thinking:|text:Apri Excel", "ears: a finished sentence ends early");
+            fake.Text = "Crea una tabella con le";
+            session.Listen(true); hear(.5f, 1); hear(0, 1);
+            check(all() == "listening:", "ears: an unfinished sentence waits");
+            fake.Text = "Crea una tabella con le spese"; hear(.5f, 1); hear(0, .5);
+            check(all() == "thinking:|text:Crea una tabella con le spese", "ears: and goes on after the pause");
+            session.Listen(true); hear(.5f, 1); hear(.1f, 1.3);
+            check(all() == "listening:|thinking:|text:Crea una tabella con le spese", "ears: a television in the background does not keep a request open");
+            check(EarsSession.Enough("Apri") == EarsSession.Silence && EarsSession.Enough("Cerca le foto dell’") == EarsSession.Hanging, "ears: how long a pause may last");
             session.SetWake(false); hear(.9f, 1); hear(0, 2);
             check(all() == "" && !session.Needed, "ears: off");
 
@@ -152,7 +165,10 @@ namespace LucyAI
                 int wrong = 0, words = 0;
                 double spent = 0, length = 0, first = 0;
                 foreach (string line in new[] { "Ho aperto Excel e ho preparato la tabella con le spese di gennaio.", "La riunione è fissata per giovedì alle dieci e mezza.",
-                    "Non trovo il file che cerchi. Vuoi che guardi anche nella cartella Documenti?", "Posso scrivere la bozza, ma l’invio resta a te." })
+                    "Non trovo il file che cerchi. Vuoi che guardi anche nella cartella Documenti?", "Posso scrivere la bozza, ma l’invio resta a te.",
+                    "Il documento è pronto: l’ho salvato sul desktop.", "Domani mattina ricordati di chiamare il medico.", "Ho trovato tre messaggi nuovi e nessuno sembra urgente.",
+                    "Questa finestra serve a scegliere la stampante e il numero di copie.", "Per continuare premi il pulsante verde in basso a destra.", "Ho cambiato il titolo del grafico, come mi avevi chiesto.",
+                    "Il totale delle fatture di marzo è più alto di quello di febbraio.", "Se vuoi posso leggere ad alta voce la pagina aperta." })
                 {
                     var time = Stopwatch.StartNew();
                     float[] sound = voice.Say(line, Voice.Timbre, false);
