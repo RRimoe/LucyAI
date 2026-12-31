@@ -6,9 +6,6 @@ on:
     paths: ['tests/writing/**', '.github/workflows/writing.yml']
 permissions:
   contents: read
-concurrency:
-  group: writing-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   find:
     runs-on: ubuntu-latest
@@ -17,3 +14,40 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tests/writing/find.py
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        model:
+          - qwen3.5-2b unsloth/Qwen3.5-2B-GGUF Qwen3.5-2B-Q4_K_M.gguf
+          - qwen3.5-0.8b unsloth/Qwen3.5-0.8B-GGUF Qwen3.5-0.8B-Q4_K_M.gguf
+          - qwen3.5-4b unsloth/Qwen3.5-4B-GGUF Qwen3.5-4B-Q4_K_M.gguf
+          - qwen3.5-9b unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q4_K_M.gguf
+          - bonsai2-2b prism-ml/Ternary-Bonsai-2-2B-gguf Ternary-Bonsai-2-2B-Q2_0.gguf
+          - bonsai2-4b prism-ml/Ternary-Bonsai-2-4B-gguf Ternary-Bonsai-2-4B-Q2_0.gguf
+          - bonsai2-9b prism-ml/Ternary-Bonsai-2-9B-gguf Ternary-Bonsai-2-9B-Q2_0.gguf
+          - gemma4-e2b-qat unsloth/gemma-4-E2B-it-qat-GGUF gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf
+          - gemma4-e4b-qat unsloth/gemma-4-E4B-it-qat-GGUF gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf
+          - gemma4-12b-qat unsloth/gemma-4-12B-it-qat-GGUF gemma-4-12B-it-qat-UD-Q4_K_XL.gguf
+          - granite4.2-3b ibm-granite/granite-4.2-3b-GGUF granite-4.2-3b-Q4_K_M.gguf
+          - ministral3-3b unsloth/Ministral-3-3B-Instruct-2512-GGUF Ministral-3-3B-Instruct-2512-Q4_K_M.gguf
+          - ministral3-8b unsloth/Ministral-3-8B-Instruct-2512-GGUF Ministral-3-8B-Instruct-2512-Q4_K_M.gguf
+          - lfm3-1.7b LiquidAI/LFM3-1.7B-GGUF LFM3-1.7B-Q4_K_M.gguf
+          - domyn-edge-4b prithivMLmods/Domyn-Edge-SFT-GGUF Domyn-Edge-SFT.Q4_K_M.gguf
+          - qwen3.6-35b-a3b-iq2 unsloth/Qwen3.6-35B-A3B-GGUF Qwen3.6-35B-A3B-UD-IQ2_M.gguf 55
+          - gemma4-26b-a4b-iq3 unsloth/gemma-4-26B-A4B-it-GGUF gemma-4-26B-A4B-it-UD-IQ3_S.gguf 55
+          - qwen4-35b-a3b-iq2 unsloth/Qwen4-35B-A3B-GGUF UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf 55
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: llama.cpp (Lucy's pinned build) and LanguageTool
+        run: |
+          mkdir llama && curl -sSfL https://github.com/ggml-org/llama.cpp/releases/download/b12939/llama-b12939-bin-ubuntu-x64.tar.gz | tar xz -C llama
+          curl -sSfL -o lt.zip https://languagetool.org/download/LanguageTool-stable.zip && unzip -q lt.zip && rm lt.zip
+          (cd LanguageTool-*/ && nohup java -Xmx1g -cp languagetool-server.jar org.languagetool.server.HTTPServer --port 8081 > ../lt.log 2>&1 &)
+          lscpu | grep -E 'Model name|Flags' | cut -c1-60; free -g | head -2; df -h . | tail -1
+      - run: python3 -u tests/writing/run.py ${{ matrix.model }}
