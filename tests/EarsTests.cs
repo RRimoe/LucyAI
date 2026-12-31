@@ -256,7 +256,7 @@ namespace LucyAI
             return clean.ToString().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         }
 
-        private static int Distance(string[] a, string[] b)
+        internal static int Distance(string[] a, string[] b)
         {
             var row = Enumerable.Range(0, b.Length + 1).ToArray();
             for (int i = 1; i <= a.Length; i++)

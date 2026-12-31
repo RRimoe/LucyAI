@@ -20,6 +20,8 @@ namespace LucyAI
                 Url = "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/mmproj-F16.gguf" },
             new Projector { Gguf = "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf", Size = 985654080, Hash = "13c8966d1635d02e6727f27402880614906fa291850c07feda18dbcddf2291b6",
                 Url = "https://huggingface.co/unsloth/gemma-4-E2B-it-qat-GGUF/resolve/66a399f68ddd113b06dff02fca9523e55465d11d/mmproj-F16.gguf" },
+            new Projector { Gguf = "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf", Size = 990372672, Hash = "6a255159ee4b01b304f633a57f017dd7d5a69d30fff52abb2614bf0813cef034",
+                Url = "https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF/resolve/8c5a9e4fd5482e2be20fe0bf013b4c262a8f4265/mmproj-F16.gguf" },
             new Projector { Gguf = "gemma-4-12B-it-qat-UD-Q4_K_XL.gguf", Size = 175115840, Hash = "ecc4e93128da8363b7dbf2193eab98cf1142353f52ceaa0c95c0872997aaadd3",
                 Url = "https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF/resolve/980b060c40a8539ac159e0501a3e0f66a6365af3/mmproj-F16.gguf" },
         };
