@@ -3,6 +3,7 @@ name: LucyAI Bench
 on:
   workflow_dispatch:
   push:
+    branches: ['claude/**']
     paths: ['tests/bench/**', '!tests/bench/README.md', '.github/workflows/bench.yml']
 permissions:
   contents: read

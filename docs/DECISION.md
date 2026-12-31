@@ -79,6 +79,8 @@ d3-mini, da solo su un’altra macchina: 66 su 76, 0 comandi sbagliati senza chi
 
 Una seconda prova di d3-nano, su un’altra macchina, ha dato 1 comando sbagliato premuto su 44 invece di 0. Le differenze di uno o due casi non contano.
 
+**Prova finale** su 48 passi tenuti da parte, stessa macchina: d3-nano 40 giusti e 2 pressioni sbagliate su 31, d3-lite 37 e 4 su 32. Lo stesso verso, ma un vantaggio più piccolo.
+
 **d3-nano compresso a Q4** (1,6 GB invece di 2,6), stessa macchina, con una domanda più corta che non è adottata (Lucy mostrava al modello solo gli 8 comandi più probabili; con d3-lite i risultati non cambiano, il tempo risparmiato non è misurato):
 
 | | d3-nano Q8 | d3-nano Q4 |

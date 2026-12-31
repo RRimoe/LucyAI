@@ -43,7 +43,7 @@ The table is in the summary of the job. The log also has one `BENCH {json}` line
 5. Say what was measured here and what is a published claim.
 6. Report the licence of every model. Lucy is MIT: a model must allow free redistribution and commercial use to be a default.
 
-A second, smaller set of cases is closed until the final version is measured. Its SHA-256 is `e3aaddc5e62923760d7eebe876765808b717fe2e32e7e673f8ac64fcc411b8b0`.
+A second, smaller set was closed until the final 1.13.0 was measured, once: `cases/closed-*.jsonl` (SHA-256 of the archive, fixed before any tuning: `e3aaddc5e62923760d7eebe876765808b717fe2e32e7e673f8ac64fcc411b8b0`). Results in `docs/MODELS.md`. It is spent now: write a new one for the next round.
 
 ## What is reported
 

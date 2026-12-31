@@ -74,6 +74,8 @@ Una seconda prova, 20 richieste di sola chat e riassunto ripetute tre volte con 
 
 Per questo il nuovo testo per i riassunti vale solo per Gemma, e chi ha Qwen tiene quello di prima. Con E2B il rischio cala ma non sparisce: un riassunto non deve mai far partire un'azione.
 
+**Prova finale** su 16 richieste tenute da parte, due volte ciascuna, dentro Lucy: Gemma 4 E2B 25 su 32, Qwen 26 su 32. Il vantaggio di precisione di E2B quindi non è confermato. Resta quello di velocità: 20,2 secondi contro 24,6 per una lettera.
+
 ## Dichiarato da altri, non misurato qui
 
 - Schede grafiche: su una RTX 3050 da 8 GB E2B scrive 96 token al secondo, E4B 53, 12B 25, circa il doppio con il modello di bozza; il 12B riempie quasi tutta la scheda ([fonte](https://dev.to/gde/gemma-4-as-an-agent-on-an-8-gb-gpu-e2b-e4b-or-12b-4l8)).
