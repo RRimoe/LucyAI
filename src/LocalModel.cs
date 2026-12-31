@@ -36,6 +36,7 @@ namespace LucyAI
         internal int Reserve; // MB of the card to leave for the decision model, when it is not there yet.
         // What the card keeps free. llama.cpp's own margin, 1 GB, is half of a 2 GB card.
         internal int Margin { get { return (SmallCard ? 512 : 1024) + Reserve; } }
+        internal bool Helper; // The model stays in the PC's memory and the card reads the long texts.
         internal bool? Gpu; // 1.13: what Engine measured on this PC. Null: a file written by hand or before 1.13, left to llama.cpp.
     }
 
@@ -163,6 +164,8 @@ namespace LucyAI
             config.Decision = values.TryGetValue("kind", out kind) && kind == "decision";
             string gpu;
             if (values.TryGetValue("gpu", out gpu) && (gpu == "true" || gpu == "false")) config.Gpu = gpu == "true";
+            string helper;
+            config.Helper = config.Gpu == true && values.TryGetValue("helper", out helper) && helper == "true";
             var card = Hardware.Current.Best;
             config.SmallCard = card != null && !card.Integrated && card.DedicatedGb < 3.6;
             return config;
@@ -219,6 +222,7 @@ namespace LucyAI
             }
             // With a GPU llama.cpp moves there as many layers as its free memory holds (--fit, on by default).
             if (config.Gpu == false) parts.Add("--device none");
+            else if (config.Gpu == true && config.Helper) parts.Add("-ngl 0 --fit off");
             else if (config.Gpu == true) parts.Add("--fit-target " + config.Margin.ToString(CultureInfo.InvariantCulture));
             if (config.Model != null) { parts.Add("-a"); parts.Add(config.Model); }
             if (config.Mmproj != null) { parts.Add("--image-max-tokens 256"); parts.Add("--mmproj"); parts.Add("\"" + config.Mmproj + "\""); }
@@ -242,7 +246,7 @@ namespace LucyAI
             if (config.Mmproj != null && !File.Exists(config.Mmproj)) config.Mmproj = null;
             if (config.Draft != null && !File.Exists(config.Draft)) { config.Draft = null; config.Drafts = 0; }
             // Two models on one card: the memory is measured when a server starts, so the first to come must not take it all.
-            if (config.Gpu == true && name != NativeDecision.ConfigName)
+            if (config.Gpu == true && !config.Helper && name != NativeDecision.ConfigName)
             {
                 var steps = Engine.OnCard(root);
                 if (steps != null && !PortOpen(steps.Port)) config.Reserve = Engine.Room(steps);

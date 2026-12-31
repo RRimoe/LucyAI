@@ -297,6 +297,7 @@ namespace LucyAI
             StartTasks();
             Resume();
             Welcome();
+            OfferEngine();
         }
 
         private void Language(bool english)
