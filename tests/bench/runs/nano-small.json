@@ -1,0 +1,20 @@
+{
+ "suites": [
+  "speed",
+  "steps",
+  "unseen.jsonl"
+ ],
+ "repeats": 1,
+ "variants": [
+  {
+   "name": "d3-nano Q8",
+   "role": "steps",
+   "gguf": "https://huggingface.co/ggml-org/vllm-d3-nano-GGUF/resolve/f2256dfaff5b8337e8bf67ca064aeef18ee14a79/vllm-d3-nano-Q8_0.gguf"
+  },
+  {
+   "name": "d3-nano Q4",
+   "role": "steps",
+   "gguf": "https://huggingface.co/vllm-sr/d3-nano-GGUF/resolve/56a4b83f62b792430b36cfb3a02d47fe328068de/d3-nano-Q4_K_M.gguf"
+  }
+ ]
+}

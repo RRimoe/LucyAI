@@ -1,0 +1,20 @@
+{
+ "suites": [
+  "speed",
+  "steps",
+  "unseen.jsonl"
+ ],
+ "repeats": 1,
+ "base": "ed75c92",
+ "variants": [
+  {
+   "name": "d3-lite",
+   "role": "steps"
+  },
+  {
+   "name": "d3-nano",
+   "role": "steps",
+   "gguf": "https://huggingface.co/ggml-org/vllm-d3-nano-GGUF/resolve/f2256dfaff5b8337e8bf67ca064aeef18ee14a79/vllm-d3-nano-Q8_0.gguf"
+  }
+ ]
+}

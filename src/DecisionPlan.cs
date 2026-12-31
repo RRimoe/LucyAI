@@ -312,15 +312,16 @@ namespace LucyAI
                 if (field != null) search["target"] = field.Id;
                 return new Result { Plan = search };
             }
+            Dictionary<string, double> listed = null;
             if (!write && !history.Any(h => Typed(h) || h.StartsWith("pressed ", StringComparison.Ordinal)))
             {
                 // Most steps are one plain button: two questions instead of four or five.
                 bool failed;
-                var plain = Plainly(request, goal, state, items, ask, out failed);
+                var plain = Plainly(request, goal, state, items, ask, out failed, out listed);
                 if (failed) return null;
                 if (plain != null) return plain;
             }
-            string need = write ? "write" : Need(request, state, items, opened, ask);
+            string need = write ? "write" : Need(request, state, Likely(items, listed), opened, ask);
             if (need == null) return null;
             if (need == "open") return Opens(goal) != null ? Open(Opens(goal), en) : new Result { Words = Words.App, Goal = goal };
             if (need == "files")
@@ -365,6 +366,15 @@ namespace LucyAI
             plan["text"] = text;
             if (field != null) plan["target"] = field;
             return new Result { Plan = plan };
+        }
+
+        // The controls that say what the window is for: reading all forty again takes as long as choosing among them.
+        internal const int MaxLikely = 8;
+        private static List<PlanRequest.Item> Likely(List<PlanRequest.Item> items, Dictionary<string, double> listed)
+        {
+            if (listed == null || items.Count <= MaxLikely) return items;
+            var best = new HashSet<string>(listed.Where(p => p.Key != None).OrderByDescending(p => p.Value).Take(MaxLikely).Select(p => p.Key));
+            return items.Where(i => best.Contains(i.Id)).ToList();
         }
 
         // What the goal needs first, or null when the model did not answer.
@@ -413,11 +423,12 @@ namespace LucyAI
         private static string About(PlanRequest request, string state) { return state + "\nFocused control: " + (request.Focused.Length > 0 ? request.Focused : "(none)"); }
 
         // A button so clear that nothing else needs asking. Menus and tabs only lead to the command.
-        private static Result Plainly(PlanRequest request, string goal, string state, List<PlanRequest.Item> items, Judge ask, out bool failed)
+        private static Result Plainly(PlanRequest request, string goal, string state, List<PlanRequest.Item> items, Judge ask, out bool failed, out Dictionary<string, double> listed)
         {
             failed = false;
+            listed = null;
             if (items.Count == 0) return null;
-            var listed = Listed(state, items, ask);
+            listed = Listed(state, items, ask);
             if (listed == null) { failed = true; return null; }
             var control = Top(listed);
             if (control.Key == None || control.Value < .9) return null;
