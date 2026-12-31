@@ -26,6 +26,9 @@ namespace LucyAI
         // Content the writing model prepares from the request when Args lacks it: a string, or a List<List<object>>
         // whose cells are strings or doubles and whose first row holds the headings.
         internal const string Prose = "prose", Rows = "rows";
+        // Something another program made. Read gives its name in words ("" for the last one); Run receives the MiniShared itself.
+        internal const string Shared = "shared";
+        internal const string File = "file"; // Only as the kind of a MiniShared: the path of a file.
     }
 
     internal sealed class MiniParam
@@ -33,6 +36,7 @@ namespace LucyAI
         internal string Name = "", About = "", Kind = MiniKind.Text; // About: one short line in English, read by the model.
         internal bool Required;
         internal string[] Choices; // Only for Text.
+        internal string Of = MiniKind.Rows; // Only for Shared: Rows, Prose or File.
     }
 
     internal sealed class MiniAction
@@ -63,6 +67,17 @@ namespace LucyAI
         internal static MiniResult No(string say) { return new MiniResult { Say = say }; }
     }
 
+    // Something a program made that the others can use directly: a table, a text, a file. No model reads or copies it.
+    internal sealed class MiniShared
+    {
+        internal string Part = "";              // Which one inside the document, stable: "main", "sheet2". Set by the program.
+        internal string Kind = MiniKind.Rows;   // Rows, Prose or File. Set by the program.
+        internal string Name = "";              // What the user would call it. Set by the program.
+        internal object Value;                  // List<List<object>>, a string, or a path. Set by the program; whoever receives it only reads it.
+        internal string Ref = "";               // "sheet/<document>/<part>": keep it to find the same thing again. Set by Lucy.
+        internal int Version;                   // Grows every time the document is saved with changes. Set by Lucy.
+    }
+
     // What a program may ask of Lucy. Everything here is called on the desktop thread.
     internal interface IMiniHost
     {
@@ -70,6 +85,8 @@ namespace LucyAI
         void Ask(string question, Action<bool> answer);           // A yes or no in the chat. false also when nobody answers, and always in Observe.
         bool OpenFile(string path);                               // In the program of Lucy's that reads that kind of file; false if none does.
         void Run(string program, MiniCommand command);            // An action of another program, with the same rules as a spoken one.
+        MiniShared Get(string reference);                         // The current state of something shared, from its Ref; null when it is gone.
+        IList<MiniShared> Shared(string kind);                    // What the other programs offer now, the most recent first, for a choice made by hand.
         IList<string> Roots { get; }                              // The folders Lucy may work in, as for files (FileSafety.Allowed).
         Task<string> Write(string request, CancellationToken token); // A short text by the local writing model; null when there is none.
     }
@@ -90,6 +107,9 @@ namespace LucyAI
         // The exact phrases, without a model: "aggiungi una riga", "fai il totale". null unless sure.
         // open: the program is on screen. When it is not, only phrases that name what it makes count.
         internal abstract MiniCommand Read(string text, bool open);
+
+        // What the others can use of a document, from the map its view saves: it works with the program closed too.
+        internal virtual IList<MiniShared> Share(Map saved) { return new MiniShared[0]; }
 
         // The program itself. Heavy things are loaded here or later, and freed in Dispose.
         internal abstract MiniView Create(IMiniHost host);
@@ -158,7 +178,7 @@ namespace LucyAI
             var properties = new Dictionary<string, object>();
             foreach (var p in action.Params.Where(p => !Content(p)))
             {
-                var shape = p.Kind == MiniKind.Texts ? MiniJson.Map("type", "array", "items", MiniJson.Map("type", "string")) : MiniJson.Map("type", p.Kind);
+                var shape = p.Kind == MiniKind.Texts ? MiniJson.Map("type", "array", "items", MiniJson.Map("type", "string")) : MiniJson.Map("type", p.Kind == MiniKind.Shared ? MiniKind.Text : p.Kind);
                 shape["description"] = p.About;
                 if (p.Choices != null) shape["enum"] = p.Choices.Cast<object>().ToList();
                 properties[p.Name] = shape;
@@ -172,18 +192,19 @@ namespace LucyAI
         internal static Map Check(MiniAction action, Map args, out List<string> missing)
         {
             args = args ?? new Dictionary<string, object>();
-            var content = action.Params.Where(Content).ToArray();
+            var content = action.Params.Where(p => Content(p) || p.Kind == MiniKind.Shared).ToArray();
             // Programs write numbers as they like; the check knows the double of the JSON reader.
             var simple = args.Where(a => !content.Any(c => c.Name == a.Key))
                              .ToDictionary(a => a.Key, a => a.Value is int || a.Value is long || a.Value is float || a.Value is decimal ? Convert.ToDouble(a.Value) :
                                  a.Value is IEnumerable<string> && !(a.Value is string) ? ((IEnumerable<string>)a.Value).Cast<object>().ToList() : a.Value);
             // Long lists and texts written by the user are content, not something a model guessed: only the shape matters there.
-            var clean = new McpArgs(Schema(action)).Check(simple, out missing);
+            var clean = new McpArgs(Schema(new MiniAction { Params = action.Params.Except(content).ToArray() })).Check(simple, out missing);
             foreach (var p in content)
             {
                 object value;
                 bool given = args.TryGetValue(p.Name, out value) && value != null;
-                if (given && !(p.Kind == MiniKind.Prose ? value is string : value is List<List<object>>)) return null;
+                if (given && !(p.Kind == MiniKind.Prose ? value is string :
+                    p.Kind == MiniKind.Rows ? value is List<List<object>> : value is MiniShared && ((MiniShared)value).Kind == p.Of)) return null;
                 if (!given && p.Required) { missing.Add(p.Name); clean = null; }
                 if (given && clean != null) clean[p.Name] = value;
             }

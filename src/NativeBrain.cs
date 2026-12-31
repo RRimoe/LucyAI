@@ -194,10 +194,10 @@ namespace LucyAI
         }
 
         // 1.8: one short reply for an MCP tool, words or schema-bound JSON; null when the model could not answer.
-        internal static string Say(object[] messages, int tokens, object schema, Server server, CancellationToken token)
+        internal static string Say(object[] messages, int tokens, object schema, Server server, CancellationToken token, bool whole = false)
         {
             if (server == null) return null;
-            int seconds = Budget(server, messages, Math.Min(tokens, 80));
+            int seconds = whole ? 110 : Budget(server, messages, Math.Min(tokens, 80)); // whole: a finished text, for which the user waits longer.
             var call = new Call(server, schema == null ? "sum" : "fill", 0, seconds);
             using (var limit = CancellationTokenSource.CreateLinkedTokenSource(token))
             {
