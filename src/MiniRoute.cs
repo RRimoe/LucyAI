@@ -146,6 +146,13 @@ namespace LucyAI
                 all.FirstOrDefault(s => (" " + Intent.Normalize(s.Name) + " ").Contains(" " + wanted + " "));
         }
 
+        // A text that ran out of room, without its unfinished last sentence.
+        internal static string Whole(string text)
+        {
+            var ends = Regex.Matches(text, @"[.!?…»”""](?=\s|\z)|\n");
+            return ends.Count == 0 ? text : text.Substring(0, ends[ends.Count - 1].Index + 1).TrimEnd();
+        }
+
         internal static object[] Prose(string request, bool english)
         {
             return new object[] {

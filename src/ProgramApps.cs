@@ -21,7 +21,7 @@ namespace LucyAI
             internal MiniProgram Program;
             internal MiniAction Action;
             internal MiniCommand Command;
-            internal string Request = "";
+            internal string Request = "", Folder;
             internal bool Exact, Quiet;
         }
 
@@ -34,6 +34,7 @@ namespace LucyAI
         private CancellationTokenSource appRun, appPick;
         private string appRunning = "";          // The program whose action is running.
         private readonly Queue<AppCall> appNext = new Queue<AppCall>();
+        private string appFolder;                 // Of the file one program is asking another to open.
         private Forms.MenuItem appsItem;
 
         // --- menu and windows ---------------------------------------------------------------------
@@ -67,6 +68,7 @@ namespace LucyAI
 
         private MiniWindow AppWindow(MiniProgram program)
         {
+            MiniApps.Desk();
             MiniWindow window;
             if (appWindows.TryGetValue(program.Id, out window)) return window;
             window = new MiniWindow(program, this);
@@ -171,6 +173,8 @@ namespace LucyAI
                 if (answers) return true;
             }
             if (AppsBusyElsewhere(kind)) return false;
+            // "ferma" can be for a video, but first of all it stops Lucy when she is doing something.
+            if ((kind == "stop" || kind == "pause" || kind == "cancel") && (appRun != null || mission != null || pending != null || commandRun != null || serverRequest != null || Jobs.Busy)) return false;
             var open = appOrder.ToList();
             // Another app is in front: only words that name a program's own things, not "fai il totale".
             var found = MiniRoute.Find(text, MiniApps.Ready.ToList(), appFront == null ? new List<string>() : open, (p, name) => SavedAs(p, name) != null);
@@ -349,10 +353,12 @@ namespace LucyAI
         // The writing model prepares the content of a new document from the user's words.
         private void Fill(AppCall call, MiniParam content)
         {
+            MiniApps.Desk();
             if (disposed || appRun != null) return;
             var cancel = appRun = new CancellationTokenSource(TimeSpan.FromSeconds(ComposeSeconds));
             chat.Thinking(true);
             chat.ThinkingFor(ComposeSeconds);
+            bool half = false;
             Action<object> done = delegate(object value) {
                 if (disposed || appRun != cancel) return;
                 appRun = null;
@@ -362,7 +368,12 @@ namespace LucyAI
                 var full = new Dictionary<string, object>(call.Command.Args);
                 full[content.Name] = value;
                 var args = value == null ? null : MiniApps.Check(call.Action, full, out missing);
-                if (args != null) { Perform(call, args); return; }
+                if (args != null)
+                {
+                    if (half) Say(Lang.T("Il testo era lungo e mi sono fermata all’ultima frase completa. Per continuare dimmi cosa aggiungere.", "The text was long, so I stopped at the last complete sentence. Tell me what to add to go on."));
+                    Perform(call, args);
+                    return;
+                }
                 FileSay(NativeBrain.Configured ? Lang.T("Non sono riuscita a preparare il contenuto. Riprova con meno richieste insieme, oppure dimmelo tu.", "I couldn’t prepare the content. Try asking for less at once, or tell me what to put in.") :
                     Lang.T("Senza il modello per i testi non posso inventare il contenuto: dimmi tu cosa metterci.", "Without the writing model I can’t make up the content: tell me what to put in."), null, null, true);
                 NextApp();
@@ -370,16 +381,18 @@ namespace LucyAI
             if (content.Kind == MiniKind.Rows)
                 Compose(MiniJson.Write(MiniJson.Map("kind", "table", "lang", Lang.T("it", "en"), "instructions", call.Request)), delegate(string json, string reason) { done(Requests.ParseTable(json)); });
             else
-                Write(call.Request, cancel.Token).ContinueWith(delegate(Task<string> task) {
-                    dispatcher.BeginInvoke(new Action(delegate { done(task.Status == TaskStatus.RanToCompletion && !String.IsNullOrWhiteSpace(task.Result) ? task.Result : null); }));
+                Compose(call.Request, cancel.Token, delegate { half = true; }).ContinueWith(delegate(Task<string> task) {
+                    dispatcher.BeginInvoke(new Action(delegate { done(task.Status == TaskStatus.RanToCompletion && !String.IsNullOrWhiteSpace(task.Result) ? half ? MiniRoute.Whole(task.Result) : task.Result : null); }));
                 }, TaskScheduler.Default);
         }
 
         private async void Perform(AppCall call, Map args)
         {
+            MiniApps.Desk();
             if (disposed || appRun != null) return;
             var cancel = appRun = new CancellationTokenSource();
             appRunning = call.Program.Id;
+            appFolder = call.Folder;
             string label = call.Program.Id + " " + call.Action.Id;
             try
             {
@@ -398,7 +411,7 @@ namespace LucyAI
             catch (Exception ex) { if (!disposed) AppFailed(call.Program, ex); }
             finally
             {
-                if (appRun == cancel) { appRun = null; appRunning = ""; }
+                if (appRun == cancel) { appRun = null; appRunning = ""; appFolder = null; }
                 cancel.Dispose();
                 if (!disposed) { chat.Thinking(false); NextApp(); }
             }
@@ -500,6 +513,7 @@ namespace LucyAI
 
         private async void PressIn(MiniProgram program, MiniView view, string name, string text, Action otherwise)
         {
+            MiniApps.Desk();
             var cancel = appPick = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             PlanRequest.Item item = null;
             bool lists = false;
@@ -525,6 +539,7 @@ namespace LucyAI
         // "riassumi", "cosa dice questa pagina?": from the content of the program in front. The answer is only shown.
         private async void Explain(MiniProgram program, MiniView view, string text, Action otherwise)
         {
+            MiniApps.Desk();
             var cancel = appPick = new CancellationTokenSource(TimeSpan.FromSeconds(180));
             chat.Thinking(true);
             chat.ThinkingFor(120);
@@ -603,8 +618,10 @@ namespace LucyAI
         {
             var program = MiniApps.ForFile(path);
             if (disposed || program == null) return false;
+            // A file the user reached in one program may be on a disk that is not among Lucy's folders: that folder counts for this opening only.
+            string folder = System.IO.Path.GetDirectoryName(path);
             var command = new MiniCommand(MiniApps.OpenFile, "path", path);
-            dispatcher.BeginInvoke(new Action(delegate { Start(new AppCall { Program = program, Action = program.Find(MiniApps.OpenFile), Command = command, Quiet = true }); }));
+            dispatcher.BeginInvoke(new Action(delegate { Start(new AppCall { Program = program, Action = program.Find(MiniApps.OpenFile), Command = command, Quiet = true, Folder = folder }); }));
             return true;
         }
 
@@ -627,14 +644,24 @@ namespace LucyAI
             return Parts(program, bits[1], open ? window : null).FirstOrDefault(s => s.Part == bits[2]);
         }
 
-        public IList<string> Roots { get { return FileRoots(); } }
+        public string SearchEngine { get { return settings.SearchEngine; } }
 
-        public Task<string> Write(string request, CancellationToken token)
+        public IList<string> Roots { get { var roots = FileRoots(); if (!String.IsNullOrEmpty(appFolder)) roots.Add(appFolder); return roots; } }
+
+        // For the programs: a text cut in half is no text.
+        public async Task<string> Write(string request, CancellationToken token)
+        {
+            bool half = false;
+            string text = await Compose(request, token, delegate { half = true; });
+            return half ? null : text;
+        }
+
+        private Task<string> Compose(string request, CancellationToken token, Action cut)
         {
             if (disposed || !NativeBrain.Configured) return Task.FromResult<string>(null);
             StartWords();
             bool english = Lang.English;
-            return Task.Run(() => NativeBrain.Say(MiniRoute.Prose(request, english), 700, null, NativeBrain.Load(), token, true));
+            return Task.Run(() => NativeBrain.Say(MiniRoute.Prose(request, english), 900, null, NativeBrain.Load(), token, true, cut));
         }
     }
 }

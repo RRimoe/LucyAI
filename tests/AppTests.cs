@@ -26,6 +26,7 @@ namespace LucyAI
         internal readonly List<MiniShared> Things = new List<MiniShared>();
         public MiniShared Get(string reference) { return Things.FirstOrDefault(s => s.Ref == reference); }
         public IList<MiniShared> Shared(string kind) { return Things.Where(s => s.Kind == kind).ToList(); }
+        public string SearchEngine { get { return Web.Google; } }
         public IList<string> Roots { get { return Allowed; } }
         public Task<string> Write(string request, CancellationToken token) { return Task.FromResult(Written); }
     }
@@ -40,6 +41,7 @@ namespace LucyAI
 
         internal static void Run(Action<bool, string> check, string only)
         {
+            MiniApps.Desk();
             if (only != "all" && MiniApps.Find(only) == null) throw new ArgumentException("no program " + only);
             Contract(check);
             foreach (var program in MiniApps.All.Where(p => only == "all" || p.Id == only))
@@ -75,6 +77,7 @@ namespace LucyAI
         {
             List<string> missing;
             var found = program.Find(action);
+            MiniApps.Desk();
             if (found == null) throw new Exception(program.Id + " has no action " + action);
             var args = MiniApps.Check(found, MiniJson.Map(pairs), out missing);
             if (args == null) throw new Exception(program.Id + "." + action + ": values refused, missing: " + String.Join(", ", missing));
@@ -198,6 +201,7 @@ namespace LucyAI
             check(find("annulla", open) == "run undo" && find("annulla", none) == "-" && find("annulla il promemoria", open) == "-", "undo is for the program in front");
             var tables = new[] { new MiniShared { Name = "Spese casa" }, new MiniShared { Name = "Ore" } };
             check(MiniRoute.Pick(tables, "la tabella ore").Name == "Ore" && MiniRoute.Pick(tables, "spese").Name == "Spese casa" && MiniRoute.Pick(tables, "").Name == "Spese casa" && MiniRoute.Pick(tables, "viaggi") == null, "a shared thing is found by name, the last one without");
+            check(MiniRoute.Whole("Gentile condominio. Il cancello è rotto. Vi chie") == "Gentile condominio. Il cancello è rotto." && MiniRoute.Whole("una") == "una", "a text that ran out of room ends with a whole sentence");
             var chosen = MiniRoute.Choose("metti il latte nella lista", notes, "x", (state, question, options) => { offered = state; return options.ToDictionary(o => o.Key, o => o.Key == "add" ? .8 : .05); });
             check(chosen != null && chosen.Id == "add" && offered.Contains("On screen: x"), "a model picks among the actions of the program");
             check(MiniRoute.Choose("come stai", notes, "", (state, question, options) => options.ToDictionary(o => o.Key, o => o.Key == MiniRoute.None ? .9 : .02)) == null, "or none of them");
@@ -205,9 +209,63 @@ namespace LucyAI
             check(MiniRoute.Control(items, "accedi").Id == "e1" && MiniRoute.Control(items, "codice").Id == "e2" && MiniRoute.Control(items, "Aiuto") == null, "a control is pressed only when its name is clear");
         }
 
+        // The real programs side by side: each phrase reaches the right one, and the ones for the rest of Lucy reach none.
+        // front: the program the user is in, "" when it is another app. expected: program.action, program:open… or "-".
+        private static readonly string[][] Side = {
+            new[] { "", "crea un documento", "writer.new_document" },
+            new[] { "", "scrivi una lettera al condominio per il cancello rotto", "writer.write" },
+            new[] { "", "apri il tuo browser", "browser.open_browser" },
+            new[] { "", "cosa c'è in Download", "explorer.show_folder" },
+            new[] { "", "apri i miei file", "explorer.show_folder" },
+            new[] { "", "quanto occupano i video?", "explorer.measure_space" },
+            new[] { "", "sfoglia le foto", "media.browse_folder" },
+            new[] { "", "scrivi una mail a Mario per dirgli che arrivo tardi", "-" },
+            new[] { "", "ricordami alle 15 di chiamare Marco", "-" },
+            new[] { "", "apri Excel", "-" }, new[] { "", "apri Word e scrivi una lettera", "-" }, new[] { "", "crea un documento in Word", "-" },
+            new[] { "", "vai su Gmail", "-" }, new[] { "", "cerca Leroy Merlin vicino a me", "-" }, new[] { "", "da Chrome apri Claude", "-" },
+            new[] { "", "clicca Salva", "-" }, new[] { "", "dov'è Salva?", "-" }, new[] { "", "scrivi Ciao", "-" }, new[] { "", "premi invio", "-" },
+            new[] { "", "annulla", "-" }, new[] { "", "basta", "-" }, new[] { "", "che ore sono?", "-" }, new[] { "", "leggi l'errore", "-" }, new[] { "", "pausa", "-" },
+            new[] { "", "ricorda che mia moglie si chiama Anna", "-" }, new[] { "", "scorri giù", "-" }, new[] { "", "trova il file preventivo", "-" },
+            new[] { "", "sposta preventivo.pdf in Documenti", "-" }, new[] { "", "annulla l'ultimo spostamento", "-" }, new[] { "", "attiva i suggerimenti", "-" },
+            new[] { "writer", "metti in grassetto il titolo", "writer.style" }, new[] { "writer", "inserisci la tabella spese", "writer.insert_table" },
+            new[] { "writer", "annulla", "writer.undo" }, new[] { "writer", "scrivi una mail a Mario per dirgli che arrivo tardi", "-" },
+            new[] { "writer", "cosa c'è in Download", "explorer.show_folder" }, new[] { "writer", "che ore sono?", "-" }, new[] { "writer", "basta", "-" },
+            new[] { "writer", "ricordami alle 15 di chiamare Marco", "-" }, new[] { "writer", "apri il tuo browser", "browser.open_browser" },
+            new[] { "browser", "vai su Gmail", "browser.go_to" }, new[] { "browser", "indietro", "browser.back" }, new[] { "browser", "scorri giù", "browser.scroll" },
+            new[] { "browser", "scrivi una lettera al condominio per il cancello rotto", "writer.write" }, new[] { "browser", "basta", "-" }, new[] { "browser", "sì", "-" },
+            new[] { "browser", "sfoglia le foto", "media.browse_folder" }, new[] { "browser", "ricordami alle 15 di chiamare Marco", "-" },
+            new[] { "explorer", "ordina per data", "explorer.sort_files" }, new[] { "explorer", "sposta tutti i pdf in Clienti", "explorer.move_items" },
+            new[] { "explorer", "crea un documento", "writer.new_document" }, new[] { "explorer", "basta", "-" }, new[] { "explorer", "che ore sono?", "-" },
+            new[] { "media", "foto successiva", "media.next" }, new[] { "media", "ruotala a sinistra", "media.rotate" }, new[] { "media", "basta", "-" },
+            new[] { "media", "cosa c'è in Download", "explorer.show_folder" }, new[] { "media", "annulla", "-" }
+        };
+
+        private static void Together(Action<bool, string> check)
+        {
+            bool english = Lang.English;
+            Lang.English = false;
+            try
+            {
+                var wrong = new List<string>();
+                var ready = MiniApps.Ready.ToList();
+                foreach (var row in Side)
+                {
+                    var found = MiniRoute.Find(row[1], ready, row[0].Length == 0 ? new string[0] : new[] { row[0] }, (p, name) => false);
+                    string got = found == null ? "-" : found.Program.Id + (found.Command == null ? ":" + found.Do : "." + found.Command.Action);
+                    if (got != row[2]) wrong.Add((row[0].Length == 0 ? "" : row[0] + " > ") + row[1] + ": " + got + ", expected " + row[2]);
+                }
+                foreach (string line in wrong) Console.WriteLine("WRONG " + line);
+                check(wrong.Count == 0, "the programs share " + Side.Length + " phrases without mistakes");
+                foreach (string extension in new[] { ".jpg", ".mp4", ".docx", ".txt" }) check(MiniApps.Ready.Count(p => p.Opens(extension)) == 1, "one program opens " + extension);
+            }
+            finally { Lang.English = english; }
+        }
+
         // The whole of Lucy with a program: typed words to saved document.
         internal static void Lucy(Action<bool, string> check)
         {
+            MiniApps.Desk();
+            Together(check);
             var notes = new Notes();
             var other = new Notes { Key = "writer", Called = "Altra" };
             var real = MiniApps.All[0];
@@ -292,6 +350,7 @@ namespace LucyAI
         // One picture of each program with its sample content.
         internal static void Shots(string folder, string only)
         {
+            MiniApps.Desk();
             Directory.CreateDirectory(folder);
             foreach (var program in MiniApps.Ready.Where(p => only == "all" || p.Id == only))
             {
