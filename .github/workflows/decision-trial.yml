@@ -14,14 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {id: d3lite, repo: ggml-org/vllm-d3-lite-GGUF, f: 'Q8_0', v: 'e,i,b,x,r,n', b: b12939}
-          - {id: d3nano, repo: ggml-org/vllm-d3-nano-GGUF, f: 'Q8_0|Q4_K_M', v: 'e,i,x', b: b12939}
-          - {id: d3mini, repo: ggml-org/vllm-d3-mini-GGUF, f: 'Q4_K_M|Q8_0', v: 'e,x', b: b12939}
-          - {id: d1, repo: LiquidAI/d1-2B-GGUF, f: 'Q8_0', v: 'e,i,x', b: latest}
-          - {id: julia, repo: ggml-org/Julia-1-GGUF, f: 'Q8_0|F16', v: 'e,i,x', b: b12939}
-          - {id: nev, repo: EryriLabs/Nev-2B-GGUF, f: 'systemone.*Q8_0', v: 'e,x', b: latest}
-          - {id: pplx, repo: perplexity-ai/pplx-decider-flash-gguf-v1.2, f: 'Q4_K_M|Q8_0', v: 'e,x', b: latest}
-          - {id: h2o, repo: h2oai/h2o-lightning-4b-gguf, f: 'Q4_K_M', v: 'e,x', b: latest}
+          - {id: d1, repo: LiquidAI/d1-2B-GGUF, f: 'Q8_0', v: 'e,i,x', b: b12939}
+          - {id: nev, repo: EryriLabs/Nev-2B-GGUF, f: 'systemone.*Q8_0', v: 'e,x', b: b12939}
+          - {id: pplx, repo: perplexity-ai/pplx-decider-flash-gguf-v1.2, f: 'q8_0', v: 'e,x', b: b12939}
+          - {id: h2o, repo: h2oai/h2o-lightning-4b-gguf, f: 'stock-Q4_K_M', v: 'e,x', b: b12939}
     steps:
       - uses: actions/checkout@v6
         with: {persist-credentials: false}
