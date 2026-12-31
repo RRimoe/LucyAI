@@ -120,9 +120,13 @@ namespace LucyAI
                 var c = Reach.Own(words, around, browsing);
                 same(words + ": " + (c == null ? "-" : c.Args["place"] + (c.Args.ContainsKey("then") ? " > " + c.Args["then"] : "")), words + ": " + expected);
             };
-            foreach (string words in new[] { "apri linkedin", "Open LinkedIn.", "vai su Linked In", "Go to LinkedIn.", "apri il sito linkedin" }) own(words, false, "https://linkedin.com/");
-            own("vai su Gmail e scrivi una mail a Marco", false, "https://mail.google.com/ > scrivi una mail a Marco");
-            own("vai su wikipedia", false, "https://it.wikipedia.org/");
+            foreach (string words in new[] { "apri linkedin", "Open LinkedIn.", "Go to LinkedIn.", "apri il sito linkedin" }) own(words, false, "linkedin");
+            own("vai su Linked In", false, "linked in");
+            foreach (string name in new[] { "linkedin", "Linked In" }) same(Web.Known(name) ?? "-", "https://linkedin.com/");
+            same(Web.Known("wikipedia") ?? "-", "https://it.wikipedia.org/");
+            same(Web.Known("linkedin lavoro") ?? "-", "-");
+            own("vai su Gmail e scrivi una mail a Marco", false, "gmail > scrivi una mail a Marco");
+            own("vai su wikipedia", false, "wikipedia");
             own("vai su esempio.it", false, "https://esempio.it/");
             own("apri il sito argos", false, "argos");
             own("vai su argos", true, "argos");

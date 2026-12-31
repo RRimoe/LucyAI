@@ -807,7 +807,7 @@ namespace LucyAI.Apps.Browser
                 then = String.Join(Lang.T(" e ", " and "), last.Take(last.Count - 1).ToArray());
             }
             string site = place.IndexOf(' ') < 0 ? global::LucyAI.Web.SiteUrl(place) : null;
-            if (site == null) site = BrowserSites.Find(store, place);
+            if (site == null) site = BrowserSites.Find(store, place) ?? global::LucyAI.Web.Known(place);
             if (site != null)
             {
                 // Already open, perhaps further inside: the user finds it as they left it.

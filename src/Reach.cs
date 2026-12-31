@@ -87,9 +87,10 @@ namespace LucyAI
             var parts = DecisionPlan.Parts(goal);
             var place = Of(parts[0]);
             if (place == null || place.Verb == "press" || place.Sort.Length > 0 || (place.Named && !place.Site)) return null;
-            string name = place.Name, url = Web.SiteUrl(parts[0].Trim().TrimEnd('.', '!', '?').Split(' ').Last()) ?? Web.Known(name);
+            string name = place.Name, url = Web.SiteUrl(parts[0].Trim().TrimEnd('.', '!', '?').Split(' ').Last());
             if (!place.Site && around.Known(name)) return null; // A program of this PC with that name.
-            if (url == null && !place.Site && (!browsing || Common.IsMatch(name) || (place.Verb == "open" && around.Near(name)))) return null;
+            // The browser finds the address: the user's own bookmark first, then the well-known site.
+            if (url == null && Web.Known(name) == null && !place.Site && (!browsing || Common.IsMatch(name) || (place.Verb == "open" && around.Near(name)))) return null;
             foreach (string part in parts.Skip(1)) { var next = Of(part); if (next != null && next.Verb != "press" && around.Known(next.Name)) return null; }
             string then = String.Join(Lang.T(" e ", " and "), parts.Skip(1).ToArray());
             return then.Length > 0 ? new MiniCommand("go_to", "place", url ?? name, "then", then) : new MiniCommand("go_to", "place", url ?? name);

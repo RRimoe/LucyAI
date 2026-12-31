@@ -186,7 +186,7 @@ namespace LucyAI
             if (step.Kind == Reach.Kind.Plan) { OnPlan("plan " + NativeBrain.Encode(MiniJson.Write(step.Plan))); return true; }
             if (step.Kind == Reach.Kind.Browser)
             {
-                string site = Web.Known(step.Name) ?? step.Name;
+                string site = step.Name;
                 if (!current.Theirs && OwnBrowser(step.Goal.Length > 0 ? new MiniCommand("go_to", "place", site, "then", step.Goal) : new MiniCommand("go_to", "place", site), current.Goal, false))
                 {
                     pondering = null;
