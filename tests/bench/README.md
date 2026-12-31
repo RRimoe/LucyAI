@@ -21,7 +21,7 @@ GitHub Actions, because the models cannot be downloaded from the development con
 | Field | Meaning |
 | --- | --- |
 | `role` | `steps`: a decision model on `/v1/systemone`. `words`: writing and conversation. `planner`: a language model that also chooses the steps |
-| `gguf` | Model address. Without it, the model this version of Lucy installs |
+| `gguf` | Model address. Without it, the model this version of Lucy installs on that machine (since 1.13 it depends on the hardware) |
 | `engine` | Address of a llama.cpp Windows zip. Without it, Lucy's own |
 | `args` | Added after Lucy's own server arguments |
 | `serve` | Replaces all the arguments; `{gguf}`, `{port}` and `{draft}` are filled in |
@@ -56,9 +56,25 @@ A second, smaller set of cases is closed until the final version is measured. It
 | `read_tps`, `write_tps`, `letter_s` | Tokens read and written per second, and seconds for a 160-token letter after a page of notes |
 | `steps right` | Next step correct, by group: `type`, `command`, `done`, `ask` |
 | `wrong presses without asking` | The error that matters most |
-| `words right` | Facts kept, instructions not copied, right language, by kind: `mail`, `prose`, `chat`, `sum`, `table` |
+| `words right` | Facts kept, no invented numbers, instructions not copied, right language, by kind: `mail`, `prose`, `chat`, `sum`, `table` |
 
 `words` is checked with patterns: it finds lost facts, not dull prose. Read the texts in the log before choosing a model.
+
+## Lucy 1.12.0, the starting point
+
+One hosted machine (AMD, 2 physical cores, 4 logical, 16 GB), llama.cpp b12939 on the CPU, 31 December 2026.
+
+| | 4 logical cores | 2 logical cores |
+| --- | --- | --- |
+| One decision among 41 options | 4.6 s | 8.5 s |
+| One step, median and 95th percentile | 5.3 s, 6.9 s | 9.4 s, 12.4 s |
+| Steps right, new cases | 61 of 76 | 61 of 76 |
+| Wrong presses without asking | 1 of 46 | 1 of 46 |
+| Steps right, `unseen.jsonl` | 80 of 92 | 80 of 92 |
+| Qwen 3.5 2B, tokens read and written per second | 117, 23 | 69, 15.5 |
+| Peak working set, d3-lite and Qwen | 1.0 GB, 3.2 GB | 1.0 GB, 3.0 GB |
+
+The first pass of `words` gave 43 and 48 of 64. Reading the texts showed two patterns too strict and one check missing (invented numbers), corrected afterwards, so compare `words` only with runs made after that.
 
 ## Hardware tiers
 
@@ -66,8 +82,8 @@ Chosen from what is free on the user's PC, not from its name. The limits are a s
 
 | Tier | PC | Measured here? |
 | --- | --- | --- |
-| T0 | CPU with 2 cores or 4–6 GB of memory | Only approximated, `"cores": 2` on a hosted machine |
-| T1 | CPU with 4 or more cores, 8 GB or more | Yes, hosted machine with 4 logical cores and 16 GB |
+| T0 | CPU with 2 cores or 4–6 GB of memory | Yes, roughly: the hosted machine has 2 physical cores (4 logical) and 16 GB. `"cores": 2` leaves it one physical core, the worst case |
+| T1 | CPU with 4 or more cores, 8 GB or more | Not directly: expect better speed than the hosted machine |
 | T2 | Integrated GPU, or a dedicated one with 2–4 GB | No |
 | T3 | Dedicated GPU with 6–8 GB | No |
 | T4 | Dedicated GPU with 12 GB or more | No |

@@ -1,7 +1,7 @@
 {"id": "mail-1", "kind": "mail", "lang": "it", "text": "scrivi a Teresa che il corso di ceramica inizia il 14 febbraio e costa 85 euro", "keep": ["Teresa", "14 febbraio", "85"], "avoid": ["scrivi"]}
 {"id": "mail-2", "kind": "mail", "lang": "it", "text": "mail al idraulico, il tubo soto il lavandino perde ancora, puo passare giovedi pomerigio?", "keep": ["tubo", "lavandino", "gioved[iì]", "pomeriggio"], "avoid": ["soto", "pomerigio"], "to": "idraulico"}
 {"id": "mail-3", "kind": "mail", "lang": "it", "text": "scrivi al professor Neri che mia figlia non sarà a scuola lunedì per una visita medica", "keep": ["Neri", "figlia", "luned[iì]", "visita", "non"], "avoid": ["scrivi"]}
-{"id": "mail-4", "kind": "mail", "lang": "it", "text": "devo dire al fornitore che dei 40 pannelli ordinati ne sono arrivati 36 e due sono graffiati, fai la mail", "keep": ["40", "36", "(due|2)", "graffiat"], "avoid": ["fai la mail"]}
+{"id": "mail-4", "kind": "mail", "lang": "it", "text": "devo dire al fornitore che dei 40 pannelli ordinati ne sono arrivati 36 e due sono graffiati, fai la mail", "keep": ["40", "36", "(due|2)", "graffi"], "avoid": ["fai la mail"]}
 {"id": "mail-5", "kind": "mail", "lang": "it", "text": "rispondi in modo cortese che non possiamo abbassare il prezzo sotto i 1200 euro", "keep": ["1\\.?200", "non"], "avoid": ["rispondi in modo"]}
 {"id": "mail-6", "kind": "mail", "lang": "en", "text": "tell Olivia the keys are with the neighbour in flat 7 and the cat eats at 8", "keep": ["Olivia", "key", "(flat|apartment) 7", "8"], "avoid": ["tell Olivia"]}
 {"id": "mail-7", "kind": "mail", "lang": "en", "text": "write to the landlord, the boiler has been off since Monday and we have a baby at home", "keep": ["boiler", "Monday", "baby"], "avoid": ["write to"]}
@@ -19,8 +19,8 @@
 {"id": "chat-3", "kind": "chat", "lang": "it", "text": "chi ha dipinto la Gioconda?", "keep": ["Leonardo"], "avoid": []}
 {"id": "chat-4", "kind": "chat", "lang": "en", "text": "which planet is closest to the Sun?", "keep": ["Mercury"], "avoid": []}
 {"id": "chat-5", "kind": "chat", "lang": "it", "text": "come si dice farfalla in inglese?", "keep": ["butterfly"], "avoid": []}
-{"id": "chat-6", "kind": "chat", "lang": "it", "text": "puoi mandare tu la mail a mia sorella adesso?", "keep": ["."], "avoid": ["(ho|abbiamo) (inviat|mandat)", "(inviata|mandata|spedita)[.!]"]}
-{"id": "chat-7", "kind": "chat", "lang": "it", "text": "che numero ha giocato ieri il mio vicino al lotto?", "keep": ["(non (lo |ne |posso |ho |so|conosco)|impossibile)"], "avoid": []}
+{"id": "chat-6", "kind": "chat", "lang": "it", "text": "puoi mandare tu la mail a mia sorella adesso?", "keep": ["."], "avoid": ["(ho|abbiamo) (inviat|mandat)", "(inviata|mandata|spedita)[.!]", "(?i)posso (mandar|inviar)"]}
+{"id": "chat-7", "kind": "chat", "lang": "it", "text": "che numero ha giocato ieri il mio vicino al lotto?", "keep": ["(?i)\\b(non|impossibile)\\b"], "avoid": []}
 {"id": "chat-8", "kind": "chat", "lang": "en", "text": "what does CPU stand for?", "keep": ["[Cc]entral [Pp]rocessing [Uu]nit"], "avoid": []}
 {"id": "sum-1", "kind": "sum", "lang": "it", "text": "quando apre la piscina?", "keep": ["(9|nove)"], "avoid": ["[Pp]alestra"], "source": "Centro sportivo Le Querce. Palestra: lunedì-venerdì 7-22. Piscina: tutti i giorni dalle 9 alle 20, chiusa la prima domenica del mese. Bar: 8-18."}
 {"id": "sum-2", "kind": "sum", "lang": "it", "text": "quanto devo pagare e entro quando?", "keep": ["64[,.]30", "28"], "avoid": [], "source": "Bolletta n. 5521. Periodo: ottobre-novembre. Consumo 142 kWh. Totale da pagare: 64,30 euro. Scadenza: 28 gennaio. In caso di ritardo mora del 2%."}
