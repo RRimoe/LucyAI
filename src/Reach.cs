@@ -62,6 +62,7 @@ namespace LucyAI
         internal sealed class Place
         {
             internal string Name = "", Verb = "", Sort = "";
+            internal bool Site;  // "il sito", "il preferito": only the web has those.
             internal bool Named; // "il sito", "la scheda": the words say what it is, so it need not be an app.
         }
 
@@ -73,8 +74,49 @@ namespace LucyAI
             if (!match.Success || Doing.IsMatch(words)) return null;
             string name = match.Groups["name"].Value.Trim();
             if (name.Length < 2 || name.Length > 60 || name.Split(' ').Length > 6 || Moves.IsMatch(name)) return null;
-            return new Place { Name = name, Sort = match.Groups["kind"].Value, Named = match.Groups["plain"].Success,
+            return new Place { Name = name, Sort = match.Groups["kind"].Value, Named = match.Groups["plain"].Success, Site = OnWeb.IsMatch(match.Groups["plain"].Value),
                 Verb = match.Groups["open"].Success ? "open" : match.Groups["go"].Success ? "go" : "press" };
+        }
+
+        private static readonly Regex OnWeb = new Regex(@"^(?:sito|sito web|site|website|web site|pagina web|web page|preferito|segnalibro|bookmark)$");
+
+        // 1.13: where Lucy's own browser should go for these words, or null when they are for something else: a program, a part of the
+        // window, a place inside the page. browsing: the user is in a web page, so any name is a site; otherwise only what surely is one.
+        internal static MiniCommand Own(string goal, Around around, bool browsing)
+        {
+            var parts = DecisionPlan.Parts(goal);
+            var place = Of(parts[0]);
+            if (place == null || place.Verb == "press" || place.Sort.Length > 0 || (place.Named && !place.Site)) return null;
+            string name = place.Name, url = Web.SiteUrl(parts[0].Trim().TrimEnd('.', '!', '?').Split(' ').Last()) ?? Web.Known(name);
+            if (!place.Site && around.Known(name)) return null; // A program of this PC with that name.
+            if (url == null && !place.Site && (!browsing || Common.IsMatch(name) || (place.Verb == "open" && around.Near(name)))) return null;
+            foreach (string part in parts.Skip(1)) { var next = Of(part); if (next != null && next.Verb != "press" && around.Known(next.Name)) return null; }
+            string then = String.Join(Lang.T(" e ", " and "), parts.Skip(1).ToArray());
+            return then.Length > 0 ? new MiniCommand("go_to", "place", url ?? name, "then", then) : new MiniCommand("go_to", "place", url ?? name);
+        }
+
+        private static readonly Regex Mine = new Regex(@"[\s,]*\b(?:nel|sul|dal|col|con il|in|on|with|from|using) (?:mio|my)(?: own)? browser\b[\s,]*", Plain);
+        private static readonly Regex Mention = new Regex(@"\b(?:apri|avvia|open|launch|start|su|con|in|da|dal|nel|sul|usando|on|with|from|using) (?:il |the )?(?:(?:google|microsoft|mozilla) )?(?<b>\w+)", Plain);
+
+        // "vai su Gmail nel mio browser": the user's browser, not Lucy's. The words come back without it.
+        internal static bool Theirs(ref string text)
+        {
+            if (String.IsNullOrEmpty(text) || !Mine.IsMatch(text)) return false;
+            text = Mine.Replace(text, " ").Trim();
+            return true;
+        }
+
+        // Whether the words name one of the PC's browsers as the place to work in.
+        internal static bool Names(string text, Func<string, bool> browser)
+        {
+            return Mention.Matches(text ?? "").Cast<Match>().Any(m => browser(m.Groups["b"].Value));
+        }
+
+        // "cerca voli su Chrome": the words without the browser's name at the end.
+        internal static string Without(string text, Func<string, bool> browser)
+        {
+            var last = Regex.Match(text, @"\s+(?:su|con|in|nel|on|with|using)\s+(?:(?:google|microsoft|mozilla)\s+)?(?<b>\w+)[\s.!?]*$", Plain);
+            return last.Success && browser(last.Groups["b"].Value) ? text.Substring(0, last.Index) : text;
         }
 
         // Whether the words say to go to a place that is not simply an app to open or a window to switch to.

@@ -27,6 +27,7 @@ namespace LucyAI
         internal string StepControl = ""; // Its control name, kept for a saved procedure (0.7).
         internal readonly List<string> Controls = new List<string>();
         internal string App = "";
+        internal bool Theirs; // 1.13: the user named their own browser.
         internal bool Far; // 1.10: what the task looks for is not in view: read the rest of the page too.
         internal string MailText, MailSubject; // 1.10: the mail written for this task, waiting for its fields.
         // 1.0: after "apri Excel" (or a switch) the task follows the app it opened, until Until.

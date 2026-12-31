@@ -90,6 +90,7 @@ namespace LucyAI.Apps.Explorer
         private static readonly Regex Mine = new Regex(@"^(?:(?:apri|aprimi|mostrami|mostra|fammi vedere|sfoglia|esplora|open|show me|show|browse) )(?:(?:i|the|il|tutti i) )?(?:miei file|my files|file manager|gestore file|gestore dei file|gestione file)$");
         private static readonly Regex Inside = new Regex(@"^(?:cosa|che cosa|che file|quali file|what|what files|which files)(?: ?(?:c'è|c’è|ci sono|ho|are|is|'s|’s|do i have))\s+" + In + @"\s+(?<d>.+)$", Raw);
         private static readonly Regex Browse = new Regex(@"^(?:sfoglia|esplora|browse|explore)\s+(?<d>.+)$", Raw);
+        private static readonly Regex Shows = new Regex(@"^(?:apri|aprimi|mostra|mostrami|fammi vedere|open|show me|show|go to)\s+(?<d>.+)$", Raw);
         private static readonly Regex Goto = new Regex(@"^(?:vai|torna|andiamo|spostati|go|go back)\s+" + In + @"\s+(?<d>.+)$", Raw);
         private static readonly Regex Enter = new Regex(@"^(?:entra)\s+" + In + @"\s+(?<d>.+)$", Raw);
         private static readonly Regex GoBack = new Regex(@"^(?:(?:torna|vai) )?indietro$|^(?:vai alla |torna alla )?cartella (?:precedente|di prima)$|^(?:go )?back$|^previous folder$");
@@ -129,8 +130,18 @@ namespace LucyAI.Apps.Explorer
             var known = FileWords.Parse(text);
             if (known != null) return open ? FromFiles(known, s) : null;
             var match = Inside.Match(raw);
-            if (!match.Success) match = Browse.Match(raw);
+            if (!match.Success)
+            {
+                match = Browse.Match(raw);
+                // "browse my photos" is for the viewer, "browse the photos folder" for this program.
+                string leaf = match.Success ? Folders.KeyOf(match.Groups["d"].Value) : null;
+                if ((leaf == "pictures" || leaf == "videos") && !Regex.IsMatch(raw, @"\b(?:cartella|folder)\b", Raw)) return null;
+            }
             if (match.Success && FileWords.LooksLikeFolder(match.Groups["d"].Value)) return Folder(match.Groups["d"].Value);
+            // "show me my downloads", "open the Downloads folder". Photos and videos have their own viewer.
+            match = Shows.Match(raw);
+            string shown = match.Success ? Folders.KeyOf(match.Groups["d"].Value) : null;
+            if (shown == "downloads" || shown == "documents" || shown == "desktop") return Folder(match.Groups["d"].Value);
             if (!open) return null;
 
             match = Goto.Match(raw);

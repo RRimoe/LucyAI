@@ -31,7 +31,7 @@ The installer includes MiniLM. Lucy stays in the Start menu and is removed from 
 | Email draft in the background | “Write an email to Mario to tell him the meeting moves to Friday” |
 | Excel in the background | “In the file expenses add a table with rent 800, power 60” · “Create an Excel file budget with columns date, item, amount” |
 | Background status | “What are you working on?” · “Cancel the background job” |
-| Sites and pages in the browser | “Go to Gmail and write an email saying I’m back on Monday” · “In Chrome open Claude and go to the project Argos” |
+| Sites and pages | In Lucy’s browser: “Open LinkedIn” · “Go to Gmail” · “Search the web for flights to Palermo”. In yours: “In Chrome open Claude and go to the project Argos” · “Go to Gmail in my browser” |
 | Reminders and schedules | “Remind me in 20 minutes to take out the pasta” · “Every day at 9 open Outlook” · “What reminders do I have?” · “Delete reminder 2” |
 | Memory | “What did the error say?” · “What did I do in the last 10 minutes?” · “Go back to the previous window” |
 | Why did Lucy do that? | “Why did you do that?” · “Why did you click Save?” · “What did you just do?” |

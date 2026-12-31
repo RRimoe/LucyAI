@@ -105,6 +105,37 @@ namespace LucyAI
             // In a program a control is only taken by its whole name.
             same(Next("vai su vendite", "tab:Vendite 2026 nord|tab:Vendite", "", "Cartel1 - Excel", "EXCEL", false), "invoke Vendite");
             same(Next("vai nel foglio vendite", "tab:Vendite nord|tab:Home", "", "Cartel1 - Excel", "EXCEL", false), "invoke Vendite nord");
+            Own(check);
+            Lang.English = english;
+        }
+
+        internal static void Own(Action<bool, string> check)
+        {
+            Action<string, string> same = (actual, expected) => check(actual == expected, "reach: expected «" + expected + "», got «" + actual + "»");
+            bool english = Lang.English;
+            Lang.English = false;
+            var around = new Around { Browser = true, Known = n => Known(n) != null };
+            // 1.13: Lucy's own browser. Known: Excel, Spotify, Google Chrome…
+            Action<string, bool, string> own = (words, browsing, expected) => {
+                var c = Reach.Own(words, around, browsing);
+                same(words + ": " + (c == null ? "-" : c.Args["place"] + (c.Args.ContainsKey("then") ? " > " + c.Args["then"] : "")), words + ": " + expected);
+            };
+            foreach (string words in new[] { "apri linkedin", "Open LinkedIn.", "vai su Linked In", "Go to LinkedIn.", "apri il sito linkedin" }) own(words, false, "https://linkedin.com/");
+            own("vai su Gmail e scrivi una mail a Marco", false, "https://mail.google.com/ > scrivi una mail a Marco");
+            own("vai su wikipedia", false, "https://it.wikipedia.org/");
+            own("vai su esempio.it", false, "https://esempio.it/");
+            own("apri il sito argos", false, "argos");
+            own("vai su argos", true, "argos");
+            foreach (string words in new[] { "vai su argos", "vai nel progetto argos", "apri Excel", "vai alla scheda Gmail", "clicca LinkedIn", "vai avanti", "apri preventivo", "apri Google Chrome e vai su Gmail", "apri linkedin e poi apri Excel" }) own(words, false, "-");
+            foreach (string words in new[] { "vai nel progetto argos", "apri le impostazioni", "apri Excel", "clicca LinkedIn", "torna indietro" }) own(words, true, "-");
+            Func<string, bool> chrome = b => b.ToLowerInvariant() == "chrome";
+            string mine = "vai su Gmail nel mio browser";
+            check(Reach.Theirs(ref mine) && mine == "vai su Gmail", "reach: «nel mio browser» is the user's own");
+            foreach (string words in new[] { "apri linkedin su chrome", "da Chrome apri Claude", "cerca voli su Google Chrome", "open Chrome and go to Gmail" }) check(Reach.Names(words, chrome), "reach: names a browser: " + words);
+            foreach (string words in new[] { "apri linkedin", "cos'è chrome?", "nel tuo browser vai su Gmail" }) check(!Reach.Names(words, chrome), "reach: names no browser: " + words);
+            same(Reach.Without("cerca voli su Google Chrome", chrome), "cerca voli");
+            same(Web.Plain("Search for flights to Palermo.") ?? "-", "flights to palermo");
+            foreach (string words in new[] { "cerca il pulsante Salva", "cerca il file spese", "cerca", "trova Salva" }) same(Web.Plain(words) ?? "-", "-");
             Lang.English = english;
         }
     }

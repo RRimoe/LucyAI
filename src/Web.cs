@@ -99,6 +99,53 @@ namespace LucyAI
             return s;
         }
 
+        // 1.13: sites people call by name, so that "apri LinkedIn" is LinkedIn and not a page of results where advertising comes first.
+        private static readonly Dictionary<string, string> Sites13 = Pairs(
+            "google google.com|gmail mail.google.com|googlemail mail.google.com|googledrive drive.google.com|drive drive.google.com|googledocs docs.google.com|googlesheets sheets.google.com|" +
+            "googlecalendar calendar.google.com|googlemaps maps.google.com|googlephotos photos.google.com|googletranslate translate.google.com|googletraduttore translate.google.com|googlemeet meet.google.com|" +
+            "youtube youtube.com|facebook facebook.com|instagram instagram.com|linkedin linkedin.com|twitter x.com|tiktok tiktok.com|pinterest pinterest.com|reddit reddit.com|threads threads.net|" +
+            "whatsappweb web.whatsapp.com|whatsapp web.whatsapp.com|telegram web.telegram.org|messenger messenger.com|skype web.skype.com|discord discord.com|slack slack.com|zoom zoom.us|" +
+            "outlook outlook.live.com|hotmail outlook.live.com|microsoft365 microsoft365.com|office365 microsoft365.com|onedrive onedrive.live.com|dropbox dropbox.com|icloud icloud.com|yahoo yahoo.com|bing bing.com|duckduckgo duckduckgo.com|" +
+            "chatgpt chatgpt.com|claude claude.ai|gemini gemini.google.com|copilot copilot.microsoft.com|perplexity perplexity.ai|huggingface huggingface.co|github github.com|gitlab gitlab.com|stackoverflow stackoverflow.com|" +
+            "notion notion.so|trello trello.com|canva canva.com|figma figma.com|wordpress wordpress.com|paypal paypal.com|stripe stripe.com|" +
+            "netflix netflix.com|primevideo primevideo.com|disneyplus disneyplus.com|spotify open.spotify.com|twitch twitch.tv|raiplay raiplay.it|soundcloud soundcloud.com|" +
+            "tripadvisor tripadvisor.com|airbnb airbnb.com|skyscanner skyscanner.net|ryanair ryanair.com|trenitalia trenitalia.com|italo italotreno.com|" +
+            "ansa ansa.it|gazzettadellosport gazzetta.it|ilmeteo ilmeteo.it|treccani treccani.it|imdb imdb.com|bbc bbc.com",
+            // The home page follows the language.
+            Lang2("amazon amazon.it", "amazon amazon.com"), Lang2("ebay ebay.it", "ebay ebay.com"), Lang2("wikipedia it.wikipedia.org", "wikipedia en.wikipedia.org"), "booking booking.com", "subito subito.it", "immobiliare immobiliare.it");
+
+        private static string Lang2(string it, string en) { return it + "#it|" + en + "#en"; }
+
+        private static Dictionary<string, string> Pairs(params string[] lists)
+        {
+            var all = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string pair in String.Join("|", lists).Split('|'))
+            {
+                var two = pair.Split(' ');
+                int mark = two[1].IndexOf('#');
+                all[two[0] + (mark < 0 ? "" : two[1].Substring(mark))] = "https://" + (mark < 0 ? two[1] : two[1].Substring(0, mark)) + "/";
+            }
+            return all;
+        }
+
+        // The address of a well-known site, however it was heard ("Linked In"), or null. Only the whole name counts.
+        internal static string Known(string name)
+        {
+            string key = Intent.Normalize(name).Replace(" ", ""), url;
+            return Sites13.TryGetValue(key, out url) || Sites13.TryGetValue(key + (Lang.English ? "#en" : "#it"), out url) ? url : null;
+        }
+
+        private static readonly Regex Plainly = new Regex(@"^(?:cerca|cercami|cercare|fai una ricerca su|search for|search|look up) (?<q>.+)$");
+        private static readonly Regex OnScreen = new Regex(@"\b(?:pulsant\w|bottone|tasto|icona|menu|casella|campo|scheda|finestra|qui|questa pagina|nella pagina|button|icon|field|box|tab|window|here|this page|the page|e dimmi|and tell me)\b");
+
+        // "cerca voli per Palermo" with a browser in front: the words to search for, or null.
+        internal static string Plain(string text)
+        {
+            var match = Plainly.Match(Clean(text));
+            string q = match.Success ? match.Groups["q"].Value.Trim() : "";
+            return q.Length < 2 || q.Length > MaxQuery || FileWords.IsMatch(q) || OnScreen.IsMatch(q) ? null : q;
+        }
+
         // A web request in the user's words, or null (then the other features read the words as before).
         internal static WebAsk Parse(string text)
         {
