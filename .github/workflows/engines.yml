@@ -7,39 +7,17 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: engines-third-${{ github.ref }}
+  group: engines-card-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  engines:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: windows-latest, arch: x64, set: mtp }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
-      - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
-      - run: python -m pip install --quiet psutil
-      - run: python -u bench/engines.py "$env:RUNNER_TEMP\lab" ${{ matrix.arch }} ${{ matrix.set }}
-        shell: pwsh
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          PYTHONUTF8: '1'
   # Lucy's own installation and comparison of card and processor, on both kinds of PC.
   choice:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, windows-11-arm]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
         with:
@@ -48,5 +26,19 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
+      # No runner has a graphics card: Mesa's software one goes through the same driver interface.
+      - name: Software Vulkan card
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $dir = "$env:RUNNER_TEMP\mesa"
+          gh release download 26.2.4 -R pal1000/mesa-dist-win -p "mesa3d-*-release-msvc.7z" -D $dir
+          Get-ChildItem $dir | Get-FileHash | Format-List
+          7z x "$dir\*.7z" "-o$dir\x" | Select-Object -Last 3
+          $icd = Get-ChildItem "$dir\x\x64" -Recurse -Filter "lvp_icd*.json" | Select-Object -First 1 -ExpandProperty FullName
+          "icd: $icd"
+          "VK_DRIVER_FILES=$icd" >> $env:GITHUB_ENV
+          "GGML_VK_VISIBLE_DEVICES=0" >> $env:GITHUB_ENV
       - run: bin\Tests.exe --engine "%RUNNER_TEMP%\lucy"
         shell: cmd

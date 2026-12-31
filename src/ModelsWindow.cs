@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,7 +14,7 @@ namespace LucyAI
     {
         private readonly TextBlock status, note, stepsNote, speechNote, voiceNote, engineNote;
         private readonly ProgressBar bar;
-        private readonly Button verify, add, addSteps, addSpeech, addVoice, addEngine, addSight, cancel, tryMicrophone;
+        private readonly Button verify, add, addSteps, addSpeech, addVoice, addEngine, copyEngine, addSight, cancel, tryMicrophone;
         private EarsClient trial;
         private CancellationTokenSource active;
         private readonly Action refresh;
@@ -65,11 +66,12 @@ namespace LucyAI
             extra.Children.Add(note = Label("", 13, White));
             extra.Children.Add(add = ButtonFor("", () => Begin(Talk)));
             extra.Children.Add(addSight = ButtonFor(Lang.T("Aggiungi la vista", "Add sight"), () => Begin(See)));
-            // 1.13: only for models installed by an older Lucy, or after a new graphics card.
+            // 1.13: which part of the PC each model uses, and why.
             engine = Card(body);
             engine.Children.Add(Label(Lang.T("Velocità", "Speed"), 16, Mint));
             engine.Children.Add(engineNote = Label("", 13, White));
             engine.Children.Add(addEngine = ButtonFor(Lang.T("Ottimizza per questo PC", "Tune for this PC"), () => Begin(Motor)));
+            engine.Children.Add(copyEngine = ButtonFor(Lang.T("Copia i dettagli", "Copy details"), CopyEngine));
             body.Children.Add(bar = new ProgressBar { Height = 6, Foreground = Mint, Margin = new Thickness(0, 16, 0, 0) });
             body.Children.Add(cancel = ButtonFor(Lang.T("Annulla download", "Cancel download"), () => active?.Cancel()));
             body.Children.Add(Label(Lang.T("Ctrl + Alt + C   apre la chat", "Ctrl + Alt + C   opens chat"), 12, Muted));
@@ -159,14 +161,31 @@ namespace LucyAI
                        "Optional · " + wordsPick.Download + " from Hugging Face and GitHub. Used when Lucy has to talk or write a text.");
             add.Visibility = wordsPick == null ? Visibility.Collapsed : Visibility.Visible;
             bool old = ModelStore.EngineOld(Voice.Root, NativeDecision.ConfigName) || ModelStore.EngineOld(Voice.Root, "llm.json");
+            bool managed = new LocalModel(Voice.Root, NativeDecision.ConfigName).Load() != null || new LocalModel(Voice.Root).Load() != null;
             bool untuned = old || Engine.Pending(Voice.Root, NativeDecision.ConfigName) || Engine.Pending(Voice.Root, "llm.json");
             engineNote.Text = old ? Lang.T("È pronto un motore più recente (31 MB da GitHub). Lucy prova la scheda grafica e il processore e usa il più veloce. Serve qualche minuto.",
                                            "A newer engine is ready (31 MB from GitHub). Lucy tries the graphics card and the processor and uses the faster one. It takes a few minutes.") :
-                Lang.T("Lucy prova la scheda grafica e il processore e usa il più veloce. Serve qualche minuto.",
-                       "Lucy tries the graphics card and the processor and uses the faster one. It takes a few minutes.");
-            ((FrameworkElement)engine.Parent).Visibility = untuned ? Visibility.Visible : Visibility.Collapsed;
+                untuned ? Lang.T("Lucy prova la scheda grafica e il processore e usa il più veloce. Serve qualche minuto.",
+                       "Lucy tries the graphics card and the processor and uses the faster one. It takes a few minutes.") :
+                String.Join("\n", new[] { Engine.Explain(Voice.Root, NativeDecision.ConfigName), Engine.Explain(Voice.Root, "llm.json") }.Where(t => t != null));
+            addEngine.Content = untuned ? Lang.T("Ottimizza per questo PC", "Tune for this PC") : Lang.T("Prova di nuovo", "Try again");
+            copyEngine.Visibility = untuned ? Visibility.Collapsed : Visibility.Visible;
+            ((FrameworkElement)engine.Parent).Visibility = managed ? Visibility.Visible : Visibility.Collapsed;
             verify.IsEnabled = add.IsEnabled = addSteps.IsEnabled = addSpeech.IsEnabled = addVoice.IsEnabled = addSight.IsEnabled = addEngine.IsEnabled = active == null;
             cancel.Visibility = bar.Visibility = active == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        private async void CopyEngine()
+        {
+            copyEngine.IsEnabled = false;
+            try
+            {
+                string text = await Task.Run(() => Engine.Report(Voice.Root));
+                Clipboard.SetText(text);
+                copyEngine.Content = Lang.T("Copiato", "Copied");
+            }
+            catch (Exception) { copyEngine.Content = Lang.T("Appunti occupati: riprova", "Clipboard busy: try again"); }
+            copyEngine.IsEnabled = true;
         }
 
         private static string Dictation()
@@ -230,6 +249,8 @@ namespace LucyAI
             string file = kind == Talk ? "llm.json" : kind == Steps ? NativeDecision.ConfigName : null;
             var before = file == null ? null : new LocalModel(Voice.Root, file).Load();
             var target = kind == Talk || kind == See ? note : kind == Steps ? stepsNote : kind == Speech ? speechNote : kind == Speak ? voiceNote : kind == Motor ? engineNote : status;
+            bool again = kind == Motor && (string)addEngine.Content == Lang.T("Prova di nuovo", "Try again");
+            if (kind == Motor) { Sees(); Chooses(); } // A running model would hold the card during the test.
             var operation = active = new CancellationTokenSource();
             UpdateState();
             bar.Value = 0;
@@ -248,20 +269,20 @@ namespace LucyAI
                     else if (kind == Steps) ModelStore.AddSteps(Voice.Root, operation.Token, report, steps, before != null);
                     else if (kind == Speech) ModelStore.AddSpeech(Voice.Root, operation.Token, report);
                     else if (kind == Speak) ModelStore.AddVoice(Voice.Root, operation.Token, report);
-                    else if (kind == Motor) ModelStore.UpdateEngine(Voice.Root, operation.Token, report);
+                    else if (kind == Motor) ModelStore.UpdateEngine(Voice.Root, operation.Token, report, again);
                     else if (kind == See) ModelStore.AddSight(Voice.Root, operation.Token, report);
                     else ModelStore.Prepare(Voice.Root, operation.Token, report);
                 });
                 ready = true;
-                if (kind == See || kind == Talk) Sees();
-                if (kind == Steps) Chooses();
+                if (kind == See || kind == Talk || kind == Motor) Sees();
+                if (kind == Steps || kind == Motor) Chooses();
                 if (before != null) Discard(before.Gguf, kind == Talk ? ModelChoice.Words : ModelChoice.Steps, file);
                 message = kind == Talk ? Lang.T(words.Name + " è pronto. Scrivimi in chat.", words.Name + " is ready. Send me a message.")
                     : kind == Steps ? Lang.T("Modello decisionale pronto. Chiedimi un’attività.", "Decision model ready. Give me a task.")
                     : kind == Speech ? Lang.T("Voce pronta. Premi Ctrl + Alt + V e parla.", "Voice ready. Press Ctrl + Alt + V and speak.")
                     : kind == Speak ? Lang.T("Ora parlo con la mia voce.", "Now I speak with my own voice.")
                     : kind == See ? Lang.T("Ora vedo. Punta il mouse su un’immagine e chiedi «cosa vedi?».", "Now I can see. Point at a picture and ask “what do you see?”.")
-                    : kind == Motor ? Lang.T("Fatto: vale dal prossimo avvio dei modelli.", "Done: it applies the next time the models start.")
+                    : kind == Motor ? null
                                : Lang.T("MiniLM verificato e pronto.", "MiniLM verified and ready.");
             }
             catch (Exception ex)
@@ -278,7 +299,7 @@ namespace LucyAI
             {
                 operation.Dispose();
                 active = null;
-                if (!closing) { UpdateState(); target.Text = message; refresh(); }
+                if (!closing) { UpdateState(); if (message != null) target.Text = message; refresh(); }
             }
             if (done != null) done(ready);
         }

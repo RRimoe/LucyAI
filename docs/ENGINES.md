@@ -8,17 +8,27 @@ Che cosa fa girare i modelli di Lucy, che cosa è stato provato il 31 dicembre 2
 | --- | --- | --- |
 | llama.cpp b13852 al posto di b12939 (MIT) | Stesse decisioni in 60 casi su 60. Attesa totale per scrivere −10% con Qwen 3.5 2B e −12% con Gemma 4 E2B, perché rilegge meno istruzioni | Misurato |
 | Motore nativo sui PC Windows con processore ARM | Una decisione passa da 7,8 a 0,54 secondi. Prima girava emulato | Misurato (solo il modello decisionale) |
-| Limite di 512 MB alle istruzioni già lette (`--cache-ram`) | Stesso riuso del valore predefinito, che può crescere fino a 8 GB. Con 256 MB l’attesa cresce del 46%, con 0 del 79% rispetto a 512 | Misurato con Qwen 3.5 2B, 41 richieste |
+| Limite di 512 MB alle istruzioni già lette (`--cache-ram`) | Stesso riuso del valore predefinito, che può crescere fino a 8 GB. Rispetto a 512, con 256 MB l’attesa cresce del 46% e con 0 del 95% | Misurato con Qwen 3.5 2B, 41 richieste |
 | Una sola versione per tutte le schede grafiche (Vulkan, 31 MB) | Senza scheda è veloce come quella per solo processore | Misurato senza scheda |
 | Prova fra scheda e processore sul PC dell’utente | Vedi sotto | Logica provata, scheda vera no |
 
 ### Scheda grafica o processore
 
-Nome e memoria della scheda non bastano: alcune integrate leggono più in fretta del processore ma scrivono più piano, e alcuni driver danno risposte senza senso. `src/Engine.cs` fa a entrambi le stesse domande, con risposte note, e scrive il vincitore nel file del modello. La scheda vince solo se risponde come il processore e impiega al massimo l’80% del tempo. Se il modello decisionale è già sulla scheda, quello che scrive viene provato insieme a lui. Se il motore si chiude mentre usa la scheda, alla richiesta successiva riparte sul processore. Il test si ripete solo se cambiano motore, scheda o modelli.
+Fino alla 1.12.0 la scheda non veniva mai usata, perché Lucy scaricava solo il motore per processore. Ora il motore è uno solo e conosce entrambi.
+
+Nome e memoria della scheda non bastano: alcune leggono più in fretta del processore ma scrivono più piano, e alcuni driver danno risposte senza senso. `src/Engine.cs` fa le stesse domande, con risposte note, in tre modi:
+
+1. solo processore;
+2. scheda grafica, con tutti gli strati del modello che ci stanno e il resto sul processore;
+3. scheda come aiuto: il modello resta nella memoria del PC e la scheda legge solo i testi lunghi (`-ngl 0`). Serve alle schede piccole.
+
+La scheda si usa ogni volta che risponde come il processore e non è più lenta, anche per un guadagno piccolo o a parità di tempo, perché lascia libero il processore. Sotto il 15% di differenza i tempi si prendono due volte, in ordine A B B A. Se il modello decisionale è già sulla scheda, quello che scrive viene provato insieme a lui. Se il motore si chiude mentre usa la scheda, alla richiesta successiva riparte sul processore. Il test si ripete solo se cambiano motore, scheda o modelli, o con «Prova di nuovo».
+
+Impostazioni · Modelli · Velocità dice quale parte del PC usa ogni modello e perché. «Copia i dettagli» copia hardware, motore e tempi, senza nomi, cartelle o richieste.
 
 ### Campi facoltativi in `models\llm.json`
 
-`"reasoning": "off"`, `"draft"` (un file .gguf nella cartella di Lucy), `"drafts"` da 1 a 8, `"cache"` in MB, `"gpu"` (lo scrive Lucy). Altri argomenti vengono ignorati.
+`"reasoning": "off"`, `"draft"` (un file .gguf nella cartella di Lucy), `"drafts"` da 1 a 8, `"cache"` in MB, `"gpu"` e `"helper"` (li scrive Lucy). Altri argomenti vengono ignorati.
 
 ## Scartate dopo la prova
 
@@ -27,7 +37,9 @@ Nome e memoria della scheda non bastano: alcune integrate leggono più in fretta
 | Bozze MTP con Gemma 4 E2B sul processore | 5–8% più lente, anche con il 78% di bozze giuste |
 | Bozze dal testo già scritto (`ngram-simple`) | Nessun guadagno con Qwen 3.5 2B: le risposte di Lucy sono corte |
 | Più domande insieme sullo stesso stato | Stesso tempo: per d3-lite llama.cpp rilegge lo stato a ogni domanda |
-@LAST@
+| Bozze MTP con Qwen 3.5 2B sul processore | 4–17% più lente con 1, 2 o 3 bozze, e circa 300 MB in più |
+| Tutti i thread del processore (`-t`) | Su una macchina virtuale con 2 core e 4 thread scrive il 40% più in fretta e decide il 12% prima. Non adottato: occupa tutto il processore mentre l’utente lavora, e su core di tipo diverso può andare più piano. Da provare su PC veri |
+| Solo la lettura su tutti i thread (`-tb`) | Legge il 10% più in fretta, ma il tempo totale non migliora |
 
 ## Esaminate e non adottate
 

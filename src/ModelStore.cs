@@ -296,14 +296,18 @@ namespace LucyAI
 
         // Moves the installed models to this version's engine and compares card and processor again. Servers in use keep
         // running from the old folder until they stop. A server the user chose is never touched.
-        internal static void UpdateEngine(string root, CancellationToken token, Action<int> progress)
+        internal static void UpdateEngine(string root, CancellationToken token, Action<int> progress, bool again = false)
         {
             var names = new[] { NativeDecision.ConfigName, "llm.json" }.Where(n => EngineOld(root, n)).ToList();
-            if (names.Count > 0) PrepareEngine(root, token, n => progress(n * 9 / 10));
+            if (names.Count > 0) PrepareEngine(root, token, n => progress(n * 3 / 10));
             foreach (string name in names)
                 if (!Engine.Set(Path.Combine(root, "models", name), "server", EnginePath)) throw new IOException();
             foreach (string name in new[] { NativeDecision.ConfigName, "llm.json" })
-                if (Engine.Pending(root, name)) Engine.Tune(root, name, token);
+            {
+                progress(name == NativeDecision.ConfigName ? 30 : 60);
+                if (again || Engine.Pending(root, name)) Engine.Tune(root, name, token);
+                token.ThrowIfCancellationRequested();
+            }
             progress(100);
         }
     }
