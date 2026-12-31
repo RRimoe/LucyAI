@@ -35,7 +35,21 @@ namespace LucyAI
             return Path.GetFileName(Path.GetDirectoryName(server) ?? "") + "|" + String.Join("|", cards);
         }
 
-        private static string Signature(LocalModelConfig config) { return Signature(config.Server, Hardware.Current.Adapters.Select(a => a.Name)) + (config.Mmproj == null ? "" : "|vision"); }
+        private static string Signature(string root, LocalModelConfig config)
+        {
+            return Signature(config.Server, Hardware.Current.Adapters.Select(a => a.Name)) + (config.Mmproj == null ? "" : "|vision") +
+                (!config.Decision && OnCard(root) != null ? "|shared" : "");
+        }
+
+        // The decision model, when it was measured to be better on the card.
+        internal static LocalModelConfig OnCard(string root)
+        {
+            var steps = new LocalModel(root, NativeDecision.ConfigName).Load();
+            return steps != null && steps.Gpu == true && File.Exists(steps.Server) && File.Exists(steps.Gguf) ? steps : null;
+        }
+
+        // MB for its weights and buffers.
+        internal static int Room(LocalModelConfig model) { return (int)(new FileInfo(model.Gguf).Length / 1048576 * 13 / 10); }
 
         // Only for a model Lucy installed, when this engine and these cards were never compared.
         internal static bool Pending(string root, string name)
@@ -43,7 +57,7 @@ namespace LucyAI
             var local = new LocalModel(root, name);
             var config = local.Load();
             if (config == null || !File.Exists(config.Server) || !File.Exists(config.Gguf)) return false;
-            return MiniJson.Str(Read(local.ConfigPath), "tuned") != Signature(config);
+            return MiniJson.Str(Read(local.ConfigPath), "tuned") != Signature(root, config);
         }
 
         // The card wins only when it is right and faster; any doubt leaves the processor.
@@ -66,13 +80,19 @@ namespace LucyAI
             bool gpu = false;
             if (Hardware.Current.Adapters.Count > 0 && File.Exists(Path.Combine(Path.GetDirectoryName(config.Server), "ggml-vulkan.dll")))
             {
-                var cpu = Try(config, false, token);
-                var card = cpu.Error == null ? Try(config, true, token) : null;
+                // The writing model is tried with the decision model already on the card, as in real use: with little
+                // memory left only some layers fit there, and that may be slower than the processor alone.
+                Reading cpu, card;
+                using (config.Decision ? null : Resident.Start(OnCard(root), token))
+                {
+                    cpu = Try(config, false, token);
+                    card = cpu.Error == null ? Try(config, true, token) : null;
+                }
                 if (token.IsCancellationRequested) return null;
                 gpu = Prefer(cpu, card);
                 if (log != null) log(FormattableString.Invariant($"processor {cpu.Seconds:F1}s {cpu.Error}, card {(card == null ? 0 : card.Seconds):F1}s {(card == null ? "" : card.Error)}, right {card != null && card.Right}: {(gpu ? "card" : "processor")}"));
             }
-            return Save(local.ConfigPath, gpu, Signature(config)) ? gpu : (bool?)null;
+            return Save(local.ConfigPath, gpu, Signature(root, config)) ? gpu : (bool?)null;
         }
 
         // The server died on the card: back to the processor until the engine or the card changes.
@@ -166,6 +186,39 @@ namespace LucyAI
                 LocalModel.Release(ref job);
             }
             return reading;
+        }
+
+        // A server that only keeps its place in memory.
+        private sealed class Resident : IDisposable
+        {
+            private Process process;
+            private IntPtr job;
+
+            internal static Resident Start(LocalModelConfig model, CancellationToken token)
+            {
+                if (model == null) return null;
+                var config = model.Copy();
+                config.Port = FreePort();
+                var resident = new Resident();
+                try
+                {
+                    resident.process = Process.Start(LocalModel.Launch(config));
+                    resident.job = LocalModel.Tie(resident.process);
+                    Ready(resident.process, config.Port, token);
+                }
+                catch (Exception) { } // Without it the test is only less strict.
+                return resident;
+            }
+
+            public void Dispose()
+            {
+                if (process != null)
+                {
+                    try { if (!process.HasExited) { process.Kill(); process.WaitForExit(5000); } } catch (Exception) { }
+                    process.Dispose();
+                }
+                LocalModel.Release(ref job);
+            }
         }
 
         internal static bool Holds(string colour, string count)
