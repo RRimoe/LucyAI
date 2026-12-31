@@ -23,6 +23,9 @@ namespace LucyAI
         public void Ask(string question, Action<bool> answer) { Asked.Add(question); answer(Yes); }
         public bool OpenFile(string path) { Opened.Add(path); return true; }
         public void Run(string program, MiniCommand command) { Commands.Add(command); }
+        internal readonly List<MiniShared> Things = new List<MiniShared>();
+        public MiniShared Get(string reference) { return Things.FirstOrDefault(s => s.Ref == reference); }
+        public IList<MiniShared> Shared(string kind) { return Things.Where(s => s.Kind == kind).ToList(); }
         public IList<string> Roots { get { return Allowed; } }
         public Task<string> Write(string request, CancellationToken token) { return Task.FromResult(Written); }
     }
@@ -118,23 +121,31 @@ namespace LucyAI
         {
             internal readonly List<string> Ran = new List<string>();
             internal int Closed;
-            internal override string Id { get { return "sheet"; } }
-            internal override string Name { get { return "Prova"; } }
-            internal override string[] Words { get { return new[] { "foglio di prova", "prova" }; } }
+            internal string Key = "sheet", Called = "Prova";
+            internal override string Id { get { return Key; } }
+            internal override string Name { get { return Called; } }
+            internal override string[] Words { get { return Key == "sheet" ? new[] { "foglio di prova", "prova" } : new[] { "altra" }; } }
             internal override string About { get { return "test notes"; } }
             internal override bool Documents { get { return true; } }
             internal override MiniAction[] Actions { get { return new[] {
                 new MiniAction { Id = "create", It = "Crea", En = "Create", Opens = true, Params = new[] { new MiniParam { Name = "name" } } },
                 new MiniAction { Id = "add", It = "Aggiungi", En = "Add a note", Params = new[] { new MiniParam { Name = "note", Required = true } } },
                 new MiniAction { Id = "export", It = "Esporta", En = "Export to a file", Risk = MiniRisk.Outside },
+                new MiniAction { Id = "paste", It = "Incolla", En = "Paste", Params = new[] { new MiniParam { Name = "table", Kind = MiniKind.Shared, Required = true } } },
                 new MiniAction { Id = "undo", It = "Annulla", En = "Undo" } }; } }
             internal override MiniCommand Read(string text, bool open)
             {
                 string said = Intent.Normalize(text);
+                if (Key != "sheet" && !open) return null;
                 if (said.StartsWith("crea una prova ")) return new MiniCommand("create", "name", said.Substring(15));
                 if (!open) return said == "esporta" ? new MiniCommand("export") : null;
+                if (said.StartsWith("incolla ")) return new MiniCommand("paste", "table", said.Substring(8));
                 if (said.StartsWith("segna ")) return new MiniCommand("add", "note", said.Substring(6));
                 return said == "esporta" ? new MiniCommand("export") : null;
+            }
+            internal override IList<MiniShared> Share(Map saved)
+            {
+                return new[] { new MiniShared { Part = "main", Name = MiniJson.Str(saved, "name"), Value = new List<List<object>> { new List<object> { MiniJson.Str(saved, "text") } } } };
             }
             internal override MiniView Create(IMiniHost host) { return new Sheet { Owner = this }; }
 
@@ -148,6 +159,7 @@ namespace LucyAI
                 internal override Task<MiniResult> Run(string action, Map args, CancellationToken token)
                 {
                     Owner.Ran.Add(action + ":" + (MiniJson.Str(args, "note") ?? MiniJson.Str(args, "name") ?? ""));
+                    if (action == "paste") { var given = (MiniShared)args["table"]; Owner.Ran.Add(given.Name + "=" + ((List<List<object>>)given.Value)[0][0] + " " + given.Ref.Split('/')[0] + " " + (given.Version > 0)); }
                     if (action == "create") { name = MiniJson.Str(args, "name"); body.Text = ""; }
                     if (action == "add") body.Text += MiniJson.Str(args, "note") + ";";
                     OnChanged();
@@ -183,6 +195,9 @@ namespace LucyAI
                 MiniRoute.Gate(MiniRisk.Outside, Mode.Guide, true) == "ask" && MiniRoute.Gate(MiniRisk.Outside, Mode.Act, false) == "ask" && MiniRoute.Gate(MiniRisk.Outside, Mode.Act, true) == null, "each mode allows what it promises");
             check(MiniRoute.Asks("Riassumi") && MiniRoute.Asks("cosa dice questa pagina?") && !MiniRoute.Asks("che ore sono?") && !MiniRoute.Asks("aggiungi una riga"), "questions about the content are recognised");
             string offered = "";
+            check(find("annulla", open) == "run undo" && find("annulla", none) == "-" && find("annulla il promemoria", open) == "-", "undo is for the program in front");
+            var tables = new[] { new MiniShared { Name = "Spese casa" }, new MiniShared { Name = "Ore" } };
+            check(MiniRoute.Pick(tables, "la tabella ore").Name == "Ore" && MiniRoute.Pick(tables, "spese").Name == "Spese casa" && MiniRoute.Pick(tables, "").Name == "Spese casa" && MiniRoute.Pick(tables, "viaggi") == null, "a shared thing is found by name, the last one without");
             var chosen = MiniRoute.Choose("metti il latte nella lista", notes, "x", (state, question, options) => { offered = state; return options.ToDictionary(o => o.Key, o => o.Key == "add" ? .8 : .05); });
             check(chosen != null && chosen.Id == "add" && offered.Contains("On screen: x"), "a model picks among the actions of the program");
             check(MiniRoute.Choose("come stai", notes, "", (state, question, options) => options.ToDictionary(o => o.Key, o => o.Key == MiniRoute.None ? .9 : .02)) == null, "or none of them");
@@ -194,10 +209,13 @@ namespace LucyAI
         internal static void Lucy(Action<bool, string> check)
         {
             var notes = new Notes();
+            var other = new Notes { Key = "writer", Called = "Altra" };
             var real = MiniApps.All[0];
+            var second = MiniApps.All[1];
             string root = MiniStore.Root;
             MiniStore.Root = Path.Combine(Path.GetTempPath(), "lucy-apps-" + MiniStore.NewId());
             MiniApps.All[0] = notes;
+            MiniApps.All[1] = other;
             try
             {
                 using (var lucy = new Program())
@@ -223,15 +241,23 @@ namespace LucyAI
                     say("riapri la prova spese");
                     var saved = MiniStore.Load("sheet", MiniStore.List("sheet").First(d => d.Name == "spese").Id);
                     check(MiniJson.Str(saved.Data, "text") == "pane;", "a document keeps its content");
+                    say("apri altra");
+                    say("incolla la tabella spese");
+                    check(other.Ran.SequenceEqual(new[] { "paste:", "spese=pane; sheet True" }), "one program uses what another made, with its reference");
+                    say("chiudi la prova");
+                    say("incolla la tabella casa");
+                    check(other.Ran.Last() == "casa= sheet True", "also when the other program is closed");
+                    say("chiudi altra");
+                    say("apri la prova");
                     lucy.SetMode(Mode.Observe, false);
                     int count = notes.Ran.Count;
                     say("segna latte");
                     check(notes.Ran.Count == count, "Observe changes nothing");
                     lucy.SetMode(before, false);
                 }
-                check(notes.Closed == 2, "quitting closes the programs");
+                check(notes.Closed == 3, "quitting closes the programs");
             }
-            finally { MiniApps.All[0] = real; MiniStore.Root = root; }
+            finally { MiniApps.All[0] = real; MiniApps.All[1] = second; MiniStore.Root = root; }
         }
 
         // What Lucy counts on, for every program.

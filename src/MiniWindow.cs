@@ -76,6 +76,7 @@ namespace LucyAI
     {
         internal string Id = "", Name = "";
         internal DateTime Saved; // UTC
+        internal int Version;    // How many times it was saved with changes.
         internal Map Data;       // Only after Load.
     }
 
@@ -100,7 +101,7 @@ namespace LucyAI
             {
                 document.Saved = DateTime.UtcNow;
                 string name = (document.Name ?? "").Trim();
-                var bytes = new UTF8Encoding(false).GetBytes(MiniJson.Write(MiniJson.Map("version", 1, "name", name.Length > MaxName ? name.Substring(0, MaxName) : name,
+                var bytes = new UTF8Encoding(false).GetBytes(MiniJson.Write(MiniJson.Map("version", 1, "changes", document.Version + 1, "name", name.Length > MaxName ? name.Substring(0, MaxName) : name,
                     "saved", document.Saved.ToString("o", CultureInfo.InvariantCulture), "data", document.Data)));
                 if (bytes.Length > MaxBytes) return false;
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -108,6 +109,7 @@ namespace LucyAI
                 File.WriteAllBytes(temp, bytes);
                 if (File.Exists(path)) File.Replace(temp, path, null, true); else File.Move(temp, path);
                 temp = null;
+                document.Version++;
                 return true;
             }
             catch (Exception) { return false; }
@@ -126,10 +128,12 @@ namespace LucyAI
                 DateTime saved;
                 if (data == null) return null;
                 if (!DateTime.TryParse(MiniJson.Str(map, "saved"), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out saved)) saved = file.LastWriteTimeUtc;
-                return new MiniDocument { Id = id, Name = MiniJson.Str(map, "name") ?? "", Saved = saved, Data = data };
+                return new MiniDocument { Id = id, Name = MiniJson.Str(map, "name") ?? "", Saved = saved, Version = (int)Math.Max(0, Math.Min(Int32.MaxValue - 1, Number(map, "changes"))), Data = data };
             }
             catch (Exception) { return null; }
         }
+
+        private static double Number(Map map, string key) { object value; return map.TryGetValue(key, out value) && value is double ? (double)value : 0; }
 
         // Most recent first, without their content.
         internal static List<MiniDocument> List(string program)

@@ -23,6 +23,7 @@ namespace LucyAI
         private static readonly Regex End = new Regex("^" + Polite + @"(?:chiudi|chiudere|close) " + Article + @"(?<what>.+)$");
         private static readonly Regex Again = new Regex("^" + Polite + @"(?:riapri(?:mi)?|riaprire|apri(?:mi)?|reopen|open) " + Article + @"(?<what>.+?) (?<name>\S.*)$");
         private static readonly Regex Which = new Regex(@"^(?:" + Polite + @"(?:mostra(?:mi)?|elenca|show(?: me)?|list) |(?:quali|che|what|which) )(?:i |le |gli |my |your |the )*(?:miei |mie )?(?<what>.+?) (?:(?:ho |hai )?salvat[ieo]|saved|(?:do i|have i) have|ho)$");
+        private static readonly Regex Back = new Regex("^" + Polite + @"(?:annulla|annullalo|annulla (?:l ultima (?:modifica|cosa|operazione)|quello che hai fatto)|torna indietro|undo(?: that| it)?|undo the last change)$");
         private static readonly string[] Tail = { " di lucy", " tuo", " tua", " of lucy", " of yours", " per favore", " please" };
 
         // open: the programs on screen, the one in front first.
@@ -37,6 +38,9 @@ namespace LucyAI
                 var command = program == null ? null : Read(program, text, true);
                 if (command != null) return new Found { Program = program, Command = command };
             }
+            // One action of Lucy's is one step back, in every program that edits.
+            var front = open.Count == 0 ? null : programs.FirstOrDefault(p => p.Id == open[0]);
+            if (front != null && front.Find(MiniApps.Undo) != null && Back.IsMatch(said)) return new Found { Program = front, Command = new MiniCommand(MiniApps.Undo) };
             if (!others)
             {
                 foreach (var program in programs.Where(p => !open.Contains(p.Id)))
@@ -131,6 +135,15 @@ namespace LucyAI
             var same = usable.Where(i => Intent.Normalize(i.Name) == wanted).ToArray();
             if (same.Length == 0) same = usable.Where(i => (" " + Intent.Normalize(i.Name) + " ").Contains(" " + wanted + " ")).ToArray();
             return same.Length == 1 ? same[0] : null;
+        }
+
+        // A shared thing by the name the user gave; without a name, the last used.
+        internal static MiniShared Pick(IList<MiniShared> all, string name)
+        {
+            string wanted = Regex.Replace(Intent.Normalize(name), "^(?:(?:il|la|lo|the|questa|questo|quella|quello|this|that|tabella|foglio|testo|documento|table|sheet|text|document|di|del|della|delle|dei) ?)+\\b", "").Trim();
+            if (wanted.Length == 0) return all.FirstOrDefault();
+            return all.FirstOrDefault(s => Intent.Normalize(s.Name) == wanted) ??
+                all.FirstOrDefault(s => (" " + Intent.Normalize(s.Name) + " ").Contains(" " + wanted + " "));
         }
 
         internal static object[] Prose(string request, bool english)

@@ -25,7 +25,7 @@ namespace LucyAI
             internal bool Exact, Quiet;
         }
 
-        private const int AppAnswerSeconds = 60, AppText = 6000, AppRecent = 10;
+        private const int AppAnswerSeconds = 60, AppText = 6000, AppRecent = 10, AppShared = 20;
         private readonly Dictionary<string, MiniWindow> appWindows = new Dictionary<string, MiniWindow>();
         private readonly List<string> appOrder = new List<string>(); // Open programs, the last used first.
         private string appFront;                  // The program the user is in: no window of another app came after it.
@@ -263,6 +263,7 @@ namespace LucyAI
                 FileSay(Lang.T("Prima apri «" + call.Program.Name + "».", "Open “" + call.Program.Name + "” first."), null, null, true);
                 return;
             }
+            if (!Resolve(call)) return;
             List<string> missing;
             var args = MiniApps.Check(call.Action, call.Command.Args, out missing);
             var content = call.Action.Params.FirstOrDefault(p => MiniApps.Content(p) && missing.Contains(p.Name));
@@ -273,7 +274,7 @@ namespace LucyAI
             }
             if (gate == "ask")
             {
-                string values = McpArgs.Show(args == null ? new Dictionary<string, object>() : args.Where(a => !call.Action.Params.Any(p => p.Name == a.Key && MiniApps.Content(p))).ToDictionary(a => a.Key, a => a.Value));
+                string values = McpArgs.Show(args == null ? new Dictionary<string, object>() : args.Where(a => !call.Action.Params.Any(p => p.Name == a.Key && MiniApps.Content(p))).ToDictionary(a => a.Key, a => a.Value is MiniShared ? ((MiniShared)a.Value).Name : a.Value));
                 AskApps(call.Program.Name + ": " + call.Action.Label + "?" + (values.Length > 0 ? "\n" + values : ""), delegate(bool yes) {
                     FileLog("app", call.Program.Id + " " + call.Action.Id, yes ? "confirmed" : "declined", null);
                     if (yes && mode != Mode.Observe) Begin(call, args, content);
@@ -281,6 +282,61 @@ namespace LucyAI
                 return;
             }
             Begin(call, args, content);
+        }
+
+        // "la tabella spese": from its name to the thing itself. False when Lucy has already said that it is not there.
+        private bool Resolve(AppCall call)
+        {
+            foreach (var p in call.Action.Params.Where(p => p.Kind == MiniKind.Shared))
+            {
+                object value;
+                bool given = call.Command.Args.TryGetValue(p.Name, out value) && value != null;
+                if (value is MiniShared || (!given && !p.Required)) continue;
+                string name = value as string ?? "";
+                var all = Offered(p.Of, call.Program.Id);
+                var found = MiniRoute.Pick(all, name);
+                if (found == null)
+                {
+                    FileSay(all.Count == 0 ? Lang.T("Non c’è ancora niente da usare: prima crealo in uno dei miei programmi.", "There is nothing to use yet: create it in one of my programs first.") :
+                        Lang.T("Non trovo «" + name + "». Posso usare: ", "I can’t find “" + name + "”. I can use: ") + String.Join(", ", all.Take(5).Select(s => s.Name)) + ".", null, null, true);
+                    return false;
+                }
+                call.Command = new MiniCommand { Action = call.Command.Action, Args = new Dictionary<string, object>(call.Command.Args) };
+                call.Command.Args[p.Name] = found;
+            }
+            return true;
+        }
+
+        // Everything of this kind the programs offer, open or saved, the last used first.
+        private List<MiniShared> Offered(string kind, string except)
+        {
+            var list = new List<MiniShared>();
+            foreach (var program in MiniApps.Ready.Where(p => p.Id != except).OrderBy(p => { int at = appOrder.IndexOf(p.Id); return at < 0 ? Int32.MaxValue : at; }))
+            {
+                MiniWindow window;
+                string shown = null;
+                if (appWindows.TryGetValue(program.Id, out window)) { shown = window.Document.Id; list.AddRange(Parts(program, shown, window)); }
+                foreach (string id in program.Documents ? MiniStore.List(program.Id).Take(AppShared).Select(d => d.Id) : new[] { "last" })
+                    if (id != shown) list.AddRange(Parts(program, id, null));
+            }
+            return list.Where(s => s.Kind == kind).ToList();
+        }
+
+        private static IEnumerable<MiniShared> Parts(MiniProgram program, string id, MiniWindow window)
+        {
+            try
+            {
+                // What is open is saved first, so that the version always names one state.
+                if (window != null) window.Flush();
+                var document = MiniStore.Load(program.Id, id);
+                var data = window != null ? window.View.Save() : document == null ? null : document.Data;
+                if (data == null) return new MiniShared[0];
+                int version = window != null ? window.Document.Version : document.Version;
+                var parts = program.Share(data).Where(s => s != null && s.Value != null && Regex.IsMatch(s.Part ?? "", @"\A[\w\-]{1,40}\z")).ToList();
+                foreach (var s in parts) { s.Ref = program.Id + "/" + id + "/" + s.Part; s.Version = version; }
+                return parts;
+            }
+            catch (Exception) { return new MiniShared[0]; }
         }
 
         private void Begin(AppCall call, Map args, MiniParam content)
@@ -557,6 +613,18 @@ namespace LucyAI
             var program = MiniApps.Ready.FirstOrDefault(p => p.Id == id);
             var action = program == null || command == null ? null : program.Find(command.Action);
             if (action != null) dispatcher.BeginInvoke(new Action(delegate { Start(new AppCall { Program = program, Action = action, Command = command, Quiet = true }); }));
+        }
+
+        public IList<MiniShared> Shared(string kind) { return Offered(kind, null); }
+
+        public MiniShared Get(string reference)
+        {
+            var bits = (reference ?? "").Split('/');
+            var program = bits.Length == 3 ? MiniApps.Ready.FirstOrDefault(p => p.Id == bits[0]) : null;
+            if (program == null) return null;
+            MiniWindow window;
+            bool open = appWindows.TryGetValue(program.Id, out window) && window.Document.Id == bits[1];
+            return Parts(program, bits[1], open ? window : null).FirstOrDefault(s => s.Part == bits[2]);
         }
 
         public IList<string> Roots { get { return FileRoots(); } }
