@@ -15,7 +15,8 @@ namespace LucyAI
         {
             Rules(check);
             Words(check);
-            string folder = Path.Combine(Path.GetTempPath(), "lucy-media-test-" + Guid.NewGuid().ToString("N"));
+            // Not in the temporary folder: that is in AppData, where Lucy does not go.
+            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "lucy-media-test-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
             try { Shown(folder, check); }
             finally { try { Directory.Delete(folder, true); } catch (IOException) { check(false, "media: every file is released"); } }
@@ -88,7 +89,7 @@ namespace LucyAI
                 check(!AppTests.Do(program, view, "next").Ok && !AppTests.Do(program, view, "open_file", "path", @"\\server\x\a.jpg").Ok &&
                       !AppTests.Do(program, view, "open_file", "path", Path.Combine(folder, "none.png")).Ok, "media: nothing open, network and missing files");
                 var result = AppTests.Do(program, view, "browse_folder", "folder", folder);
-                check(result.Ok && result.Say.StartsWith("1.png") && view.Title == "1.png" && pane.Scale == 1, "media: browsing starts from the first file, a small picture is not enlarged");
+                check(result.Ok && result.Say.StartsWith("1.png") && view.Title == "1.png" && pane.Scale == 1, "media: browsing starts from the first file, a small picture is not enlarged (" + result.Say + ")");
                 check(!AppTests.Do(program, view, "previous").Ok, "media: says it is the first file");
                 check(!AppTests.Do(program, view, "play").Ok, "media: a picture does not play");
                 check(AppTests.Do(program, view, "next").Ok && pane.Turned == 1 && pane.Shown.PixelWidth < 3000 && pane.Scale < 1, "media: a phone photo is upright and decoded small");
