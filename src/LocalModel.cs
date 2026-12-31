@@ -25,6 +25,8 @@ namespace LucyAI
         internal string Url, Model, Server, Gguf, Mmproj; // Mmproj: optional vision projector (full path)
         internal int Port, Ctx;
         internal bool Decision; // 1.7: a decision model reads each question in one batch.
+        internal bool SmallCard; // Less than 4 GB of its own.
+        internal bool? Gpu; // 1.13: what Engine measured on this PC. Null: a file written by hand or before 1.13, left to llama.cpp.
     }
 
     internal sealed class LocalModel : IDisposable
@@ -79,7 +81,12 @@ namespace LucyAI
         {
             get
             {
-                return false; // Native preview never sends images.
+                try
+                {
+                    var info = new FileInfo(ConfigPath);
+                    return info.Exists && info.Length <= Settings.MaxBytes && VisionConfigured(File.ReadAllText(ConfigPath), root);
+                }
+                catch (Exception) { return false; }
             }
         }
 
@@ -136,6 +143,9 @@ namespace LucyAI
                 config.Ctx = Math.Max(MinCtx, Math.Min(MaxCtx, size));
             string kind;
             config.Decision = values.TryGetValue("kind", out kind) && kind == "decision";
+            string gpu;
+            if (values.TryGetValue("gpu", out gpu) && (gpu == "true" || gpu == "false")) config.Gpu = gpu == "true";
+            if (config.Gpu == true && config.Mmproj != null) config.SmallCard = Hardware.Current.Best == null || Hardware.Current.Best.DedicatedGb < 3.6;
             return config;
         }
 
@@ -165,6 +175,14 @@ namespace LucyAI
             catch (Exception) { return null; } // ArgumentException, NotSupportedException, PathTooLongException
         }
 
+        internal static ProcessStartInfo Launch(LocalModelConfig config)
+        {
+            return new ProcessStartInfo(config.Server, Arguments(config)) {
+                WorkingDirectory = Path.GetDirectoryName(config.Server), UseShellExecute = false,
+                CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden
+            };
+        }
+
         internal static string Arguments(LocalModelConfig config)
         {
             var parts = new List<string> {
@@ -173,8 +191,11 @@ namespace LucyAI
                 "-c", config.Ctx.ToString(CultureInfo.InvariantCulture), "-np", "1", "--no-webui"
             };
             if (config.Decision) parts.Add("-b 2048 -ub 2048");
+            // With a GPU llama.cpp moves there as many layers as its free memory holds (--fit, on by default).
+            if (config.Gpu == false) parts.Add("--device none");
             if (config.Model != null) { parts.Add("-a"); parts.Add(config.Model); }
             if (config.Mmproj != null) { parts.Add("--mmproj"); parts.Add("\"" + config.Mmproj + "\""); }
+            if (config.Mmproj != null && config.Gpu == true && config.SmallCard) parts.Add("--no-mmproj-offload"); // The card's memory goes to the model.
             return String.Join(" ", parts.ToArray());
         }
 
@@ -185,20 +206,19 @@ namespace LucyAI
         {
             if (disposed) return false;
             if (Running) return true;
+            // 1.13: a server that died while it used the graphics card (driver reset, memory full) comes back on the processor.
+            bool crashed = process != null;
             Close();
             var config = Load();
+            if (crashed && config != null && config.Gpu == true && Engine.Distrust(ConfigPath)) { config.Gpu = false; started = DateTime.MinValue; }
             if (config == null || !File.Exists(config.Server) || !File.Exists(config.Gguf)) return false;
             if (config.Mmproj != null && !File.Exists(config.Mmproj)) config.Mmproj = null;
             if (PortOpen(config.Port)) return true; // Already running (a previous Lucy, or the user's own server).
             if (DateTime.UtcNow - started < TimeSpan.FromSeconds(30)) return false; // Crashed just now: do not loop.
             started = DateTime.UtcNow;
-            var info = new ProcessStartInfo(config.Server, Arguments(config)) {
-                WorkingDirectory = Path.GetDirectoryName(config.Server), UseShellExecute = false,
-                CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden
-            };
             try
             {
-                process = Process.Start(info);
+                process = Process.Start(Launch(config));
                 if (process == null) return false;
                 Starts++;
                 job = Tie(process);
