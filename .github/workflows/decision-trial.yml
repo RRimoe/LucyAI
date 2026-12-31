@@ -13,13 +13,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        split: [blind, apps]
+        include:
+          - {m: ggml-org/vllm-d3-lite-GGUF, f: '^vllm.*Q8_0', v: 's'}
+          - {m: vllm-sr/d3-nano-GGUF, f: '^d3.*Q4_K_M', v: 'e,s'}
     steps:
       - uses: actions/checkout@v6
         with: {persist-credentials: false}
       - run: |
-          for m in lite nano mini; do
-            python3 trial/decide.py ggml-org/vllm-d3-$m-GGUF "^vllm.*($([ $m = mini ] && echo Q4_K_M || echo Q8_0))" ${{ matrix.split }} e out.$m b12939
-            echo RAWBEGIN; gzip -c out.$m | base64 -w 900; echo RAWEND
+          for split in dev apps; do
+            python3 trial/decide.py "$M" "$F" $split "$V" out b12939
+            echo RAWBEGIN; gzip -c out | base64 -w 900; echo RAWEND
           done
-        env: {GITHUB_TOKEN: '${{ github.token }}'}
+        env: {GITHUB_TOKEN: '${{ github.token }}', M: '${{ matrix.m }}', F: '${{ matrix.f }}', V: '${{ matrix.v }}'}
+  hash:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for u in ggml-org/vllm-d3-nano-GGUF/resolve/f2256dfaff5b8337e8bf67ca064aeef18ee14a79/vllm-d3-nano-Q8_0.gguf ggml-org/vllm-d3-mini-GGUF/resolve/8b29fd3b87373ea85fa59cc2f26251c1591d771a/vllm-d3-mini-Q4_K_M.gguf vllm-sr/d3-nano-GGUF/resolve/56a4b83f62b792430b36cfb3a02d47fe328068de/d3-nano-Q4_K_M.gguf; do
+            curl -sSfL -o m "https://huggingface.co/$u"; echo "SHA256 $u $(stat -c %s m) $(sha256sum m | cut -c1-64)"; rm m; done

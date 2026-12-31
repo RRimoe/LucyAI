@@ -16,8 +16,8 @@ a=[x for x in r['assets'] if re.search(r'bin-ubuntu-x64\.(tar\.gz|zip)$',x['name
 os.makedirs('/tmp/ll',exist_ok=True); fetch(a['browser_download_url'],'/tmp/ll/a'); subprocess.run(['tar','xzf','/tmp/ll/a','-C','/tmp/ll'] if a['name'].endswith('gz') else ['unzip','-qo','/tmp/ll/a','-d','/tmp/ll'],check=True)
 srv=glob.glob('/tmp/ll/**/llama-server',recursive=True)[0]; os.chmod(srv,0o755)
 fetch('https://huggingface.co/%s/resolve/%s/%s'%(repo,info['sha'],name),'/tmp/m.gguf')
-log=open('/tmp/server.log','w'); t0=time.time()
-p=subprocess.Popen([srv,'-m','/tmp/m.gguf','--port','8099','-c','4096','-np','1','-b','2048','-ub','2048','-t','4'],stdout=log,stderr=log,env=dict(os.environ,LD_LIBRARY_PATH=os.path.dirname(srv)))
+print('SHA256',name,size,subprocess.run(['sha256sum','/tmp/m.gguf'],capture_output=True,text=True).stdout[:64]); log=open('/tmp/server.log','w'); t0=time.time()
+p=subprocess.Popen([srv,'-m','/tmp/m.gguf','--port','8099','-c','4096','-np','1','-b','2048','-ub','2048','-t','4']+os.environ.get('ARGS','').split(),stdout=log,stderr=log,env=dict(os.environ,LD_LIBRARY_PATH=os.path.dirname(srv)))
 def ask(state,q,crit):
     b=json.dumps(dict(state=state,questions=dict(step=dict(type='choice',instructions=q,criteria=crit)))).encode()
     x=json.load(urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8099/v1/systemone',b,{'Content-Type':'application/json'}),timeout=300))
@@ -33,9 +33,13 @@ ex=load('apps-examples.jsonl'); shots=collections.defaultdict(list)
 for e in ex:
     if e['split']=='train': shots[e['app'],e['action']].append(e['text'])
 cases={'dev':[e for e in ex if e['split']=='dev'],'blind':load('apps-blind.jsonl'),'apps':load('apps.jsonl')}[split]
+sys.path.insert(0,'trial')
+from short import Short
+SH={a:Short([(t,k[1]) for k,L in shots.items() if k[0]==a and k[1]!='none' for t in L]+[(x[k],x['id']) for x in C[a]['actions'] if x['id'] not in SKIP for k in('it','en')]) for a in C}
 NONE='anything else: conversation, a question, general knowledge, or something to do in another program'
 def prompt(c,v):
     P=C[c['app']]; acts=[a for a in P['actions'] if a['id'] not in SKIP][:24]
+    if 's' in v: acts=[a for a in acts if a['id'] in SH[c['app']].rank(c['text'])[:10]]
     st=c.get('state') or ''
     if P['documents'] and not st: st={'sheet':'Expenses: columns Name, City, Date, Amount; 12 rows','writer':'Lettera, 6 paragraphs, 90 words'}[c['app']]
     s='The user is working in '+P['about']+'.\n'+('On screen: '+st+'\n' if P['documents'] else '')+'The user says: '+c['text']
