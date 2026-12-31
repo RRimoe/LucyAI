@@ -58,6 +58,7 @@ namespace LucyAI
         // Only for a model Lucy installed, when this engine and these cards were never compared.
         internal static bool Pending(string root, string name)
         {
+            if (!ModelStore.Managed(root, name)) return false;
             var local = new LocalModel(root, name);
             var config = local.Load();
             if (config == null || !File.Exists(config.Server) || !File.Exists(config.Gguf)) return false;
@@ -103,7 +104,8 @@ namespace LucyAI
             {
                 var again = ask(use);
                 var cpu = ask(Use.Processor);
-                if (cpu.Error != null || !Same(result.Cpu, again)) { result.Why = "wrong"; return result; }
+                if (cpu.Error != null) { result.Why = "cpu"; return result; }
+                if (!Same(result.Cpu, again)) { result.Why = again.Error != null ? "failed" : "wrong"; return result; }
                 best.Seconds = (best.Seconds + again.Seconds) / 2;
                 result.Cpu.Seconds = (result.Cpu.Seconds + cpu.Seconds) / 2;
             }

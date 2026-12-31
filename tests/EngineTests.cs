@@ -38,6 +38,7 @@ namespace LucyAI
             check(says(Choose("PCH", Made(10), Made(0, .9, "server"), Made(1, .9, null, false)), Engine.Use.Processor, "failed"), "engine: a card that fails");
             check(says(Choose("PCH", Made(10), Made(0, .9, "server"), Made(6)), Engine.Use.Helper, "ok"), "engine: no room for the model, still a help");
             check(says(Choose("PCHCP", Made(10), Made(9), Made(20), Made(9, .2), Made(10)), Engine.Use.Processor, "wrong"), "engine: right once and wrong the second time");
+            check(says(Choose("PCHCP", Made(10), Made(9), Made(20), Made(9), Made(0, .9, "timeout")), Engine.Use.Processor, "cpu"), "engine: the processor that fails the second time");
             check(says(Choose("P", Made(1, .9, "timeout")), Engine.Use.Processor, "cpu"), "engine: no comparison, no card");
             check(Engine.Listed("Available devices:\r\n  Vulkan0: NVIDIA GeForce MX150 (2048 MiB, 1720 MiB free)\r\n").Single() == "Vulkan0: NVIDIA GeForce MX150 (2048 MiB, 1720 MiB free)" &&
                   Engine.Listed("Available devices:\n  (none)\n").Count == 0, "engine: the cards it can drive");
@@ -49,10 +50,10 @@ namespace LucyAI
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(file));
-                Directory.CreateDirectory(Path.Combine(root, "tools", "llama-x"));
-                File.WriteAllText(Path.Combine(root, "tools", "llama-x", "llama-server.exe"), "");
+                Directory.CreateDirectory(Path.Combine(root, "tools", "llama-b1"));
+                File.WriteAllText(Path.Combine(root, "tools", "llama-b1", "llama-server.exe"), "");
                 File.WriteAllText(Path.Combine(root, "models", "m.gguf"), "");
-                File.WriteAllText(file, "{\"url\":\"http://127.0.0.1:8099/v1\",\"model\":\"m\",\"server\":\"tools\\\\llama-x\\\\llama-server.exe\",\"gguf\":\"models\\\\m.gguf\",\"ctx\":4096}");
+                File.WriteAllText(file, "{\"url\":\"http://127.0.0.1:8099/v1\",\"model\":\"m\",\"server\":\"tools\\\\llama-b1\\\\llama-server.exe\",\"gguf\":\"models\\\\m.gguf\",\"ctx\":4096}");
                 var local = new LocalModel(root);
                 check(local.Load().Gpu == null && !LocalModel.Arguments(local.Load()).Contains("--device"), "engine: an older file is left alone");
                 check(Engine.Pending(root, "llm.json"), "engine: never compared");
@@ -71,6 +72,8 @@ namespace LucyAI
                 check(Engine.Set(file, "helper", true, "fast", false) && !local.Gpu && LocalModel.Arguments(local.Load()).Contains("-ngl 0 --fit off") && Engine.Explain(root, "llm.json") != null, "engine: the card as a helper");
                 check(Engine.Distrust(file) && local.Load().Gpu == false && File.ReadAllText(file).Contains("\"tuned\":\"x\"") && local.Load().Model == "m", "engine: back to the processor after a crash");
                 check(Directory.GetFiles(Path.GetDirectoryName(file)).Length == 2, "engine: no temporary files left");
+                Engine.Set(file, "server", "tools\\mine\\llama-server.exe", "tuned", "x");
+                check(!Engine.Pending(root, "llm.json") && !ModelStore.EngineOld(root, "llm.json"), "engine: a server the user chose is left alone");
                 check(!Engine.Set(Path.Combine(root, "models", "none.json"), "gpu", true) && Engine.Explain(root, "none.json") == null && !Engine.Pending(root, "none.json"), "engine: nothing installed");
             }
             finally { try { Directory.Delete(root, true); } catch (Exception) { } }

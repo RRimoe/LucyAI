@@ -38,7 +38,23 @@ jobs:
           7z x "$dir\*.7z" "-o$dir\x" | Select-Object -Last 3
           $icd = Get-ChildItem "$dir\x\x64" -Recurse -Filter "lvp_icd*.json" | Select-Object -First 1 -ExpandProperty FullName
           "icd: $icd"
-          "VK_DRIVER_FILES=$icd" >> $env:GITHUB_ENV
+          # The Vulkan loader ignores environment variables in elevated processes, as here: the registry is what drivers use.
+          New-Item -Path HKLM:\SOFTWARE\Khronos\Vulkan\Drivers -Force | Out-Null
+          New-ItemProperty -Path HKLM:\SOFTWARE\Khronos\Vulkan\Drivers -Name $icd -Value 0 -PropertyType DWord -Force | Out-Null
+          "loader in Windows: $(Test-Path C:\Windows\System32\vulkan-1.dll)"
+          if (-not (Test-Path C:\Windows\System32\vulkan-1.dll)) {
+            # Real drivers install it. Browsers carry the same file.
+            $loader = Get-ChildItem "C:\Program Files\Google\Chrome\Application","C:\Program Files (x86)\Microsoft\Edge\Application" -Recurse -Filter vulkan-1.dll -ErrorAction SilentlyContinue | Select-Object -First 1
+            "loader from: $($loader.FullName)"
+            Copy-Item $loader.FullName C:\Windows\System32\vulkan-1.dll
+          }
           "GGML_VK_VISIBLE_DEVICES=0" >> $env:GITHUB_ENV
+          "VK_LOADER_DEBUG=error,warn" >> $env:GITHUB_ENV
       - run: bin\Tests.exe --engine "%RUNNER_TEMP%\lucy"
         shell: cmd
+      - name: What the engine says about its devices
+        if: always()
+        shell: pwsh
+        run: |
+          $server = Get-ChildItem "$env:RUNNER_TEMP\lucy\tools" -Recurse -Filter llama-server.exe | Select-Object -First 1
+          & $server.FullName --list-devices 2>&1 | ForEach-Object { "$_" }

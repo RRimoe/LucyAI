@@ -161,7 +161,7 @@ namespace LucyAI
                        "Optional · " + wordsPick.Download + " from Hugging Face and GitHub. Used when Lucy has to talk or write a text.");
             add.Visibility = wordsPick == null ? Visibility.Collapsed : Visibility.Visible;
             bool old = ModelStore.EngineOld(Voice.Root, NativeDecision.ConfigName) || ModelStore.EngineOld(Voice.Root, "llm.json");
-            bool managed = new LocalModel(Voice.Root, NativeDecision.ConfigName).Load() != null || new LocalModel(Voice.Root).Load() != null;
+            bool managed = ModelStore.Managed(Voice.Root, NativeDecision.ConfigName) || ModelStore.Managed(Voice.Root, "llm.json");
             bool untuned = old || Engine.Pending(Voice.Root, NativeDecision.ConfigName) || Engine.Pending(Voice.Root, "llm.json");
             engineNote.Text = old ? Lang.T("È pronto un motore più recente (31 MB da GitHub). Lucy prova la scheda grafica e il processore e usa il più veloce. Serve qualche minuto.",
                                            "A newer engine is ready (31 MB from GitHub). Lucy tries the graphics card and the processor and uses the faster one. It takes a few minutes.") :
