@@ -87,6 +87,7 @@ namespace LucyAI
         void Run(string program, MiniCommand command);            // An action of another program, with the same rules as a spoken one.
         MiniShared Get(string reference);                         // The current state of something shared, from its Ref; null when it is gone.
         IList<MiniShared> Shared(string kind);                    // What the other programs offer now, the most recent first, for a choice made by hand.
+        string SearchEngine { get; }                              // The one the user chose, for Web.SearchUrl.
         IList<string> Roots { get; }                              // The folders Lucy may work in, as for files (FileSafety.Allowed).
         Task<string> Write(string request, CancellationToken token); // A short text by the local writing model; null when there is none.
     }
@@ -159,6 +160,15 @@ namespace LucyAI
             new LucyAI.Apps.Media.MediaProgram(),
             new LucyAI.Apps.Pdf.PdfProgram()
         };
+
+        // After a Windows Forms menu or dialog the thread is left with a context that resumes an await on another thread:
+        // called before a program works, so that it always comes back to its window.
+        internal static void Desk()
+        {
+            var current = SynchronizationContext.Current;
+            if (current == null || current.GetType() == typeof(SynchronizationContext))
+                SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext(System.Windows.Threading.Dispatcher.CurrentDispatcher));
+        }
 
         internal static IEnumerable<MiniProgram> Ready { get { return All.Where(p => p.Ready); } }
         internal static MiniProgram Find(string id) { return All.FirstOrDefault(p => p.Id == id); }

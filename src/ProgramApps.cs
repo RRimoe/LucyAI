@@ -68,6 +68,7 @@ namespace LucyAI
 
         private MiniWindow AppWindow(MiniProgram program)
         {
+            MiniApps.Desk();
             MiniWindow window;
             if (appWindows.TryGetValue(program.Id, out window)) return window;
             window = new MiniWindow(program, this);
@@ -352,6 +353,7 @@ namespace LucyAI
         // The writing model prepares the content of a new document from the user's words.
         private void Fill(AppCall call, MiniParam content)
         {
+            MiniApps.Desk();
             if (disposed || appRun != null) return;
             var cancel = appRun = new CancellationTokenSource(TimeSpan.FromSeconds(ComposeSeconds));
             chat.Thinking(true);
@@ -380,6 +382,7 @@ namespace LucyAI
 
         private async void Perform(AppCall call, Map args)
         {
+            MiniApps.Desk();
             if (disposed || appRun != null) return;
             var cancel = appRun = new CancellationTokenSource();
             appRunning = call.Program.Id;
@@ -504,6 +507,7 @@ namespace LucyAI
 
         private async void PressIn(MiniProgram program, MiniView view, string name, string text, Action otherwise)
         {
+            MiniApps.Desk();
             var cancel = appPick = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             PlanRequest.Item item = null;
             bool lists = false;
@@ -529,6 +533,7 @@ namespace LucyAI
         // "riassumi", "cosa dice questa pagina?": from the content of the program in front. The answer is only shown.
         private async void Explain(MiniProgram program, MiniView view, string text, Action otherwise)
         {
+            MiniApps.Desk();
             var cancel = appPick = new CancellationTokenSource(TimeSpan.FromSeconds(180));
             chat.Thinking(true);
             chat.ThinkingFor(120);
@@ -632,6 +637,8 @@ namespace LucyAI
             bool open = appWindows.TryGetValue(program.Id, out window) && window.Document.Id == bits[1];
             return Parts(program, bits[1], open ? window : null).FirstOrDefault(s => s.Part == bits[2]);
         }
+
+        public string SearchEngine { get { return settings.SearchEngine; } }
 
         public IList<string> Roots { get { var roots = FileRoots(); if (!String.IsNullOrEmpty(appFolder)) roots.Add(appFolder); return roots; } }
 
