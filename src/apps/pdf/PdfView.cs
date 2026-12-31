@@ -169,6 +169,7 @@ namespace LucyAI.Apps.Pdf
 
         internal override async Task<string> Text(int limit, CancellationToken token)
         {
+            Home();
             if (file == null || !file.MayRead || limit < 50) return "";
             var excerpt = await Pick("", limit - 40, token);
             // Honest about what was left out, so that a summary does not pretend.
@@ -201,6 +202,7 @@ namespace LucyAI.Apps.Pdf
         {
             string path = MiniJson.Str(saved, "path");
             if (String.IsNullOrEmpty(path)) return;
+            Home();
             pending = saved;
             Back(saved, path);
         }
@@ -220,8 +222,17 @@ namespace LucyAI.Apps.Pdf
 
         // ---- actions
 
+        // What follows an await touches the window and must come back to its thread. A Windows Forms menu or dialog leaves
+        // a context that does not, and Lucy can be called from there.
+        private void Home()
+        {
+            var now = SynchronizationContext.Current;
+            if (now == null || now.GetType() == typeof(SynchronizationContext)) SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(body.Dispatcher));
+        }
+
         internal override async Task<MiniResult> Run(string action, Map args, CancellationToken token)
         {
+            Home();
             if (action == MiniApps.OpenFile) return await Named((string)args["path"], token);
             if (action == "choose_file") return await Choose();
             if (file == null) return MiniResult.No(lockedPath != null ? Lang.T("Prima serve la password del PDF: scrivila nella finestra.", "The PDF needs its password first: type it in the window.")
@@ -710,6 +721,7 @@ namespace LucyAI.Apps.Pdf
                 File.WriteAllBytes(samplePath, PdfSample.Make());
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return; }
+            Home();
             Tour();
         }
 

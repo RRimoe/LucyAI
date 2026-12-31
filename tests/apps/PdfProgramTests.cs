@@ -132,6 +132,7 @@ namespace LucyAI
                 window.Show();
                 var view = (PdfView)window.View;
                 check(!AppTests.Do(program, view, "go_to_page", "page", 2).Ok && view.State().Length > 0 && AppTests.Wait(view.Text(1000, CancellationToken.None)) == "", "pdf: nothing open is said");
+                SynchronizationContext.SetSynchronizationContext(new SynchronizationContext()); // As a Windows Forms menu leaves it.
                 check(!AppTests.Do(program, view, "open_file", "path", "inesistente").Ok, "pdf: a missing name is said");
                 check(!AppTests.Do(program, view, "open_file", "path", @"\\server\share\a.pdf").Ok, "pdf: no network addresses from a request");
                 var said = AppTests.Do(program, view, "open_file", "path", "contratto");
