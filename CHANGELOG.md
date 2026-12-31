@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.12.0
+
+- Lucy ha programmi suoi: foglio, documento, browser, file, foto e video, PDF. Si aprono accanto a lei e li usa direttamente, senza cercare pulsanti sullo schermo. Li trovi anche nel menu, in **Programmi di Lucy**.
+- Le frasi più comuni funzionano senza modelli: «crea una tabella», «scrivi una lettera», «apri il pdf contratto», «sfoglia le foto», «quanto occupano i video?». Con il programma davanti bastano frasi brevi, come «fai il totale» o «vai a pagina 3».
+- I conti li fa il programma e Lucy riceve solo il risultato. Una tabella del foglio entra nel documento senza esportarla: «inserisci la tabella spese».
+- Documenti e fogli si salvano da soli e si riaprono per nome. «Annulla» torna indietro di un passo.
+- Osserva non modifica niente. In Guidami Lucy chiede prima di scrivere o spostare qualcosa fuori dai suoi programmi. Lucy non cancella file: il Cestino si usa solo a mano.
+- «Apri» seguito da una foto, un video, un PDF o una cartella usa i programmi di Lucy. Se nomini Excel, Word o Chrome usa quelli.
+- Ogni programma si carica solo quando lo apri e libera la memoria quando lo chiudi. Il browser usa WebView2, già presente in Windows 11.
+
 ## 1.11.0
 
 - Lucy capisce la voce con un modello suo, NVIDIA Parakeet v3, al posto della dettatura di Windows. Gira tutto sul PC, conosce 25 lingue europee e non richiede componenti di Windows. Lo scarica alla prima apertura (670 MB); finché manca resta la dettatura di Windows.

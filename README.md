@@ -36,6 +36,10 @@ The installer includes MiniLM. Lucy stays in the Start menu and is removed from 
 | Memory | “What did the error say?” · “What did I do in the last 10 minutes?” · “Go back to the previous window” |
 | Why did Lucy do that? | “Why did you do that?” · “Why did you click Save?” · “What did you just do?” |
 | Suggestions | Tray → **Suggerimenti / Suggestions** · “Turn on download suggestions” · “Don't ask me again” · “Stop suggestions” |
+| Lucy’s own programs | Menu → **Lucy’s programs** · “Open the spreadsheet” · “Open the document” · “Open my files” · “Open your browser” |
+| Tables | “Create a table with the household expenses” · “Add a row” · “Do the total” |
+| Documents | “Write a letter to the landlord about the broken boiler” · “Make the title bold” · “Insert the expenses table” |
+| Photos, videos and PDFs | “Browse my photos” · “Next photo” · “Open the pdf contract” · “Go to page 3” · “Summarize” |
 | Files | “Find the file invoice” · “Open the second one” · “Move invoice.pdf to Documents” · “Rename it to Report 2025” · “Undo that” |
 | Terminal (off by default) | Tray → Mode → **Comandi del terminale / Terminal commands** · “Run the command Get-Date” → “Yes” |
 | Long-term memory | “Remember that my wife is called Anna” · “What do you know about me?” · “What's my wife's name?” · “Forget number 2” · Tray → **What I remember…** |
