@@ -121,7 +121,7 @@ namespace LucyAI.Apps.Explorer
             foreach (var button in new[] { folder, copy, cut, paste, rename, bin, undo }) tools.Children.Add(button);
 
             var view = new GridView { AllowsColumnReorder = false };
-            view.Columns.Add(Column(Lang.T("Nome", "Name"), FileList.ByName, 270, NameCell));
+            view.Columns.Add(Column(Lang.T("Nome", "Name"), FileList.ByName, 236, NameCell));
             view.Columns.Add(Column(Lang.T("Modificato", "Modified"), FileList.ByDate, 125, "<TextBlock Text='{Binding DateText}' Foreground='#B8C5E0'/>"));
             view.Columns.Add(Column(Lang.T("Tipo", "Type"), FileList.ByKind, 100, "<TextBlock Text='{Binding KindText}' Foreground='#B8C5E0'/>"));
             view.Columns.Add(Column(Lang.T("Dimensione", "Size"), FileList.BySize, 90, "<TextBlock Text='{Binding SizeText}' Foreground='#B8C5E0' HorizontalAlignment='Right'/>"));
@@ -543,7 +543,7 @@ namespace LucyAI.Apps.Explorer
             var chosen = Chosen();
             bool drive = false;
             foreach (FileItem item in list.SelectedItems) drive |= item.Drive;
-            bool movable = chosen.Count > 0 && !busy && !drive && !chosen.Exists(Main);
+            bool movable = chosen.Count > 0 && !busy && !drive && !chosen.Exists(MainFolder);
             back.IsEnabled = trail.CanBack || searched.Length > 0;
             forward.IsEnabled = trail.CanForward;
             up.IsEnabled = Here.Length > 0;
@@ -555,7 +555,7 @@ namespace LucyAI.Apps.Explorer
         }
 
         // Documents, Desktop… and the profile stay where they are.
-        private static bool Main(string path)
+        private static bool MainFolder(string path)
         {
             return FileSafety.IsRoot(path, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Folders.Roots());
         }
@@ -697,7 +697,7 @@ namespace LucyAI.Apps.Explorer
             }
             catch (ExternalException) { }
             if (paths.Count == 0) { Tell(Lang.T("Non ci sono file copiati.", "No files have been copied."), true, null); return; }
-            if (move && paths.Exists(Main)) { Tell(Lang.T("Le cartelle principali restano dove sono.", "The main folders stay where they are."), true, null); return; }
+            if (move && paths.Exists(MainFolder)) { Tell(Lang.T("Le cartelle principali restano dove sono.", "The main folders stay where they are."), true, null); return; }
             Put(paths, Here, move, delegate(string error) { if (error == null && move) try { Clipboard.Clear(); } catch (ExternalException) { } });
         }
 

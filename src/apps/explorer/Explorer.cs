@@ -214,7 +214,7 @@ namespace LucyAI.Apps.Explorer
         {
             switch (kind)
             {
-                case "folder": return "\uE8B7";
+                case "folder": return "\uE8D5";
                 case "drive": return "\uEDA2";
                 case "image": return "\uEB9F";
                 case "pdf": return "\uEA90";
