@@ -8,6 +8,15 @@ PAGES = {
  'scuro': (CSS + 'body{background:#202020;color:#9a9a9a;font-size:11px}', [('', 'Posta in arrivo (12)'), ('', 'Marta Bianchi · Preventivo per la cucina · 14:32'), ('', 'Ciao, ti mando il preventivo aggiornato con lo sconto del 10%.'), ('', 'Comune di Rimini · Avviso di pagamento · ieri'), ('', 'La scadenza è fissata al 31/01/2027, importo € 148,50.'), ('', 'Segna come già letto'), ('', 'Sposta nel cestino')]),
  'tabella': (CSS + 'body{background:#fff}span{display:inline-block;width:130px}', [('', 'Mese|Entrate|Uscite|Saldo'), ('', 'Gennaio|2.450,00|1.980,35|469,65'), ('', 'Febbraio|2.450,00|2.105,10|344,90'), ('', 'Marzo|2.610,00|1.875,80|734,20'), ('', 'Totale|7.510,00|5.961,25|1.548,75')]),
 }
+# Written after the first comparison, for the second one.
+FRESH = {
+ 'accesso': (CSS + 'body{background:#fff}.p{color:#fff;background:#0067c0;display:inline-block;padding:6px 22px;margin:8px 14px}.g{color:#767676}', [('', 'Accedi al tuo account'), ('g', 'Indirizzo e-mail o numero di telefono'), ('', 'Password errata. Ti restano 2 tentativi.'), ('g', 'Hai dimenticato la password?'), ('p', 'Avanti'), ('', 'Non hai un account? Creane uno!'), ('g', 'Informativa sulla privacy'), ('g', 'Condizioni d’uso')]),
+ 'articolo': (CSS + 'body{background:#fff;font-family:Georgia,serif;font-size:15px}.t{font-size:26px}', [('t', 'La città che cambia più in fretta'), ('', 'Perché nei piccoli comuni si torna ad aprire botteghe,'), ('', 'e quanto c’è ancora da fare per chi resta.'), ('', 'Nel 2026 le nuove attività sono state 1.284, il 7,5% in più.'), ('', '«Non è solo nostalgia», spiega la titolare del forno.'), ('', 'Così, giù al porto, si è deciso di riaprire anche il mercato.')]),
+ 'fattura': (CSS + 'body{background:#fff;font-family:Arial;font-size:11px}span{display:inline-block;width:190px}', [('', 'Fattura n. 2026/0417'), ('', 'Descrizione|Quantità|Prezzo'), ('', 'Carta A4, 80 g/m²|12|€ 4,90'), ('', 'Cartuccia nera|3|€ 27,35'), ('', 'Imponibile|€ 140,85'), ('', 'IVA 22%|€ 30,99'), ('', 'IBAN IT60X0542811101000000123456')]),
+ 'english': (CSS + 'body{background:#1e1e1e;color:#d4d4d4;font-family:Consolas,monospace;font-size:12px}', [('', 'Your changes have been saved.'), ('', 'Update failed: not enough disk space (3.2 GB needed)'), ('', 'Restart now'), ('', 'Remind me tomorrow'), ('', 'for (int i = 0; i < rows.Length; i++)'), ('', 'Last synced 5 minutes ago')]),
+}
+import os
+if os.environ.get('FRESH'): PAGES = FRESH
 def lines(name): return [p for _, t in PAGES[name][1] for p in t.split('|')]
 def page(name):
     css, rows = PAGES[name]
