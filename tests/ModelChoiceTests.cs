@@ -19,7 +19,9 @@ namespace LucyAI
         internal static void Run(Action<bool, string> check)
         {
             check(Words(0, 0) == "qwen3.5-2b" && Words(3.9, 0) == "qwen3.5-2b", "models: little or unknown memory, the lightest");
-            check(Words(7.9, 0) == "gemma-4-e2b" && Words(7.9, 1.95) == "gemma-4-e2b" && Words(15.8, 7.8) == "gemma-4-e2b", "models: 8 GB of memory");
+            check(Words(7.9, 0) == "gemma-4-e2b" && Words(7.9, 1.95) == "gemma-4-e2b" , "models: 8 GB of memory");
+            check(Words(15.8, 0) == "gemma-4-e4b" && Words(7.9, 5.9) == "gemma-4-e4b" && Words(15.8, 7.8) == "gemma-4-e4b", "models: 16 GB of memory, or a 6 to 8 GB card");
+            check(ModelChoice.Best(ModelChoice.Words, new Hardware { Cores = 2, RamGb = 15.8 }).Alias == "gemma-4-e2b", "models: 16 GB but two cores");
             check(Words(31.8, 11.8) == "gemma-4-12b" && Words(3.9, 11.8) != "gemma-4-12b", "models: a 12 GB card");
             foreach (var table in new[] { ModelChoice.Steps, ModelChoice.Words })
             {

@@ -40,7 +40,14 @@ namespace LucyAI
                 check(Engine.Pending(root, "llm.json"), "engine: never compared");
                 check(Engine.Tune(root, "llm.json", CancellationToken.None) == false && local.Load().Gpu == false && !local.Gpu, "engine: a build without graphics support stays on the processor");
                 check(!Engine.Pending(root, "llm.json") && LocalModel.Arguments(local.Load()).Contains("--device none"), "engine: compared once");
-                check(Engine.Save(file, true, "x") && local.Load().Gpu == true && local.Gpu && Engine.Pending(root, "llm.json") && !LocalModel.Arguments(local.Load()).Contains("--device"), "engine: another card, another test");
+                check(Engine.Save(file, true, "x") && local.Load().Gpu == true && local.Gpu && Engine.Pending(root, "llm.json") && LocalModel.Arguments(local.Load()).Contains("--fit-target ") && !LocalModel.Arguments(local.Load()).Contains("--device"), "engine: another card, another test");
+                string steps = Path.Combine(root, "models", NativeDecision.ConfigName);
+                File.WriteAllText(steps, File.ReadAllText(file).Replace("8099", "8098").Replace("\"ctx\"", "\"kind\":\"decision\",\"ctx\""));
+                check(Engine.OnCard(root) != null && Engine.OnCard(root).Decision, "engine: the decision model is on the card");
+                check(Engine.Distrust(steps) && Engine.OnCard(root) == null, "engine: and off it after a crash");
+                File.Delete(steps);
+                var tight = new LocalModelConfig { Gguf = "m", Gpu = true, SmallCard = true, Reserve = 1300 };
+                check(LocalModel.Arguments(tight).Contains("--fit-target 1812"), "engine: room for the decision model");
                 check(Engine.Distrust(file) && local.Load().Gpu == false && File.ReadAllText(file).Contains("\"tuned\":\"x\"") && local.Load().Model == "m", "engine: back to the processor after a crash");
                 check(Directory.GetFiles(Path.GetDirectoryName(file)).Length == 2, "engine: no temporary files left");
                 check(!Engine.Save(Path.Combine(root, "models", "none.json"), true, null) && !Engine.Pending(root, "none.json"), "engine: nothing installed");

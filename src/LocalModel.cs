@@ -33,6 +33,9 @@ namespace LucyAI
         internal const int DefaultCache = 512, MaxCache = 8192, MaxDrafts = 8;
         internal LocalModelConfig Copy() { return (LocalModelConfig)MemberwiseClone(); }
         internal bool SmallCard; // Less than 4 GB of its own.
+        internal int Reserve; // MB of the card to leave for the decision model, when it is not there yet.
+        // What the card keeps free. llama.cpp's own margin, 1 GB, is half of a 2 GB card.
+        internal int Margin { get { return (SmallCard ? 512 : 1024) + Reserve; } }
         internal bool? Gpu; // 1.13: what Engine measured on this PC. Null: a file written by hand or before 1.13, left to llama.cpp.
     }
 
@@ -160,7 +163,8 @@ namespace LucyAI
             config.Decision = values.TryGetValue("kind", out kind) && kind == "decision";
             string gpu;
             if (values.TryGetValue("gpu", out gpu) && (gpu == "true" || gpu == "false")) config.Gpu = gpu == "true";
-            if (config.Gpu == true && config.Mmproj != null) config.SmallCard = Hardware.Current.Best == null || Hardware.Current.Best.DedicatedGb < 3.6;
+            var card = Hardware.Current.Best;
+            config.SmallCard = card != null && !card.Integrated && card.DedicatedGb < 3.6;
             return config;
         }
 
@@ -215,6 +219,7 @@ namespace LucyAI
             }
             // With a GPU llama.cpp moves there as many layers as its free memory holds (--fit, on by default).
             if (config.Gpu == false) parts.Add("--device none");
+            else if (config.Gpu == true) parts.Add("--fit-target " + config.Margin.ToString(CultureInfo.InvariantCulture));
             if (config.Model != null) { parts.Add("-a"); parts.Add(config.Model); }
             if (config.Mmproj != null) { parts.Add("--mmproj"); parts.Add("\"" + config.Mmproj + "\""); }
             if (config.Mmproj != null && config.Gpu == true && config.SmallCard) parts.Add("--no-mmproj-offload"); // The card's memory goes to the model.
@@ -236,6 +241,12 @@ namespace LucyAI
             if (config == null || !File.Exists(config.Server) || !File.Exists(config.Gguf)) return false;
             if (config.Mmproj != null && !File.Exists(config.Mmproj)) config.Mmproj = null;
             if (config.Draft != null && !File.Exists(config.Draft)) { config.Draft = null; config.Drafts = 0; }
+            // Two models on one card: the memory is measured when a server starts, so the first to come must not take it all.
+            if (config.Gpu == true && name != NativeDecision.ConfigName)
+            {
+                var steps = Engine.OnCard(root);
+                if (steps != null && !PortOpen(steps.Port)) config.Reserve = Engine.Room(steps);
+            }
             if (PortOpen(config.Port)) return true; // Already running (a previous Lucy, or the user's own server).
             if (DateTime.UtcNow - started < TimeSpan.FromSeconds(30)) return false; // Crashed just now: do not loop.
             started = DateTime.UtcNow;

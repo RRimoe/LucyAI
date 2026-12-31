@@ -248,6 +248,8 @@ namespace LucyAI
             finally { if (File.Exists(tmp)) File.Delete(tmp); }
             progress(99);
             Engine.Tune(root, name, token);
+            // The decision model just moved to the card, or left it: the writing model has another amount of room.
+            if (kind != null && Engine.Pending(root, "llm.json")) Engine.Tune(root, "llm.json", token);
             progress(100);
         }
 
