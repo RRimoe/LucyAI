@@ -9,12 +9,14 @@ La famiglia Gemma 4 di Google (licenza Apache-2.0), nelle versioni «QAT»: adde
 | PC | Modello | Scaricamento |
 | --- | --- | --- |
 | Meno di 6 GB di memoria | Qwen 3.5 2B, quello di prima | 1,3 GB |
-| Da 6 GB in su senza scheda grafica, o con scheda fino a 4 GB | Gemma 4 E2B | 2,6 GB |
-| Scheda da 6-8 GB | Gemma 4 E4B | 4,2 GB |
-| Scheda da 12 GB in su | Gemma 4 12B | 6,7 GB |
+| Da 6 GB in su senza scheda grafica, o con scheda fino a 8 GB | Gemma 4 E2B | 2,6 GB |
+| Scheda da 12 GB | Gemma 4 E4B | 4,2 GB |
+| Scheda da 16 GB in su | Gemma 4 12B | 6,7 GB |
 | 32 GB di memoria senza una scheda da 12 GB | Gemma 4 26B-A4B (non adottato, da riprendere) | 11,3 GB |
 
-Tutti i Gemma vogliono `--reasoning-budget 0`: senza, E4B «pensa» prima di scrivere una mail anche quando gli si dice di no ([segnalazione 36252](https://github.com/ggml-org/llama.cpp/issues/36252)), e una mail è passata in media da 8 a 43 secondi (macchine diverse). Indirizzi, dimensioni e SHA-256: `tests/writing/pin.py`.
+Sulla scheda deve stare anche il modello che sceglie i passi: per questo i limiti sono più alti di quelli del solo modello che scrive. La tabella completa è in [MODELS.md](MODELS.md).
+
+Tutti i Gemma vogliono `--reasoning-budget 0`: senza, E4B «pensa» prima di scrivere una mail anche quando gli si dice di no ([segnalazione 36252](https://github.com/ggml-org/llama.cpp/issues/36252)), e una mail è passata in media da 8 a 43 secondi (macchine diverse). Indirizzi, dimensioni e SHA-256: `src/ModelChoice.cs`.
 
 ## Misurato qui
 
