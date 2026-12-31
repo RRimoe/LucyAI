@@ -119,6 +119,47 @@ def grouped(name, requests, exe, model, flags):
         drift = max(abs(x[1][k] - y[1][k]) for x, y in zip(apart, joined) for k in x[1])
         print(f"RESULT grouped | {name} | apart {a:.1f}s | together {b:.1f}s | same {sum(x[0] == y[0] for x, y in zip(apart, joined))}/{len(apart)}, drift {drift:.3f}", flush=True)
 
+def newest():
+    token = {"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"]}
+    new = json.loads(get("https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=10", headers=token))
+    new = next(r for r in new if any(a["name"].endswith("bin-win-cpu-x64.zip") for a in r["assets"]))
+    for a in new["assets"]:
+        if "-win-" in a["name"]: print("asset", a["name"], a["size"], a.get("digest"))
+    return new["tag_name"]
+
+def mixed():
+    """Lucy's own requests with the four instruction texts in turns, as in a working day."""
+    tests, models = os.path.join("bin", "Tests.exe"), os.path.join(ROOT, "models", "llm")
+    qwen, old = fetch(QWEN, models), build(OLD, "cpu-x64")
+    url = f"http://127.0.0.1:{PROXY}/v1"
+    threading.Thread(target=socketserver.ThreadingTCPServer(("127.0.0.1", PROXY), Proxy).serve_forever, daemon=True).start()
+    a = record([tests, "--plans", url, "9", "0", "unseen.jsonl"], old, qwen, ["--no-webui"])
+    b = record([tests, "--plans", url, "25", "0", "plans.jsonl"], old, qwen, ["--no-webui"])
+    c = record([tests, "--mails", url], old, qwen, ["--no-webui"])[:8]
+    out = []
+    while a or b or c:
+        for part in (a, c, b):
+            if part: out.append(part.pop(0))
+    print("recorded", len(out), flush=True)
+    return old, qwen, models, out
+
+def second(which):
+    print("cpu", os.environ.get("PROCESSOR_IDENTIFIER"), psutil.cpu_count(False), psutil.cpu_count(), flush=True)
+    new = newest(); old, qwen, models, out = mixed(); cur = build(new, "cpu-x64"); ui = ["--no-webui"]
+    if which == "cache":
+        for name, flags in [("default", []), ("cram 0", ["-cram", "0"]), ("cram 256", ["-cram", "256"]), ("cram 512", ["-cram", "512"]),
+                            ("cram 512, 4 checkpoints", ["-cram", "512", "-ctxcp", "4"]), ("default again", [])]:
+            replay("b12939 " + name, out, old, qwen, ui + flags, "chat")
+    else:
+        repo = "https://huggingface.co/unsloth/gemma-4-E2B-it-qat-GGUF/resolve/main/"
+        gemma = fetch(repo + "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf", models)
+        try: draft = fetch(repo + "mtp-gemma-4-E2B-it.gguf", models)
+        except Exception: draft = fetch(repo + "MTP/mtp-gemma-4-E2B-it.gguf", models)
+        spec = lambda n: ["-md", draft, "--spec-type", "draft-mtp", "--spec-draft-n-max", str(n)]
+        for name, exe, flags in [("b12939", old, []), (new, cur, []), (new + " mtp 1", cur, spec(1)), (new + " mtp 2", cur, spec(2)), (new + " mtp 3", cur, spec(3)),
+                                 (new + " cram 512", cur, ["-cram", "512"]), ("b12939 again", old, [])]:
+            replay("gemma " + name, out, exe, gemma, ui + flags, "chat")
+
 def main():
     print("cpu", os.environ.get("PROCESSOR_IDENTIFIER"), psutil.cpu_count(False), psutil.cpu_count(), flush=True)
     token = {"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"]}
@@ -165,4 +206,5 @@ def main():
 def get_raw(exe, model, flags, request):
     with Server(exe, model, flags): return get(f"http://127.0.0.1:{PORT}{request[0]}", request[1]).decode()[:1500]
 
-main()
+if len(sys.argv) > 3: second(sys.argv[3])
+else: main()
