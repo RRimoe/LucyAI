@@ -30,6 +30,7 @@ namespace LucyAI.Apps.Browser
         private readonly WrapPanel marksBar = new WrapPanel { Height = 34, ClipToBounds = true };
         private readonly Border notice = new Border { Background = MiniUi.Panel, BorderBrush = MiniUi.Mint, BorderThickness = new Thickness(0, 1, 0, 1), Visibility = Visibility.Collapsed };
         private readonly TextBox address;
+        private readonly TextBlock prompt = MiniUi.Text(Lang.T("Cerca o scrivi un indirizzo", "Search or type an address"), 13, MiniUi.Muted);
         private readonly Button back, forward, reload, star, more;
         private readonly Popup hints = new Popup { StaysOpen = false, Placement = PlacementMode.Bottom, AllowsTransparency = false };
         private readonly ListBox hintList = new ListBox { Background = MiniUi.Dark, Foreground = MiniUi.White, BorderBrush = MiniUi.Line, MaxHeight = 280 };
@@ -65,7 +66,10 @@ namespace LucyAI.Apps.Browser
             address = MiniUi.Box(Lang.T("Indirizzo o ricerca", "Address or search"), Double.NaN);
             foreach (var button in new[] { back, forward, reload }) bar.Children.Add(button);
             foreach (var button in new[] { more, star }) { DockPanel.SetDock(button, Dock.Right); bar.Children.Add(button); }
-            bar.Children.Add(address);
+            var field = new Grid();
+            field.Children.Add(address);
+            field.Children.Add(prompt);
+            bar.Children.Add(field);
             Place(bar, 1);
             Place(marksBar, 2);
             marksBar.Background = MiniUi.Panel;
@@ -76,7 +80,10 @@ namespace LucyAI.Apps.Browser
             hints.PlacementTarget = address;
             hints.Child = hintList;
             address.GotKeyboardFocus += delegate { address.Dispatcher.BeginInvoke(new Action(address.SelectAll)); };
-            address.TextChanged += delegate { if (address.IsKeyboardFocused) { typing = true; Suggest(); } };
+            prompt.IsHitTestVisible = false;
+            prompt.Margin = new Thickness(14, 0, 14, 0);
+            prompt.TextWrapping = TextWrapping.NoWrap;
+            address.TextChanged += delegate { prompt.Visibility = address.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; if (address.IsKeyboardFocused) { typing = true; Suggest(); } };
             address.LostKeyboardFocus += delegate { if (!hints.IsKeyboardFocusWithin) { typing = false; ShowAddress(); } };
             address.PreviewKeyDown += AddressKey;
             hintList.PreviewMouseLeftButtonUp += delegate { Pick(hintList.SelectedItem as ListBoxItem); };

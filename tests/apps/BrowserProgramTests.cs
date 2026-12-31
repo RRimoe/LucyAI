@@ -113,7 +113,7 @@ setTimeout(function () { document.title = 'Posta in arrivo (2) - prova@example.c
 <script>JSON.stringify = function () { return 'x'; }; Array.prototype.slice = function () { return []; };</script>
 <form method=post action=/sent><label>Nome <input id=nome value=vecchio></label><label>Paese <select id=paese><option>Italia<option>Francia</select></label>
 <input type=password placeholder=Password><input placeholder=""Numero carta""><button>Va bene</button></form>
-<form action=/found><input name=q placeholder=Cerca></form><a href=/due target=_blank>Pagina due</a> <button onclick=""document.title='premuto'"">Premi qui</button>
+<form action=/found><input name=q placeholder=Cerca></form><a href=/due target=_blank>Pagina due</a> <a href=/file>Scarica il listino</a> <button onclick=""document.title='premuto'"">Premi qui</button>
 <button id=z onclick=""document.title='coperto'"" style=""position:fixed;bottom:0;left:0"">Coperto</button><div style=""position:fixed;bottom:0;left:0;width:200px;height:80px;background:#ccc"">Cookie</div>
 <div style=height:3000px></div><button onclick=""document.title='lontano'"">In fondo</button>";
 
@@ -143,6 +143,7 @@ setTimeout(function () { document.title = 'Posta in arrivo (2) - prova@example.c
                             string page = path == "/mail" ? Mail : path == "/form" ? Form : "<!DOCTYPE html><meta charset=utf-8><title>" + (path == "/found" ? "Trovato " + c.Request.QueryString["q"] : path == "/due" ? "Pagina due" : path == "/sent" ? "Inviato" : "Altro") + "</title>ok";
                             byte[] data = Encoding.UTF8.GetBytes(page);
                             c.Response.ContentType = "text/html; charset=utf-8";
+                            if (path == "/file") { c.Response.ContentType = "application/octet-stream"; c.Response.AddHeader("Content-Disposition", "attachment; filename=listino.bin"); }
                             c.Response.OutputStream.Write(data, 0, data.Length);
                             c.Response.Close();
                         }
@@ -224,13 +225,34 @@ setTimeout(function () { document.title = 'Posta in arrivo (2) - prova@example.c
                 wait(() => pane.Tabs.Count == count + 1 && title("Pagina due"), 10, "becomes a tab");
 
                 // Zoomed pages: the press still lands on the button.
-                run("switch_tab", new object[] { "name", "form" });
+                run("switch_tab", new object[] { "name", "Modulo" });
                 run("reload", new object[0]);
                 wait(() => title("Modulo"), 10, "the form, loaded again");
                 Zoom(pane, 1.5);
                 AppTests.Pump(500);
                 check(run("press", new object[] { "id", "Premi qui" }).Ok, "browser: a button on a zoomed page");
                 wait(() => title("premuto"), 5, "was pressed in the right place");
+
+                // A download is told in the chat and never opened.
+                string folder = Path.Combine(BrowserEngine.Folder, "files");
+                Directory.CreateDirectory(folder);
+                Downloads(pane, folder);
+                check(run("press", new object[] { "id", "Scarica il listino" }).Ok, "browser: a link that downloads");
+                wait(() => host.Said.Any(x => x.Contains("listino.bin")) && File.Exists(Path.Combine(folder, "listino.bin")), 15, "the file arrives and Lucy says so");
+                check(host.Opened.Count == 0, "browser: she does not open it");
+
+                // The keys work also while the page has the cursor.
+                window.Activate();
+                Focus(pane);
+                AppTests.Pump(500);
+                int before = pane.Tabs.Count;
+                System.Windows.Forms.SendKeys.SendWait("^t");
+                wait(() => pane.Tabs.Count == before + 1 && pane.Active.Url.Length == 0, 5, "Ctrl + T from inside the page");
+                System.Windows.Forms.SendKeys.SendWait("^w");
+                wait(() => pane.Tabs.Count == before, 5, "Ctrl + W");
+                run("switch_tab", new object[] { "name", "Modulo" });
+                run("reload", new object[0]);
+                wait(() => title("Modulo"), 10, "the form is in front");
 
                 check(run("add_bookmark", new object[0]).Ok && pane.Store.Marks.Count == 2, "browser: already a bookmark");
                 check(!run("go_to", new object[] { "place", "zanzibarnet inesistente" }).Say.Contains("Siamo su"), "browser: an unknown name becomes a search");
@@ -248,6 +270,10 @@ setTimeout(function () { document.title = 'Posta in arrivo (2) - prova@example.c
                 pane.Select(asleep, true);
                 wait(() => asleep.Live && !asleep.Loading, 15, "a tab put aside comes back");
 
+                pane.Wipe();
+                wait(() => pane.Noticed && pane.Store.Recent.Count <= 1, 20, "browsing data is cleared");
+                check(pane.Store.Marks.Count == 2, "browser: bookmarks stay");
+
                 var saved = MiniJson.Write(pane.Save());
                 check(saved.Contains("/mail") && !saved.Contains("ferie"), "browser: tabs are remembered, what was written is not");
             }
@@ -262,6 +288,16 @@ setTimeout(function () { document.title = 'Posta in arrivo (2) - prova@example.c
         {
             foreach (var view in ((Grid)pane.Body).Children.OfType<Grid>().SelectMany(g => g.Children.OfType<Microsoft.Web.WebView2.Wpf.WebView2>()))
                 if (view.CoreWebView2 == pane.Active.Core) view.ZoomFactor = factor;
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void Downloads(BrowserPane pane, string folder) { pane.Active.Core.Profile.DefaultDownloadFolderPath = folder; }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void Focus(BrowserPane pane)
+        {
+            foreach (var view in ((Grid)pane.Body).Children.OfType<Grid>().SelectMany(g => g.Children.OfType<Microsoft.Web.WebView2.Wpf.WebView2>()))
+                if (view.CoreWebView2 == pane.Active.Core) view.Focus();
         }
 
         private static Process[] Engines() { return Process.GetProcessesByName("msedgewebview2"); }
