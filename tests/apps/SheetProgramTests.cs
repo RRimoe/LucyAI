@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Windows;
+using System.Windows.Input;
 using LucyAI.Apps.Sheet;
 
 namespace LucyAI
@@ -20,7 +22,7 @@ namespace LucyAI
             // Lucy calls the programs from her message loop: work done aside comes back to this thread.
             var before = System.Threading.SynchronizationContext.Current;
             System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
-            try { Window(check, folder); }
+            try { Window(check, folder); Hand(check); }
             finally { System.Threading.SynchronizationContext.SetSynchronizationContext(before); Lang.English = english; Directory.Delete(folder, true); }
         }
 
@@ -76,6 +78,55 @@ namespace LucyAI
                 check(Directory.GetFiles(folder).Length == 1, "sheet: no temporary files left behind");
             }
             finally { view.Dispose(); }
+        }
+
+        // Correcting by hand, with the keys a person uses.
+        private static void Hand(Action<bool, string> check)
+        {
+            var view = (SheetView)MiniApps.Find("sheet").Create(new FakeHost());
+            var window = new Window { Content = view.Body, Width = 800, Height = 600, Topmost = true };
+            try
+            {
+                window.Show();
+                window.Activate();
+                view.Sample();
+                AppTests.Pump(300);
+                var grid = view.Cells;
+                var page = view.Book.Page;
+                Action<UIElement, Key> press = (on, key) =>
+                {
+                    var e = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(on), 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+                    on.RaiseEvent(e);
+                    if (!e.Handled) on.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(on), 0, key) { RoutedEvent = Keyboard.KeyDownEvent });
+                    AppTests.Pump(30);
+                };
+                Action<string> type = text => { grid.Screen.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, new TextComposition(InputManager.Current, grid.Screen, text)) { RoutedEvent = TextCompositionManager.TextInputEvent }); AppTests.Pump(30); };
+                grid.Go(2, 4);
+                type("8");
+                check(grid.Editor.IsVisible && grid.Editor.Text == "8", "sheet: typing opens the cell");
+                grid.Editor.Text = "800";
+                press(grid.Editor, Key.Enter);
+                check(!grid.Editor.IsVisible && (double)page.At(2, 4).Value == 800 && page.At(2, 4).Style.Format.Symbol == "€", "sheet: Enter writes it, with the look it had");
+                check(grid.Area.Top == 3 && grid.Area.Left == 4, "sheet: and goes to the cell below");
+                press(grid.Screen, Key.Left);
+                press(grid.Screen, Key.F2);
+                string shown = grid.Editor.Text;
+                press(grid.Editor, Key.Escape);
+                check(shown.Length > 0 && !grid.Editor.IsVisible && view.Book.Typed(page, 3, 3) == shown, "sheet: Esc changes nothing");
+                type("=");
+                grid.Editor.Text = "=SOMMA(";
+                press(grid.Editor, Key.Enter);
+                check(grid.Editor.IsVisible && grid.Editor.Text == "=SOMMA(", "sheet: a formula left half way stays open to be corrected");
+                press(grid.Editor, Key.Escape);
+                press(grid.Screen, Key.Delete);
+                check(view.Book.Show(page, 3, 3) == "", "sheet: Delete empties the cell");
+                view.Book.Undo();
+                check(view.Book.Show(page, 3, 3) != "", "sheet: and undo brings it back");
+                for (int i = 0; i < 40; i++) grid.Go(grid.Area.Top + 1, 3);
+                AppTests.Pump(60);
+                check(grid.Area.Top == 43, "sheet: the cells scroll with the selection");
+            }
+            finally { window.Close(); view.Dispose(); }
         }
     }
 }

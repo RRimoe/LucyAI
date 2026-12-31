@@ -86,6 +86,7 @@ namespace LucyAI.Apps.Sheet
         internal override FrameworkElement Body { get { return body; } }
         internal override string Title { get { return title; } }
         internal SheetBook Book { get { return work.Book; } }
+        internal SheetGrid Cells { get { return grid; } }
 
         // --- the document ----------------------------------------------------------------------------
 

@@ -81,6 +81,9 @@ namespace LucyAI.Apps.Sheet
             Tell();
         }
 
+        internal UIElement Screen { get { return surface; } } // for the tests
+        internal TextBox Editor { get { return editor; } }
+
         internal void Home() { down.Value = across.Value = 1; }
 
         private void Measure()
