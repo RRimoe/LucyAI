@@ -105,18 +105,20 @@ namespace LucyAI
                 var server = new NativeBrain.Server { Model = NativeDecision.Adapted, Url = new Uri(fake.Server.Url, "/v1/systemone") };
                 return NativeDecision.Ask(server, "s", "q", options, token, out error, programs) != null;
             };
-            using (var fake = new Fake(yes, ok, yes, ok, yes))
-                check(ask(fake, false, CancellationToken.None) && ask(fake, true, CancellationToken.None) && ask(fake, false, CancellationToken.None) && story(fake) == "?1?0?", "the adapter is on only for a question about Lucy's programs: " + story(fake));
-            using (var fake = new Fake(ok, "#500{}", ok, yes))
-                check(!ask(fake, true, CancellationToken.None) && ask(fake, false, CancellationToken.None) && story(fake) == "1?0?", "an error switches it off: " + story(fake));
-            using (var fake = new Fake(ok, "hang", ok, yes))
+            using (var fake = new Fake(ok, yes, ok, yes, ok, ok, yes))
+                check(ask(fake, false, CancellationToken.None) && ask(fake, true, CancellationToken.None) && ask(fake, false, CancellationToken.None) && story(fake) == "0?1?00?", "the adapter is on only for a question about Lucy's programs: " + story(fake));
+            using (var fake = new Fake(ok, "#500{}", ok, ok, yes))
+                check(!ask(fake, true, CancellationToken.None) && ask(fake, false, CancellationToken.None) && story(fake) == "1?00?", "an error switches it off: " + story(fake));
+            using (var fake = new Fake(ok, "hang", ok, ok, yes))
             using (var stop = new CancellationTokenSource(700))
-                check(!ask(fake, true, stop.Token) && ask(fake, false, CancellationToken.None) && story(fake) == "1?0?", "so does a cancel: " + story(fake));
-            using (var fake = new Fake(ok, yes, ok, yes, ok, yes, ok, yes))
+                check(!ask(fake, true, stop.Token) && ask(fake, false, CancellationToken.None) && story(fake).EndsWith("0?", StringComparison.Ordinal), "so does a cancel: " + story(fake));
+            using (var fake = new Fake(ok, yes, ok, ok, yes, ok, yes, ok, ok, yes))
             {
                 System.Threading.Tasks.Task.WaitAll(Enumerable.Range(0, 4).Select(i => System.Threading.Tasks.Task.Run(() => ask(fake, i % 2 == 0, CancellationToken.None))).ToArray());
-                check(story(fake).Replace("1?0", "").Replace("?", "").Length == 0, "no other question gets in while it is on: " + story(fake));
+                check(story(fake).Replace("1?0", "").Replace("0?", "").Length == 0 && story(fake).Length == 10, "no other question gets in while it is on: " + story(fake));
             }
+            using (var fake = new Fake("#503{}", ok, yes))
+                check(ask(fake, false, CancellationToken.None) && story(fake) == "00?", "a server still loading is switched off before the first step: " + story(fake));
             using (var fake = new Fake(ok, yes, "#500{}", "#500{}", ok, yes))
                 check(ask(fake, true, CancellationToken.None) && !ask(fake, false, CancellationToken.None) && ask(fake, false, CancellationToken.None) && story(fake) == "1?000?", "no step is asked while it cannot be switched off: " + story(fake));
             using (var fake = new Fake("#400{}", yes, yes))

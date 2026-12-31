@@ -94,34 +94,25 @@ namespace LucyAI
                 new Dictionary<string, string> { { "yes", "it is starting" }, { "no", "it is not" } }, token, out error) != null;
         }
 
-        // 1.13: d3-lite has a small adapter trained on Italian phrases for Lucy's own programs. The server loads it switched off:
-        // it is on only for those questions, so the steps in other apps are chosen exactly as without it.
+        // 1.13: d3-lite has a small adapter trained on Italian phrases for Lucy's own programs. It is on only for those questions,
+        // so the steps in other apps are chosen exactly as without it. A server may start with it on: it is set before every question.
         internal const string Adapted = "d3-lite";
         private static readonly SemaphoreSlim Turn = new SemaphoreSlim(1, 1);
-        private static bool adapterOn, noAdapter; // Read and written only by whoever holds Turn.
+        private static bool noAdapter; // Read and written only by whoever holds Turn.
 
-        // Whether the server answered. Off must work even when the user has just cancelled, so it has its own time limit.
-        private static bool Scale(NativeBrain.Server server, bool on)
+        // Throws when the server is not ready, or when the adapter cannot be switched off.
+        private static void Scale(NativeBrain.Server server, bool on, CancellationToken token)
         {
-            if (on) adapterOn = true; // Before the call: when its answer is lost, the adapter may be on.
-            try
-            {
-                using (var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
-                    NativeBrain.Post(new Uri(server.Url, "/lora-adapters"), Encoding.UTF8.GetBytes("[{\"id\":0,\"scale\":" + (on ? "1" : "0") + "}]"), limit.Token);
-                adapterOn = on;
-            }
+            if (server.Model != Adapted || noAdapter) return;
+            try { NativeBrain.Post(new Uri(server.Url, "/lora-adapters"), Encoding.UTF8.GetBytes("[{\"id\":0,\"scale\":" + (on ? "1" : "0") + "}]"), token); }
             catch (WebException e)
             {
                 var answer = e.Response as HttpWebResponse;
-                if (answer != null)
-                {
-                    using (answer) if (on) noAdapter = (int)answer.StatusCode != 503; // 503: still loading, and the adapter starts off.
-                    if (on) adapterOn = false; // Refused: nothing was switched on. A refused "off" leaves it on, and no step is asked.
-                }
-                else if (e.Status == WebExceptionStatus.ConnectFailure) adapterOn = false; // No server: a new one starts with it off.
+                int status = answer == null ? 0 : (int)answer.StatusCode;
+                if (status >= 400 && status < 500 || status == 501) { answer.Close(); noAdapter = true; } // It has none: Lucy goes on without.
+                else if (on && status != 0 && status != 503) answer.Close(); // The same model without it.
+                else throw;
             }
-            catch (Exception) { }
-            return !adapterOn || on;
         }
 
         // The probability of every option, or null with error set. Waits while the server loads the weights.
@@ -132,21 +123,19 @@ namespace LucyAI
             error = "timeout";
             try { Turn.Wait(token); } // One question at a time: none for the steps while the adapter is on.
             catch (OperationCanceledException) { return null; }
-            try
-            {
-                if (adapterOn && !Scale(server, false)) { error = "server"; return null; }
-                if (programs && !noAdapter && server.Model == Adapted) Scale(server, true);
-                return Answer(server, state, question, options, token, out error);
-            }
+            try { return Answer(server, state, question, options, token, out error, programs); }
             finally
             {
-                if (adapterOn) Scale(server, false);
+                // Off at once, also after an error or a cancel. If this fails, the next question sets it before asking.
+                if (programs)
+                    try { using (var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5))) Scale(server, false, limit.Token); }
+                    catch (Exception) { }
                 Turn.Release();
             }
         }
 
         private static Dictionary<string, double> Answer(NativeBrain.Server server, string state, string question,
-                                                       Dictionary<string, string> options, CancellationToken token, out string error)
+                                                       Dictionary<string, string> options, CancellationToken token, out string error, bool programs)
         {
             error = "server";
             var criteria = new Dictionary<string, object>();
@@ -160,6 +149,7 @@ namespace LucyAI
                 if (token.IsCancellationRequested) { error = call.Log("timeout"); return null; }
                 try
                 {
+                    Scale(server, programs, token);
                     var answer = Read(NativeBrain.Post(server.Url, body, token), options);
                     error = call.Log(answer == null ? "invalid" : "ok");
                     return answer;
