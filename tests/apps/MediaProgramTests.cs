@@ -1,9 +1,11 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using LucyAI.Apps.Media;
 
 namespace LucyAI
@@ -18,8 +20,14 @@ namespace LucyAI
             // Not in the temporary folder: that is in AppData, where Lucy does not go.
             string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "lucy-media-test-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
+            var context = SynchronizationContext.Current;
+            // As in Lucy, where actions start on the desktop thread's queue and come back to it.
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             try { Shown(folder, check); }
-            finally { try { Directory.Delete(folder, true); } catch (IOException) { check(false, "media: every file is released"); } }
+            finally {
+                SynchronizationContext.SetSynchronizationContext(context);
+                try { Directory.Delete(folder, true); } catch (IOException) { check(false, "media: every file is released"); }
+            }
         }
 
         private static void Rules(Action<bool, string> check)

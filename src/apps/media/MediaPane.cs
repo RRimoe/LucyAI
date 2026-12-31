@@ -349,18 +349,22 @@ namespace LucyAI.Apps.Media
             return Math.Max(1920, (int)(Math.Max(SystemParameters.PrimaryScreenWidth, SystemParameters.PrimaryScreenHeight) * dpi));
         }
 
-        private async void Decode(string path, int mine, int longest)
+        // The result comes back through the window's own queue, whoever asked for the file.
+        private void Decode(string path, int mine, int longest)
         {
-            Picture result = null;
-            Exception error = null;
-            await decoding.WaitAsync(); // One at a time: holding down "next" must not decode ten photos together.
-            try
-            {
-                if (mine != ticket) return;
-                result = await Task.Run(() => Picture.Load(path, longest));
-            }
-            catch (Exception caught) { error = caught; } // Codecs throw almost anything on a damaged file.
-            finally { decoding.Release(); }
+            Task.Run(delegate {
+                Picture result = null;
+                Exception error = null;
+                decoding.Wait(); // One at a time: holding down "next" must not decode ten photos together.
+                try { if (mine == Volatile.Read(ref ticket)) result = Picture.Load(path, longest); }
+                catch (Exception caught) { error = caught; } // Codecs throw almost anything on a damaged file.
+                finally { decoding.Release(); }
+                if (result != null || error != null) Dispatcher.BeginInvoke(new Action(delegate { Decoded(path, mine, result, error); }));
+            });
+        }
+
+        private void Decoded(string path, int mine, Picture result, Exception error)
+        {
             if (mine != ticket || closed) return;
             if (error != null)
             {
