@@ -47,6 +47,8 @@ namespace LucyAI
             same(Clean("ora vai su gmail e scrivi una mail scrivendo che sarò in ferie fino al 4 gennaio"), "vai su gmail e scrivi una mail scrivendo che sarò in ferie fino al 4 gennaio");
             same(Clean("da chrome apri claude e vai nel progetto argos"), "apri Google Chrome e vai su claude e vai nel progetto argos");
             same(Clean("apri claude con chrome e vai nel progetto argos"), "apri Google Chrome e vai su claude e vai nel progetto argos");
+            same(Clean("ora da chrome vai su gmail"), "apri Google Chrome e vai su gmail");
+            same(Clean("ora da domani sono in ferie"), "ora da domani sono in ferie");
             same(Clean("da Excel apri il file spese"), "apri Excel e apri il file spese");
             same(Clean("ok, adesso apri Spotify"), "apri Spotify");
             same(Clean("puoi andare su YouTube?"), "andare su YouTube?");

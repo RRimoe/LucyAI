@@ -149,7 +149,16 @@ namespace LucyAI
             if (String.IsNullOrEmpty(text)) return text;
             string words = text.Trim();
             var lead = Start.Match(words);
-            if (lead.Success && ModelRoute.StartsWithAction(words.Substring(lead.Length))) words = words.Substring(lead.Length);
+            if (lead.Success)
+            {
+                string after = words.Substring(lead.Length);
+                if (ModelRoute.StartsWithAction(after)) words = after;
+                else if (From.IsMatch(after)) // "ora da Chrome vai su Gmail"
+                {
+                    string inner = Clean(after, find, browser);
+                    if (inner != after) return inner;
+                }
+            }
             words = Polite.Replace(words, "");
             var from = From.Match(words);
             if (from.Success)
