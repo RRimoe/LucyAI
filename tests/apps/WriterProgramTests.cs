@@ -28,8 +28,11 @@ namespace LucyAI
             bool english = Lang.English;
             string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "lucy-writer-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
+            // In Lucy every action starts from the window's own loop, which brings it back to this thread after a file is read.
+            var context = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
             try { Lang.English = false; Actions(check); Undo(check); Shared(check); Files(check, folder); }
-            finally { Lang.English = english; Directory.Delete(folder, true); }
+            finally { SynchronizationContext.SetSynchronizationContext(context); Lang.English = english; Directory.Delete(folder, true); }
         }
 
         private static void Actions(Action<bool, string> check)
