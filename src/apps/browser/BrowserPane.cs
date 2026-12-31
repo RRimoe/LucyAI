@@ -195,7 +195,7 @@ namespace LucyAI.Apps.Browser
             tabs.RemoveAt(at);
             tab.Dispose();
             if (tabs.Count == 0) tabs.Add(NewTab("", ""));
-            if (tab == active) Select(tabs[Math.Min(at, tabs.Count - 1)], true);
+            if (tab == active) Select(tabs.OrderByDescending(t => t.Used).First(), true); // Back to the one the user came from.
             else { Refresh(); OnChanged(); }
         }
 

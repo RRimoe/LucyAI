@@ -17,7 +17,7 @@ namespace LucyAI.Apps.Browser
     {
         internal string Url = "", Name = "";
         internal bool Loading, Closed;
-        internal DateTime Used = DateTime.UtcNow;   // When it was last in front.
+        internal DateTime Used = DateTime.MinValue;  // When it was last in front.
         internal BrowserView Seen;                  // What Lucy last read here; null after the page changes.
         internal event Action<BrowserTab> Changed;  // Name, address or loading.
         internal event Action<BrowserTab, string> Trouble;                              // A sentence for the user.
@@ -43,8 +43,8 @@ namespace LucyAI.Apps.Browser
 
         internal void Show(bool yes)
         {
+            if (shown || yes) Used = DateTime.UtcNow;
             shown = yes;
-            if (yes) Used = DateTime.UtcNow;
             if (view == null) return;
             view.Visibility = yes ? Visibility.Visible : Visibility.Collapsed;
             if (!Live) return;

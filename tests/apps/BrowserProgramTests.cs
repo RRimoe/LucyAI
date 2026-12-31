@@ -250,7 +250,7 @@ setTimeout(function () { document.title = 'Posta in arrivo (2) - prova@example.c
                 wait(() => pane.Tabs.Count == before + 1 && pane.Active.Url.Length == 0, 5, "Ctrl + T from inside the page");
                 System.Windows.Forms.SendKeys.SendWait("^w");
                 wait(() => pane.Tabs.Count == before, 5, "Ctrl + W");
-                run("switch_tab", new object[] { "name", "Modulo" });
+                check(pane.Active.Url == at + "form", "browser: closing a tab goes back to the one before");
                 run("reload", new object[0]);
                 wait(() => title("Modulo"), 10, "the form is in front");
 
