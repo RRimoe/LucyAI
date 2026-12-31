@@ -48,6 +48,7 @@ namespace LucyAI.Apps.Browser
         internal BrowserPane(IMiniHost host)
         {
             this.host = host;
+            Engine = host.SearchEngine;
             for (int i = 0; i < 5; i++) root.RowDefinitions.Add(new RowDefinition { Height = i == 4 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
 
             var top = new DockPanel { Background = MiniUi.Dark };
