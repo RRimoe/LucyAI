@@ -592,7 +592,7 @@ namespace LucyAI
             {
                 overlay.Audio(message);
                 if (message == "listening")
-                    overlay.Message(Lang.T("MICROFONO ATTIVO", "MICROPHONE ON"), Lang.T("Ti ascolto…", "Listening…"), Lang.T("Prova «Che tasto è?» oppure «Dov’è Salva?»", "Try “What button is this?” or “Where is Save?”"),
+                    overlay.Message(Lang.T("MICROFONO ATTIVO", "MICROPHONE ON"), Lang.T("Ti ascolto…", "Listening…"), voice.Dictation != null ? DictationNote() : Lang.T("Prova «Che tasto è?» oppure «Dov’è Salva?»", "Try “What button is this?” or “Where is Save?”"),
                         canStop ? Lang.T("Ctrl + Alt + X    ·    Ferma", "Ctrl + Alt + X    ·    Stop") : Lang.T("Ferma dal menu", "Stop from the tray"), 10);
                 return;
             }
@@ -603,7 +603,8 @@ namespace LucyAI
                 return;
             }
             if (message == "silence") {
-                overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Non ti ho sentito", "I didn’t hear you"), Lang.T("Controlla il microfono e riprova.", "Check your microphone and try again."), Lang.T("Ascolto terminato", "Listening ended"), 5);
+                overlay.Message(Lang.T("VOCE LOCALE", "OFFLINE SPEECH"), Lang.T("Non ti ho sentito", "I didn’t hear you"), voice.Dictation != null ? DictationNote() :
+                    Lang.T("Controlla il microfono e riprova. In «Modelli» c’è «Prova microfono».", "Check your microphone and try again. “Test microphone” is under “Models”."), Lang.T("Ascolto terminato", "Listening ended"), 5);
                 return;
             }
             if (message.StartsWith("error")) {
@@ -627,6 +628,13 @@ namespace LucyAI
             try { heard = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(message.Substring(5))); }
             catch (FormatException) { return; }
             Spoken(heard);
+        }
+
+        // Windows dictation understands far less, and only one language: never leave the user thinking that Lucy is deaf.
+        private string DictationNote()
+        {
+            return Ears.Installed(Voice.Root) ? Lang.T("Il mio ascolto non è partito: uso la dettatura di Windows (" + voice.Dictation + "), che capisce meno.", "My own listening did not start: I am using Windows dictation (" + voice.Dictation + "), which understands less.") :
+                Lang.T("Sto usando la dettatura di Windows (" + voice.Dictation + "), che capisce meno. In «Modelli» scarica Parakeet.", "I am using Windows dictation (" + voice.Dictation + "), which understands less. Download Parakeet under “Models”.");
         }
 
         private static bool OwnWindowInFront() { return Desktop.ProcessId(Native.GetForegroundWindow()) == Input.Self; }

@@ -6,6 +6,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace LucyAI
@@ -195,7 +196,7 @@ namespace LucyAI
                 last = best;
             }
             close();
-            line.Text = Target.Clean(text.ToString());
+            line.Text = Regex.Replace(Target.Clean(text.ToString()), @"\b[0Oo][x×](?=[0-9A-Fa-f]{4,})", "0x"); // Error codes.
             if (line.Text.Length > OcrText.MaxText) line.Text = line.Text.Substring(0, OcrText.MaxText);
             line.Conf = count == 0 ? 0 : sum / count;
             return line.Text.Length == 0 || line.Conf < .5 ? null : line;

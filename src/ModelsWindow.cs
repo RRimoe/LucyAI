@@ -13,7 +13,8 @@ namespace LucyAI
     {
         private readonly TextBlock status, note, stepsNote, speechNote, voiceNote, engineNote;
         private readonly ProgressBar bar;
-        private readonly Button verify, add, addSteps, addSpeech, addVoice, addEngine, addSight, cancel;
+        private readonly Button verify, add, addSteps, addSpeech, addVoice, addEngine, addSight, cancel, tryMicrophone;
+        private EarsClient trial;
         private CancellationTokenSource active;
         private readonly Action refresh;
         private bool closing;
@@ -50,6 +51,7 @@ namespace LucyAI
             speech.Children.Add(Label(Lang.T("Ascolto", "Listening"), 16, Mint));
             speech.Children.Add(speechNote = Label("", 13, White));
             speech.Children.Add(addSpeech = ButtonFor(Lang.T("Scarica Parakeet", "Download Parakeet"), () => Begin(Speech)));
+            speech.Children.Add(tryMicrophone = ButtonFor(Lang.T("Prova microfono", "Test microphone"), Try));
             var spoken = Card(body);
             spoken.Children.Add(Label(Lang.T("La voce di Lucy", "Lucy’s voice"), 16, Mint));
             spoken.Children.Add(voiceNote = Label("", 13, White));
@@ -71,7 +73,7 @@ namespace LucyAI
             body.Children.Add(bar = new ProgressBar { Height = 6, Foreground = Mint, Margin = new Thickness(0, 16, 0, 0) });
             body.Children.Add(cancel = ButtonFor(Lang.T("Annulla download", "Cancel download"), () => active?.Cancel()));
             body.Children.Add(Label(Lang.T("Ctrl + Alt + C   apre la chat", "Ctrl + Alt + C   opens chat"), 12, Muted));
-            Closed += delegate { closing = true; active?.Cancel(); };
+            Closed += delegate { closing = true; active?.Cancel(); EndTrial(); };
             UpdateState();
         }
 
@@ -125,6 +127,9 @@ namespace LucyAI
                     "On, with the model of the previous version. The new one understands short words better · 670 MB.") : hears ? Lang.T("Attivo: capisce la tua voce sul PC. Non invia l’audio.", "On: it understands your voice on this PC. No audio is sent.") :
                 Lang.T("Consigliato · 670 MB da Hugging Face. Riconosce la voce sul PC, molto meglio della dettatura di Windows. Serve anche per «Ehi Lucy».",
                        "Recommended · 670 MB from Hugging Face. Recognizes speech on this PC, much better than Windows dictation. Also needed for “Hey Lucy”.");
+            if (!hears && Dictation() != null) speechNote.Text += " " + Lang.T("Ora ascolta la dettatura di Windows (" + Dictation() + ").", "Windows dictation is listening now (" + Dictation() + ").");
+            tryMicrophone.Visibility = hears ? Visibility.Visible : Visibility.Collapsed;
+            tryMicrophone.IsEnabled = active == null && trial == null;
             addSpeech.Content = hears ? Lang.T("Aggiorna Parakeet", "Update Parakeet") : Lang.T("Scarica Parakeet", "Download Parakeet");
             addSpeech.Visibility = latest ? Visibility.Collapsed : Visibility.Visible;
             voiceNote.Text = speaks ? Lang.T("Attiva: Lucy parla con la sua voce, creata sul PC.", "On: Lucy speaks with her own voice, made on this PC.") :
@@ -163,6 +168,52 @@ namespace LucyAI
             verify.IsEnabled = add.IsEnabled = addSteps.IsEnabled = addSpeech.IsEnabled = addVoice.IsEnabled = addSight.IsEnabled = addEngine.IsEnabled = active == null;
             cancel.Visibility = bar.Visibility = active == null ? Visibility.Collapsed : Visibility.Visible;
         }
+
+        private static string Dictation()
+        {
+            var windows = Voice.Recognizer();
+            return windows == null ? null : windows.Culture.Parent.NativeName;
+        }
+
+        // A listening process of its own: what is said here is shown and never carried out. Nothing is saved or sent.
+        private void Try()
+        {
+            if (trial != null || active != null || closing) return;
+            int peak = 0;
+            var said = System.Diagnostics.Stopwatch.StartNew();
+            speechNote.Text = Lang.T("Un attimo…", "Just a moment…");
+            EarsClient mine = null;
+            trial = mine = new EarsClient(line => Dispatcher.BeginInvoke(new Action(() => {
+                if (trial != mine || closing) return;
+                string[] part = line.Split(' ');
+                if (part[0] == "listening") speechNote.Text = Lang.T("Parla ora, per esempio «Apri Excel e crea un foglio nuovo».", "Speak now, for example “Open Excel and create a new sheet”.");
+                else if (part[0] == "thinking") { said.Restart(); speechNote.Text = Lang.T("Sto riconoscendo la frase…", "Recognizing your words…"); }
+                else if (part[0] == "level" && part.Length > 2) int.TryParse(part[2], out peak);
+                else if (part[0] == "text" && part.Length > 2) Tried(Lang.T("Ho capito: «", "I heard: “") + Ears.Decode(part[2]) + Lang.T("», in ", "”, in ") + said.Elapsed.TotalSeconds.ToString("0.0") + " s. " + Volume(peak));
+                else if (part[0] == "silence") Tried(Lang.T("Non ho sentito parole. ", "I heard no words. ") + Volume(peak));
+                else if (part[0] == "error") Tried(Lang.T("Il microfono non risponde: controlla che sia collegato e che Windows lo permetta alle app desktop.", "The microphone does not answer: check that it is connected and that Windows allows desktop apps to use it."));
+                else if (part[0] == "ended") Tried(Lang.T("L’ascolto si è chiuso da solo. Riprova; se succede ancora, scarica di nuovo Parakeet.", "Listening stopped by itself. Try again; if it happens again, download Parakeet again."));
+            })));
+            tryMicrophone.IsEnabled = false;
+            if (!mine.Send("try 1 " + Lang.T("it", "en"))) Tried(Lang.T("L’ascolto non parte. Un antivirus o l’IT potrebbe bloccarlo.", "Listening does not start. An antivirus or IT may be blocking it."));
+        }
+
+        internal static string Volume(int peak)
+        {
+            return peak < 2 ? Lang.T("Dal microfono arriva solo silenzio: forse è spento, o Windows ne usa un altro.", "Only silence comes from the microphone: it may be muted, or Windows is using another one.") :
+                peak < 30 ? Lang.T("Il volume del microfono è molto basso: alzalo nelle impostazioni audio di Windows.", "The microphone volume is very low: raise it in the Windows sound settings.") :
+                peak >= 990 ? Lang.T("Il volume del microfono è troppo alto e la voce si distorce.", "The microphone volume is too high and the voice is distorted.") :
+                Lang.T("Il volume del microfono va bene.", "The microphone volume is fine.");
+        }
+
+        private void EndTrial()
+        {
+            var old = trial;
+            trial = null;
+            if (old != null) Task.Run(() => old.Dispose());
+        }
+
+        private void Tried(string result) { EndTrial(); UpdateState(); speechNote.Text = result; }
 
         // The last download stopped by itself, not because the user cancelled it.
         internal bool Failed { get; private set; }

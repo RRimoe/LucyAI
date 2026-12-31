@@ -221,7 +221,7 @@ namespace LucyAI
             if (config.Gpu == false) parts.Add("--device none");
             else if (config.Gpu == true) parts.Add("--fit-target " + config.Margin.ToString(CultureInfo.InvariantCulture));
             if (config.Model != null) { parts.Add("-a"); parts.Add(config.Model); }
-            if (config.Mmproj != null) { parts.Add("--mmproj"); parts.Add("\"" + config.Mmproj + "\""); }
+            if (config.Mmproj != null) { parts.Add("--image-max-tokens 256"); parts.Add("--mmproj"); parts.Add("\"" + config.Mmproj + "\""); }
             if (config.Mmproj != null && config.Gpu == true && config.SmallCard) parts.Add("--no-mmproj-offload"); // The card's memory goes to the model.
             return String.Join(" ", parts.ToArray());
         }
