@@ -116,7 +116,7 @@ namespace LucyAI
                     // Enter in the middle of a paragraph: both halves keep the style of the file.
                     var last = page.Document.Blocks.OfType<Paragraph>().First();
                     page.CaretPosition = last.ContentStart.GetInsertionPosition(LogicalDirection.Forward).GetPositionAtOffset(4);
-                    EditingCommands.EnterParagraphBreak.Execute(null, page);
+                    page.CaretPosition.InsertParagraphBreak(); // What the Enter key does; the command itself wants the keyboard focus.
                     string split = Xml(view);
                     check(split.Split(new[] { "w:val=\"Heading1\"" }, StringSplitOptions.None).Length == 3 && split.Contains(">Cont<") && split.Contains(">ratto<"), "writer: a split heading stays a heading: " + split);
                 }
