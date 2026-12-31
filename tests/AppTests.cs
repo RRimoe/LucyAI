@@ -40,6 +40,7 @@ namespace LucyAI
 
         internal static void Run(Action<bool, string> check, string only)
         {
+            Desk();
             if (only != "all" && MiniApps.Find(only) == null) throw new ArgumentException("no program " + only);
             Contract(check);
             foreach (var program in MiniApps.All.Where(p => only == "all" || p.Id == only))
@@ -47,6 +48,12 @@ namespace LucyAI
                 if (program.Ready) Keeps(program, check);
                 Own[program.Id](check);
             }
+        }
+
+        // As in a running app: what follows an await comes back to the desktop thread.
+        private static void Desk()
+        {
+            if (SynchronizationContext.Current == null) SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
         }
 
         // Waits for a program's action while the window keeps working.
@@ -208,6 +215,7 @@ namespace LucyAI
         // The whole of Lucy with a program: typed words to saved document.
         internal static void Lucy(Action<bool, string> check)
         {
+            Desk();
             var notes = new Notes();
             var other = new Notes { Key = "writer", Called = "Altra" };
             var real = MiniApps.All[0];
@@ -292,6 +300,7 @@ namespace LucyAI
         // One picture of each program with its sample content.
         internal static void Shots(string folder, string only)
         {
+            Desk();
             Directory.CreateDirectory(folder);
             foreach (var program in MiniApps.Ready.Where(p => only == "all" || p.Id == only))
             {
