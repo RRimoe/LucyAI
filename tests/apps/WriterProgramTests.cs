@@ -26,7 +26,7 @@ namespace LucyAI
         {
             WriterDocxTests.Run(check);
             bool english = Lang.English;
-            string folder = Path.Combine(Path.GetTempPath(), "lucy-writer-" + Guid.NewGuid().ToString("N"));
+            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "lucy-writer-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
             try { Lang.English = false; Actions(check); Undo(check); Shared(check); Files(check, folder); }
             finally { Lang.English = english; Directory.Delete(folder, true); }
