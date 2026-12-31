@@ -3,7 +3,7 @@ name: LucyAI Voice
 on:
   workflow_dispatch:
   push:
-    paths: ['src/Ears*.cs', 'src/WakeWord.cs', 'src/Microphone.cs', 'tests/EarsTests.cs', 'tests/voice/**', 'resources/ears.zip', '.github/workflows/voice.yml']
+    paths: ['src/Ears*.cs', 'src/WakeWord.cs', 'src/ShortWords.cs', 'src/Speaker.cs', 'src/SpokenText.cs', 'resources/onnxruntime-win-x64.zip', 'src/Microphone.cs', 'tests/EarsTests.cs', 'tests/voice/**', 'resources/ears.zip', '.github/workflows/voice.yml']
 permissions:
   contents: read
 concurrency:

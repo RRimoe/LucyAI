@@ -25,6 +25,7 @@ namespace LucyAI
             {
                 DecisionTests.Run(Check);
                 DecisionTests.Measure(args);
+                VisionTests.Read(System.IO.Path.GetFullPath(args.Length > 1 ? args[1] : "."), Check);
                 return;
             }
             if (args.Length != 0 && args[0] == "--learn")

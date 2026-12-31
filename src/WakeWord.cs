@@ -16,7 +16,9 @@ namespace LucyAI
         // The recognizer often hears «ehi» as a single vowel. Accepted only as the very first word.
         private static readonly Regex Faint = new Regex("^(e|a|i|eil|eli|ei)l(u|uu|ou|oo)(s|ss|sh|z)(i|y|ie|ee|ey)$|^(e|a|i|eil)lucy$", Plain);
         // The name alone, too short for the recognizer to be precise.
-        private static readonly Regex Short = new Regex("^(h?[eai][hiy]*)l?[uo](s|ss|c|sc|sh|z)(i|y|ie|ia|a|ku)?$", Plain);
+        private static readonly Regex Short = new Regex("^(h?[eai][hiy]*)l?[uo](s|ss|c|sc|sh|z)(i|y|ie|ku)?$", Plain);
+        // The name called alone, after the spotter heard it: "Rei Lucy", "Yeah Lucy", "I Lucy", "Lucy!". Not «dai», «mai», «la» or «di» Lucy.
+        private static readonly Regex Called = new Regex("^((b|r|y|p|t|k|ab|ok)?(a|e|i|ye)+(i|y|j|h)?(a|h)?)?l(u|uu|ou|oo)(s|ss|c|sh|z)(i|y|ie|ee|ey)$", Plain);
         private static readonly Regex Other = new Regex("^(h?[eai][hiy]*)?lu(ca|cia|ce|ci|cio|cas|cida|igi)$", Plain);
         private const string Cyrillic = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
         private static readonly string[] Latin = { "a", "b", "v", "g", "d", "e", "e", "z", "z", "i", "i", "k", "l", "m", "n", "o", "p",
@@ -44,12 +46,14 @@ namespace LucyAI
                     joined += words[last];
                     if (Other.IsMatch(joined) && !(joined.EndsWith("luci") && Clear.IsMatch(joined))) continue;
                     if (Clear.IsMatch(joined) || (first == 0 && Faint.IsMatch(joined)) ||
-                        (brief && first == 0 && last == words.Count - 1 && Short.IsMatch(joined)))
+                        (brief && first == 0 && last == words.Count - 1 && (Short.IsMatch(joined) || (Named(joined) && Called.IsMatch(joined)))))
                         return Tidy(text.Substring(ends[last]));
                 }
             }
             return null;
         }
+
+        private static bool Named(string word) { return word != "luci" && !word.EndsWith("aluci", StringComparison.Ordinal); } // «luci», «le luci»
 
         private static string Tidy(string rest)
         {

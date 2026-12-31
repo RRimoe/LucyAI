@@ -86,6 +86,7 @@ namespace LucyAI
             CancelNative();
             try { if (sapi != null) sapi.Speak("", 3); }
             catch (Exception) { sapi = null; }
+            if (talker != null) talker.Stop();
         }
 
         // Background writing (the model compose): request is the JSON {"kind":"email"|"table"|"text",...}.
@@ -102,17 +103,45 @@ namespace LucyAI
             }, System.Threading.Tasks.TaskScheduler.Default);
         }
 
+        // 1.13: Lucy's own voice when it is installed, otherwise the one of Windows.
+        internal const int Timbre = 1; // Which of the women's voices of Supertonic.
+        private SpeakingClient talker;
+        private string saying = "";
+
+        private SpeakingClient Talker
+        {
+            get
+            {
+                return talker ?? (talker = new SpeakingClient(() => ui.BeginInvoke(new Action(() => {
+                    if (disposed || saying.Length == 0) return;
+                    string lost = saying;
+                    saying = "";
+                    SpeakWindows(lost); // Better another voice than silence.
+                }))));
+            }
+        }
+
         internal void Speak(string sentence, bool conversation)
         {
             if (Speaker == "mute") return;
+            if (Speaking.Installed(Root) && Talker.Say(sentence, Lang.English, Timbre)) { saying = sentence; return; }
+            SpeakWindows(sentence);
+        }
+
+        // She starts to answer sooner if the voice is loaded while the user is still talking.
+        private void WarmVoice() { if (Speaker != "mute" && Speaking.Installed(Root)) Talker.Warm(); }
+
+        private void SpeakWindows(string sentence)
+        {
             // Optional local Windows voice. SVSFIsNotXML keeps UI labels plain text.
             try
             {
                 if (sapi == null)
                 {
                     dynamic voice = Activator.CreateInstance(Type.GetTypeFromProgID("SAPI.SpVoice"));
-                    dynamic voices = voice.GetVoices(Lang.T("Language=410", "Language=409"), "");
-                    if (Lang.English && voices.Count == 0) voices = voice.GetVoices("Language=809", "");
+                    // Lucy is a woman: the first English voice of Windows is a man's.
+                    dynamic voices = voice.GetVoices(Lang.T("Language=410;Gender=Female", "Language=409;Gender=Female"), "");
+                    if (Lang.English && voices.Count == 0) voices = voice.GetVoices("Language=809;Gender=Female", "");
                     if (voices.Count == 0) { receive("no-voice"); return; }
                     voice.Voice = voices.Item(0);
                     sapi = voice;
@@ -127,6 +156,7 @@ namespace LucyAI
             Stop();
             disposed = true;
             if (ears != null) ears.Dispose();
+            if (talker != null) talker.Dispose();
         }
     }
 }

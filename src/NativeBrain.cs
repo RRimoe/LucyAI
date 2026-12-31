@@ -211,6 +211,19 @@ namespace LucyAI
             }
         }
 
+        // 1.13: an answer about a picture (Sight). Low temperature: it reports, it does not invent.
+        internal static string Look(object[] messages, int tokens, int seconds, Server server, CancellationToken token)
+        {
+            var call = new Call(server, "see", 0, seconds) { Heat = .1 };
+            using (var limit = CancellationTokenSource.CreateLinkedTokenSource(token))
+            {
+                limit.CancelAfter(TimeSpan.FromSeconds(seconds));
+                string content = Ask(call, messages, tokens, null, limit.Token);
+                call.Log(content == null ? call.Error : "ok");
+                return content;
+            }
+        }
+
         // Loads the weights and caches the task instructions, so the first request does not pay for them.
         internal static bool Warm(bool english, Server server, CancellationToken token)
         {
@@ -232,6 +245,7 @@ namespace LucyAI
         {
             internal readonly Server Server;
             internal bool Cut; // The reply ran out of room.
+            internal double Heat = .7; // Temperature of free text.
             internal string Error = "server";
             internal Map Timings;
             private readonly string mode;
@@ -295,7 +309,7 @@ namespace LucyAI
                 if (limit.IsCancellationRequested) { call.Error = "timeout"; return null; }
                 bool constrained;
                 lock (Sync) constrained = schema != null && !state.NoSchema;
-                var body = MiniJson.Map("model", call.Server.Model, "stream", false, "temperature", schema == null ? .7 : .1,
+                var body = MiniJson.Map("model", call.Server.Model, "stream", false, "temperature", schema == null ? call.Heat : .1,
                     "max_tokens", tokens, "cache_prompt", true, "chat_template_kwargs", MiniJson.Map("enable_thinking", false), "messages", messages);
                 if (constrained)
                     body["response_format"] = MiniJson.Map("type", "json_schema", "json_schema", MiniJson.Map("name", "lucy", "strict", true, "schema", schema));
