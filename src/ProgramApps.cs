@@ -486,7 +486,7 @@ namespace LucyAI
                         using (var limit = CancellationTokenSource.CreateLinkedTokenSource(token))
                         {
                             limit.CancelAfter(TimeSpan.FromSeconds(NativeDecision.Budget));
-                            return NativeDecision.Ask(decision, about, question, options, limit.Token, out error);
+                            return NativeDecision.Ask(decision, about, question, options, limit.Token, out error, true);
                         }
                     }, out unsure);
                     if (action != null) args = ValuesFor(text, action, token, out understood);

@@ -454,7 +454,7 @@ namespace LucyAI
             using (var local = new LocalModel(root, NativeDecision.ConfigName))
             {
                 if (!local.Start()) throw new Exception("llama-server did not start");
-                var server = new NativeBrain.Server { Url = NativeDecision.Endpoint(local.Load().Url), Model = "decision" };
+                var server = new NativeBrain.Server { Url = NativeDecision.Endpoint(local.Load().Url), Model = local.Load().Model ?? "decision" };
                 if (!NativeDecision.Warm(server, CancellationToken.None)) throw new Exception("the model did not load");
                 var totals = new SortedDictionary<string, int[]>();
                 Action<string, bool> count = (key, hit) => {
@@ -476,7 +476,7 @@ namespace LucyAI
                     {
                         var watch = System.Diagnostics.Stopwatch.StartNew();
                         var action = MiniRoute.Choose(text, program, MiniJson.Str(item, "state"), (state, question, options) => {
-                            var answer = NativeDecision.Ask(server, state, question, options, CancellationToken.None, out error);
+                            var answer = NativeDecision.Ask(server, state, question, options, CancellationToken.None, out error, true);
                             if (answer != null) seen = String.Join(" ", answer.OrderByDescending(p => p.Value).Take(2).Select(p => p.Key + "=" + p.Value.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)));
                             return answer;
                         });
