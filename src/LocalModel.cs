@@ -25,6 +25,7 @@ namespace LucyAI
         internal string Url, Model, Server, Gguf, Mmproj; // Mmproj: optional vision projector (full path)
         internal int Port, Ctx;
         internal bool Decision; // 1.7: a decision model reads each question in one batch.
+        internal bool SmallCard; // Less than 4 GB of its own.
         internal bool? Gpu; // 1.13: what Engine measured on this PC. Null: a file written by hand or before 1.13, left to llama.cpp.
     }
 
@@ -80,7 +81,12 @@ namespace LucyAI
         {
             get
             {
-                return false; // Native preview never sends images.
+                try
+                {
+                    var info = new FileInfo(ConfigPath);
+                    return info.Exists && info.Length <= Settings.MaxBytes && VisionConfigured(File.ReadAllText(ConfigPath), root);
+                }
+                catch (Exception) { return false; }
             }
         }
 
@@ -139,6 +145,7 @@ namespace LucyAI
             config.Decision = values.TryGetValue("kind", out kind) && kind == "decision";
             string gpu;
             if (values.TryGetValue("gpu", out gpu) && (gpu == "true" || gpu == "false")) config.Gpu = gpu == "true";
+            if (config.Gpu == true && config.Mmproj != null) config.SmallCard = Hardware.Current.Best == null || Hardware.Current.Best.DedicatedGb < 3.6;
             return config;
         }
 
@@ -188,6 +195,7 @@ namespace LucyAI
             if (config.Gpu == false) parts.Add("--device none");
             if (config.Model != null) { parts.Add("-a"); parts.Add(config.Model); }
             if (config.Mmproj != null) { parts.Add("--mmproj"); parts.Add("\"" + config.Mmproj + "\""); }
+            if (config.Mmproj != null && config.Gpu == true && config.SmallCard) parts.Add("--no-mmproj-offload"); // The card's memory goes to the model.
             return String.Join(" ", parts.ToArray());
         }
 

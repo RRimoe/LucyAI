@@ -29,13 +29,13 @@ namespace LucyAI
             internal bool Right = true; // Text answers held what they had to.
         }
 
-        // What the choice depends on: another card or another engine means another test.
+        // What the choice depends on: another card, another engine or a projector for images means another test.
         internal static string Signature(string server, IEnumerable<string> cards)
         {
             return Path.GetFileName(Path.GetDirectoryName(server) ?? "") + "|" + String.Join("|", cards);
         }
 
-        private static string Signature(LocalModelConfig config) { return Signature(config.Server, Hardware.Current.Adapters.Select(a => a.Name)); }
+        private static string Signature(LocalModelConfig config) { return Signature(config.Server, Hardware.Current.Adapters.Select(a => a.Name)) + (config.Mmproj == null ? "" : "|vision"); }
 
         // Only for a model Lucy installed, when this engine and these cards were never compared.
         internal static bool Pending(string root, string name)
@@ -116,7 +116,7 @@ namespace LucyAI
         internal static Reading Try(LocalModelConfig model, bool gpu, CancellationToken token)
         {
             var reading = new Reading();
-            var config = new LocalModelConfig { Server = model.Server, Gguf = model.Gguf, Model = model.Model, Ctx = model.Ctx, Decision = model.Decision, Gpu = gpu, Port = FreePort() };
+            var config = new LocalModelConfig { Server = model.Server, Gguf = model.Gguf, Model = model.Model, Ctx = model.Ctx, Decision = model.Decision, Mmproj = model.Mmproj, SmallCard = model.SmallCard, Gpu = gpu, Port = FreePort() };
             IntPtr job = IntPtr.Zero;
             Process process = null;
             try
