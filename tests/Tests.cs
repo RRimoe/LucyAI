@@ -151,6 +151,7 @@ namespace LucyAI
             BackgroundTests.Run(Check);
             SpeedTests.Run(Check);
             HardwareTests.Run(Check);
+            ModelChoiceTests.Run(Check);
             EngineTests.Run(Check);
             WhyTests.Run(Check); // 1.1 why
             SensorsTests.Run(Check);

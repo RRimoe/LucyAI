@@ -1,0 +1,9 @@
+{
+  "suites": ["speed", "steps", "words"],
+  "repeats": 2,
+  "base": "74b7090",
+  "variants": [
+    { "name": "steps", "role": "steps" },
+    { "name": "words", "role": "words" }
+  ]
+}

@@ -21,7 +21,7 @@ GitHub Actions, because the models cannot be downloaded from the development con
 | Field | Meaning |
 | --- | --- |
 | `role` | `steps`: a decision model on `/v1/systemone`. `words`: writing and conversation. `planner`: a language model that also chooses the steps |
-| `gguf` | Model address. Without it, the model this version of Lucy installs |
+| `gguf` | Model address. Without it, the model this version of Lucy installs on that machine (since 1.13 it depends on the hardware) |
 | `engine` | Address of a llama.cpp Windows zip. Without it, Lucy's own |
 | `args` | Added after Lucy's own server arguments |
 | `serve` | Replaces all the arguments; `{gguf}`, `{port}` and `{draft}` are filled in |

@@ -23,7 +23,7 @@ namespace LucyAI
         private static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(34, 39, 68));
 
         internal const int Commands = 0, Talk = 1, Steps = 2, Speech = 3, Speak = 4, Motor = 5, See = 6;
-        internal Action Sees = delegate { }; // The model that talks has to start again: it now has the projector.
+        internal Action Sees = delegate { }, Chooses = delegate { }; // The model that talks, or the one that chooses, has to start again from its new file.
         private readonly StackPanel engine;
 
         internal ModelsWindow(Action refreshMenu)
@@ -61,7 +61,7 @@ namespace LucyAI
             var extra = Card(body);
             extra.Children.Add(Label(Lang.T("Conversazione locale", "Local conversation"), 16, Mint));
             extra.Children.Add(note = Label("", 13, White));
-            extra.Children.Add(add = ButtonFor(Lang.T("Scarica Qwen 3.5 2B", "Download Qwen 3.5 2B"), () => Begin(Talk)));
+            extra.Children.Add(add = ButtonFor("", () => Begin(Talk)));
             extra.Children.Add(addSight = ButtonFor(Lang.T("Aggiungi la vista", "Add sight"), () => Begin(See)));
             // 1.13: only for models installed by an older Lucy, or after a new graphics card.
             engine = Card(body);
@@ -98,6 +98,22 @@ namespace LucyAI
             return button;
         }
 
+        private ModelChoice.Model wordsPick, stepsPick;
+
+        private static string Offer(ModelChoice.Model model)
+        {
+            return model == null ? "" : " " + Lang.T("Per questo PC ce n’è uno migliore: " + model.Name + ", " + model.Download + ". Prende il posto di quello attuale.",
+                "There is a better one for this PC: " + model.Name + ", " + model.Download + ". It takes the place of the current one.");
+        }
+
+        // The file of a model that Lucy installed and has just replaced.
+        private static void Discard(string old, ModelChoice.Model[] table, string name)
+        {
+            var now = new LocalModel(Voice.Root, name).Load();
+            if (old == null || now == null || String.Equals(old, now.Gguf, StringComparison.OrdinalIgnoreCase) || ModelChoice.Known(table, old) == null) return;
+            try { File.Delete(old); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+
         private void UpdateState()
         {
             bool installed = OnnxDecisionEngine.Installed(Voice.Root);
@@ -115,23 +131,28 @@ namespace LucyAI
                 Lang.T("Consigliata · 145 MB da Hugging Face. Una voce naturale al posto di quella di Windows, in italiano e in inglese.",
                        "Recommended · 145 MB from Hugging Face. A natural voice instead of the one in Windows, in Italian and English.");
             addVoice.Visibility = speaks ? Visibility.Collapsed : Visibility.Visible;
-            stepsNote.Text = NativeDecision.Configured ? Lang.T("Attivo: sceglie i passi e i comandi da usare.", "On: it chooses the steps and the commands to use.") :
-                chooses ? Lang.T("Controlla il file models\\steps.json.", "Check models\\steps.json.") :
-                Lang.T("Consigliato · 1,11 GB da Hugging Face e GitHub. Capisce cosa serve per una richiesta e quale comando usare.",
-                       "Recommended · 1.11 GB from Hugging Face and GitHub. It works out what a request needs and which command to use.");
-            addSteps.Visibility = chooses ? Visibility.Collapsed : Visibility.Visible;
             status.Text = installed && !ScreenReader.Installed(Voice.Root) ? Lang.T("Installato. Con «Verifica modello» aggiungi la lettura precisa dello schermo · 31 MB.", "Installed. “Check model” adds accurate screen reading · 31 MB.")
                 : installed ? Lang.T("Installato. Le stime non eseguono azioni.", "Installed. Estimates cannot run actions.")
                 : Lang.T("Da completare · 165 MB da Hugging Face", "Setup needed · 165 MB from Hugging Face");
             verify.Content = installed ? Lang.T("Verifica modello", "Check model") : Lang.T("Completa installazione", "Finish setup");
+            // 1.13: the best models for this PC, also in place of a lighter one that Lucy installed before.
+            wordsPick = configured ? ModelChoice.Upgrade(Voice.Root, "llm.json", ModelChoice.Words, Hardware.Current) : ModelChoice.Best(ModelChoice.Words, Hardware.Current);
+            stepsPick = chooses ? ModelChoice.Upgrade(Voice.Root, NativeDecision.ConfigName, ModelChoice.Steps, Hardware.Current) : ModelChoice.Best(ModelChoice.Steps, Hardware.Current);
+            stepsNote.Text = NativeDecision.Configured ? Lang.T("Attivo: sceglie i passi e i comandi da usare.", "On: it chooses the steps and the commands to use.") + Offer(stepsPick) :
+                chooses ? Lang.T("Controlla il file models\\steps.json.", "Check models\\steps.json.") :
+                Lang.T("Consigliato · " + stepsPick.Download + " da Hugging Face e GitHub. Capisce cosa serve per una richiesta e quale comando usare.",
+                       "Recommended · " + stepsPick.Download + " from Hugging Face and GitHub. It works out what a request needs and which command to use.");
+            addSteps.Content = stepsPick == null ? "" : (chooses ? Lang.T("Passa a ", "Switch to ") : Lang.T("Scarica ", "Download ")) + stepsPick.Name;
+            addSteps.Visibility = stepsPick == null ? Visibility.Collapsed : Visibility.Visible;
+            add.Content = wordsPick == null ? "" : (configured ? Lang.T("Passa a ", "Switch to ") : Lang.T("Scarica ", "Download ")) + wordsPick.Name;
             var eye = configured ? Sight.Missing(Voice.Root) : null;
             addSight.Visibility = eye == null ? Visibility.Collapsed : Visibility.Visible;
             note.Text = NativeBrain.Configured ? Lang.T("Modello locale configurato.", "Local model configured.") + (eye == null ? "" : " " + Lang.T("Con altri ", "With another ") + eye.Size / 1000000 +
-                    Lang.T(" MB può anche guardare le immagini: punta il mouse e chiedi «cosa vedi?».", " MB it can also look at pictures: point the mouse and ask “what do you see?”.")) :
+                    Lang.T(" MB può anche guardare le immagini: punta il mouse e chiedi «cosa vedi?».", " MB it can also look at pictures: point the mouse and ask “what do you see?”.")) + Offer(wordsPick) :
                 configured ? Lang.T("Controlla il file models\\llm.json.", "Check models\\llm.json.") :
-                Lang.T("Facoltativo · 1,31 GB da Hugging Face e GitHub. Serve quando Lucy deve conversare o scrivere un testo.",
-                       "Optional · 1.31 GB from Hugging Face and GitHub. Used when Lucy has to talk or write a text.");
-            add.Visibility = configured ? Visibility.Collapsed : Visibility.Visible;
+                Lang.T("Facoltativo · " + wordsPick.Download + " da Hugging Face e GitHub. Serve quando Lucy deve conversare o scrivere un testo.",
+                       "Optional · " + wordsPick.Download + " from Hugging Face and GitHub. Used when Lucy has to talk or write a text.");
+            add.Visibility = wordsPick == null ? Visibility.Collapsed : Visibility.Visible;
             bool old = ModelStore.EngineOld(Voice.Root, NativeDecision.ConfigName) || ModelStore.EngineOld(Voice.Root, "llm.json");
             bool untuned = old || Engine.Pending(Voice.Root, NativeDecision.ConfigName) || Engine.Pending(Voice.Root, "llm.json");
             engineNote.Text = old ? Lang.T("È pronto un motore più recente (31 MB da GitHub). Lucy prova la scheda grafica e il processore e usa il più veloce. Serve qualche minuto.",
@@ -152,6 +173,11 @@ namespace LucyAI
         {
             if (closing || active != null) return;
             bool ready = Failed = false;
+            // Whoever asks for a download gets the best model for this PC, also with nothing better to offer.
+            var words = wordsPick ?? ModelChoice.Best(ModelChoice.Words, Hardware.Current);
+            var steps = stepsPick ?? ModelChoice.Best(ModelChoice.Steps, Hardware.Current);
+            string file = kind == Talk ? "llm.json" : kind == Steps ? NativeDecision.ConfigName : null;
+            var before = file == null ? null : new LocalModel(Voice.Root, file).Load();
             var target = kind == Talk || kind == See ? note : kind == Steps ? stepsNote : kind == Speech ? speechNote : kind == Speak ? voiceNote : kind == Motor ? engineNote : status;
             var operation = active = new CancellationTokenSource();
             UpdateState();
@@ -161,14 +187,14 @@ namespace LucyAI
             var progress = new Progress<int>(n => {
                 if (active != operation || closing) return;
                 bar.Value = n;
-                target.Text = (kind == Talk ? "Qwen 3.5" : kind == See ? Lang.T("Vista", "Sight") : kind == Steps ? "d3-lite" : kind == Speech ? "Parakeet" : kind == Speak ? "Supertonic" : kind == Motor ? Lang.T("Motore", "Engine") : "MiniLM") + "   ·   " + n + "%";
+                target.Text = (kind == Talk ? words.Name : kind == See ? Lang.T("Vista", "Sight") : kind == Steps ? steps.Name : kind == Speech ? "Parakeet" : kind == Speak ? "Supertonic" : kind == Motor ? Lang.T("Motore", "Engine") : "MiniLM") + "   ·   " + n + "%";
             });
             try
             {
                 await Task.Run(() => {
                     Action<int> report = ((IProgress<int>)progress).Report;
-                    if (kind == Talk) ModelStore.AddChat(Voice.Root, operation.Token, report);
-                    else if (kind == Steps) ModelStore.AddSteps(Voice.Root, operation.Token, report);
+                    if (kind == Talk) ModelStore.AddChat(Voice.Root, operation.Token, report, words, before != null);
+                    else if (kind == Steps) ModelStore.AddSteps(Voice.Root, operation.Token, report, steps, before != null);
                     else if (kind == Speech) ModelStore.AddSpeech(Voice.Root, operation.Token, report);
                     else if (kind == Speak) ModelStore.AddVoice(Voice.Root, operation.Token, report);
                     else if (kind == Motor) ModelStore.UpdateEngine(Voice.Root, operation.Token, report);
@@ -176,8 +202,10 @@ namespace LucyAI
                     else ModelStore.Prepare(Voice.Root, operation.Token, report);
                 });
                 ready = true;
-                if (kind == See) Sees();
-                message = kind == Talk ? Lang.T("Qwen configurato. Scrivimi in chat.", "Qwen configured. Send me a message.")
+                if (kind == See || kind == Talk) Sees();
+                if (kind == Steps) Chooses();
+                if (before != null) Discard(before.Gguf, kind == Talk ? ModelChoice.Words : ModelChoice.Steps, file);
+                message = kind == Talk ? Lang.T(words.Name + " è pronto. Scrivimi in chat.", words.Name + " is ready. Send me a message.")
                     : kind == Steps ? Lang.T("Modello decisionale pronto. Chiedimi un’attività.", "Decision model ready. Give me a task.")
                     : kind == Speech ? Lang.T("Voce pronta. Premi Ctrl + Alt + V e parla.", "Voice ready. Press Ctrl + Alt + V and speak.")
                     : kind == Speak ? Lang.T("Ora parlo con la mia voce.", "Now I speak with my own voice.")

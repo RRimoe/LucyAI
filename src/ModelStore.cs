@@ -20,8 +20,6 @@ namespace LucyAI
         internal const long SherpaSize = 5487616, RuntimeSize = 15818040, ProviderSize = 21816; // ONNX Runtime 1.28.2, from Microsoft's release.
         private const string RuntimeHash = "1becbd71adbf49609d33195e29c9214969db3c3de69c81425bebe5a4b69aef97";
         private const string ProviderHash = "2e3a2a3903f1d4b1b15cd6887593ed2f269cd2b24e3d729fead45406ec9a25ac";
-        private const string StepsHash = "14e1d3ad398bdc245b5afe42e4e2a90e12b17fac699d3ab28c3b7632aaacc827";
-        private const string QwenHash = "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223";
 
         internal static bool Valid(string path, long size, string digest)
         {
@@ -204,10 +202,10 @@ namespace LucyAI
         }
 
         // Opt-in models, each with its own llama-server. Existing server configurations stay as they are.
-        internal static void AddChat(string root, CancellationToken token, Action<int> progress)
+        // model: null for the best one on this PC. replace: also when another one is installed.
+        internal static void AddChat(string root, CancellationToken token, Action<int> progress, ModelChoice.Model model = null, bool replace = false)
         {
-            Add(root, "llm.json", "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf",
-                1280835840, QwenHash, "qwen3.5-2b", 4096, null, token, progress);
+            Add(root, "llm.json", model ?? ModelChoice.Best(ModelChoice.Words, Hardware.Current), null, replace, token, progress);
         }
 
         // 1.13: lets the model that talks look at pictures too (Sight). It starts again with the new file at the next request.
@@ -223,22 +221,21 @@ namespace LucyAI
         }
 
         // Chooses the steps: a decision model fine-tuned from Qwen 3.5 0.8B (Apache-2.0).
-        internal static void AddSteps(string root, CancellationToken token, Action<int> progress)
+        internal static void AddSteps(string root, CancellationToken token, Action<int> progress, ModelChoice.Model model = null, bool replace = false)
         {
-            Add(root, NativeDecision.ConfigName, "https://huggingface.co/ggml-org/vllm-d3-lite-GGUF/resolve/0d544132bc35075d6346013f56454ea6dc19e640/vllm-d3-lite-Q8_0.gguf",
-                1082017408, StepsHash, "d3-lite", 4096, "decision", token, progress);
+            Add(root, NativeDecision.ConfigName, model ?? ModelChoice.Best(ModelChoice.Steps, Hardware.Current), "decision", replace, token, progress);
         }
 
-        private static void Add(string root, string name, string url, long size, string hash, string alias, int ctx, string kind,
-                                CancellationToken token, Action<int> progress)
+        // The old model keeps answering until the new one is complete.
+        private static void Add(string root, string name, ModelChoice.Model model, string kind, bool replace, CancellationToken token, Action<int> progress)
         {
             string config = Path.Combine(root, "models", name);
-            if (File.Exists(config)) throw new IOException();
+            if (File.Exists(config) && !replace) throw new IOException();
             string server = PrepareEngine(root, token, n => progress(n * 2 / 100));
-            string model = url.Substring(url.LastIndexOf('/') + 1);
-            Fetch(url, Path.Combine(root, "models", "llm", model), size, hash, token, n => progress(2 + (int)(n * 96 / size)));
-            var entry = MiniJson.Map("url", "http://127.0.0.1:" + Engine.FreePort() + "/v1", "model", alias,
-                "server", server, "gguf", @"models\llm\" + model, "ctx", ctx);
+            Fetch(model.Url, Path.Combine(root, "models", "llm", model.File), model.Size, model.Hash, token, n => progress(2 + (int)(n * 96 / model.Size)));
+            var entry = MiniJson.Map("url", "http://127.0.0.1:" + Engine.FreePort() + "/v1", "model", model.Alias,
+                "server", server, "gguf", @"models\llm\" + model.File, "ctx", LocalModel.DefaultCtx);
+            if (model.Quiet) entry["reasoning"] = "off";
             if (kind != null) entry["kind"] = kind;
             string json = MiniJson.Write(entry);
             string tmp = config + "." + Guid.NewGuid().ToString("N") + ".part";
@@ -246,7 +243,7 @@ namespace LucyAI
             {
                 File.WriteAllText(tmp, json, new UTF8Encoding(false));
                 token.ThrowIfCancellationRequested();
-                File.Move(tmp, config);
+                if (File.Exists(config)) File.Replace(tmp, config, null); else File.Move(tmp, config);
             }
             finally { if (File.Exists(tmp)) File.Delete(tmp); }
             progress(99);

@@ -188,7 +188,7 @@ namespace LucyAI
         {
             if (modelsWindow == null)
             {
-                modelsWindow = new ModelsWindow(LocalizeMenu) { Sees = localModel.Stop };
+                modelsWindow = new ModelsWindow(LocalizeMenu) { Sees = delegate { localModel.Stop(); NativeBrain.Forget(); }, Chooses = stepsModel.Stop };
                 modelsWindow.Closed += delegate { modelsWindow = null; };
                 modelsWindow.Show();
             }

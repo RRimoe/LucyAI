@@ -26,8 +26,9 @@ namespace LucyAI
         {
             if (writerDeclined || brain.Active || NativeBrain.Configured) { go(); return; }
             writerAsk = new WriterAsk { Go = go, End = DateTime.Now.AddSeconds(WriterAnswerSeconds) };
-            Reply(Lang.T("Per " + what + " mi serve il modello per i testi: 1,31 GB da scaricare una volta sola, poi lavora sul tuo PC. Lo scarico? Con «sì» parto appena è pronto. Con «no» uso le tue parole così come sono.",
-                "To " + what + " I need the writing model: a one-time 1.31 GB download that then works on your PC. Shall I get it? With “yes” I start as soon as it’s ready. With “no” I use your words as they are."));
+            string size = ModelChoice.Best(ModelChoice.Words, Hardware.Current).Download;
+            Reply(Lang.T("Per " + what + " mi serve il modello per i testi: " + size + " da scaricare una volta sola, poi lavora sul tuo PC. Lo scarico? Con «sì» parto appena è pronto. Con «no» uso le tue parole così come sono.",
+                "To " + what + " I need the writing model: a one-time " + size + " download that then works on your PC. Shall I get it? With “yes” I start as soon as it’s ready. With “no” I use your words as they are."));
         }
 
         // The answer to that question. Any other words mean it no longer stands.

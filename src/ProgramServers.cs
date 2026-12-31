@@ -213,8 +213,8 @@ namespace LucyAI
             string content = server == null ? null : NativeBrain.Say(McpWords.Fill(request, pick.Tool, args, DateTime.Now), 300, args.Schema(), server, token);
             if (content == null)
             {
-                problem = server == null ? Lang.T("Per usare " + tool + " devo ricavare dalla frase: " + needs + ". Mi serve Qwen, che trovi in Impostazioni · Modelli.",
-                                                  "To use " + tool + " I have to read from your words: " + needs + ". That needs Qwen, under Settings · Models.")
+                problem = server == null ? Lang.T("Per usare " + tool + " devo ricavare dalla frase: " + needs + ". Mi serve il modello per i testi, che trovi in Impostazioni · Modelli.",
+                                                  "To use " + tool + " I have to read from your words: " + needs + ". That needs the writing model, under Settings · Models.")
                                          : Lang.T("Il modello locale non ha risposto in tempo. Riprova.", "The local model did not answer in time. Try again.");
                 return null;
             }
