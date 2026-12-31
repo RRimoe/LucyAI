@@ -37,6 +37,7 @@ namespace LucyAI.Apps.Browser
             Do("go_to", "Va su un sito, un preferito o un link", "go to a web site, a bookmark or a section of the page by its name", MiniRisk.Read, true,
                 Value("place", "name or address of the site"), Value("then", "what to do after arriving there, in the user's words", false)),
             Do("search_web", "Cerca sul web", "search the web for something", MiniRisk.Read, true, Value("query", "what to search for")),
+            Do("import_data", "Porta qui preferiti e cronologia di un altro browser", "import bookmarks and history from Chrome or Edge", MiniRisk.Read, true),
             Do("back", "Torna alla pagina di prima", "go back to the previous page", MiniRisk.Read, false),
             Do("forward", "Va alla pagina dopo", "go forward to the next page", MiniRisk.Read, false),
             Do("reload", "Ricarica la pagina", "reload this page", MiniRisk.Read, false),
@@ -68,6 +69,7 @@ namespace LucyAI.Apps.Browser
         private static readonly Regex Start = new Regex(@"^(?:apri|aprimi|avvia|mostra|mostrami|open|start|show|show me) (?:il |the )?" + Mine + "$", Plain);
         private static readonly Regex Lead = new Regex(@"^(?:(?:apri|avvia|open|start) (?:il |the )?" + Mine + @"(?: e| and|,)(?: poi| then)?|(?:nel|col|con il|dal|in|with|from) " + Mine + @",?) (?<rest>.+)$", Plain);
         private static readonly Regex Tail = new Regex(@"^(?<rest>.+?),? (?:nel|sul|col|con il|dal|in|with|on) " + Mine + "$", Plain);
+        private static readonly Regex Imports = new Regex(@"^(?:importa|copia|porta|trasferisci|import|copy|bring|transfer)(?: qui| over)? (?:(?:i|la|tutti i|my|the|all my) )?(?:miei |mia )?(?:preferiti|segnalibri|cronologia|dati|bookmarks|favou?rites|history|data)(?: (?:e|and) (?:(?:la|i|my|the) )?(?:preferiti|cronologia|bookmarks|favou?rites|history))? (?:da|di|from|dal|del) (?:(?:google|microsoft|mio|my) )?(?:chrome|edge|brave|browser)$", Plain);
         private static readonly Regex Hello = new Regex(@"^(?:(?:ehi|ciao|hey|ok|okay)[ ,]+)?(?:lucy[ ,]+)?(?:(?:per favore|please|ora|adesso|now)[ ,]+)?", Plain);
         private static readonly Regex Bye = new Regex(@"[ ,]+(?:per favore|please|grazie|thanks)$", Plain);
         private static readonly Regex Can = new Regex(@"^(?:(?:mi )?(?:puoi|potresti)|(?:can|could) you) (?:(?<inf>andare|aprire|cercare) )?", Plain);
@@ -105,6 +107,7 @@ namespace LucyAI.Apps.Browser
                 s = (verb == "andare" ? "vai " : verb == "aprire" ? "apri " : verb == "cercare" ? "cerca " : "") + s.Substring(can.Length);
             }
             if (Start.IsMatch(s)) return new MiniCommand("open_browser");
+            if (Imports.IsMatch(s)) return new MiniCommand("import_data");
             var named = Lead.Match(s);
             if (!named.Success) named = Tail.Match(s);
             // Closed, it answers only when it is called by name: "vai su Gmail" belongs to the user's own browser.

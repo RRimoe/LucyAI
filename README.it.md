@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, una gattina con una stellina"></p>
 
-[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.12.0
+[English](README.md) · **Italiano** · Windows 10/11 x64 · 1.13.0
 
 # LucyAI
 
@@ -12,7 +12,7 @@ Un assistente locale per Windows. Scrivi in chat o usa la voce per trovare coman
 2. Fai doppio clic e premi **Installa**. Non servono permessi di amministratore. Se SmartScreen lo ferma: **Ulteriori informazioni › Esegui comunque**.
 3. Scrivi **Cosa puoi fare?**. Per riaprire la chat clicca Lucy o premi **Ctrl + Alt + C**. Con il clic destro su Lucy apri il menu, e trascinandola la sposti.
 
-L’installer include MiniLM. Lucy resta nel menu Start e si rimuove da **Impostazioni › App**. In alternativa c’è lo ZIP, da estrarre e aprire con **Installa.cmd**. La copia del codice da GitHub scarica i pesi al primo avvio (135 MB). Le regole funzionano anche senza rete. Dal menu di Lucy (clic destro sul personaggio o sull’icona vicino all’orologio) apri **Impostazioni · Modelli** per verificare MiniLM o aggiungere il modello decisionale per i compiti in più passaggi (1,11 GB) e Qwen per conversare e scrivere testi (1,31 GB). [Guida e risoluzione dei problemi](docs/INSTALL.md) · [Decision Engine](docs/DECISION.md)
+L’installer include MiniLM. Lucy resta nel menu Start e si rimuove da **Impostazioni › App**. In alternativa c’è lo ZIP, da estrarre e aprire con **Installa.cmd**. La copia del codice da GitHub scarica i pesi al primo avvio (135 MB). Le regole funzionano anche senza rete. Dal menu di Lucy (clic destro sul personaggio o sull’icona vicino all’orologio) apri **Impostazioni · Modelli** per verificare MiniLM o aggiungere il modello che sceglie i passi di un compito (1,1 o 2,6 GB) e quello che conversa e scrive (da 1,3 a 6,7 GB). Lucy propone quelli adatti al tuo PC e usa la scheda grafica quando aiuta ([come sceglie](docs/MODELS.md)). [Guida e risoluzione dei problemi](docs/INSTALL.md) · [Decision Engine](docs/DECISION.md)
 
 ## Uso quotidiano
 
@@ -31,7 +31,7 @@ L’installer include MiniLM. Lucy resta nel menu Start e si rimuove da **Impost
 | Bozza di mail in background | «Scrivi una mail a Mario per dirgli che la riunione passa a venerdì» |
 | Excel in background | «Nel file spese aggiungi una tabella con affitto 800, luce 60» · «Crea un file excel budget con colonne data, voce, importo» |
 | Stato dei lavori | «Cosa stai facendo?» · «A che punto sei?» · «Annulla il lavoro in background» |
-| Siti e pagine nel browser | «Vai su Gmail e scrivi una mail che dice che torno lunedì» · «Da Chrome apri Claude e vai nel progetto Argos» |
+| Siti e pagine | Nel browser di Lucy: «Apri LinkedIn» · «Vai su Gmail» · «Cerca su internet voli per Palermo». Nel tuo: «Da Chrome apri Claude e vai nel progetto Argos» · «Vai su Gmail nel mio browser» |
 | Promemoria e programmazioni | «Ricordami tra 20 minuti di scolare la pasta» · «Ogni giorno alle 9 apri Outlook» · «Quali promemoria ho?» · «Cancella il promemoria 2» |
 | Memoria | «Cosa diceva l’errore?» · «Cosa ho fatto negli ultimi 10 minuti?» · «Torna alla finestra di prima» |
 | Perché l’ha fatto? | «Perché hai fatto così?» · «Perché hai cliccato Salva?» · «Cosa hai fatto prima?» |
@@ -52,7 +52,7 @@ L’installer include MiniLM. Lucy resta nel menu Start e si rimuove da **Impost
 
 ## Modalità e dati
 
-Lucy parte in **Guidami**. **Osserva** descrive le azioni. **Agisci** permette di eseguirle, con conferma per quelle delicate. **Ctrl + Alt + X** interrompe il compito. Il riconoscimento vocale usa Parakeet sul PC (670 MB, scaricato alla prima apertura) o, finché manca, Windows. «Ehi Lucy» tiene il microfono in ascolto solo se lo accetti: l’audio non viene salvato né inviato. L’OCR usa Windows. Le stime MiniLM sono sperimentali e non eseguono azioni. I modelli aggiuntivi operano solo in locale. Le normali ricerche web aprono il browser. Modelli remoti, visione generativa, duplex e voci neurali non sono incluse. Impostazioni e dati persistenti sono conservati nel profilo Windows.
+Lucy parte in **Guidami**. **Osserva** descrive le azioni. **Agisci** permette di eseguirle, con conferma per quelle delicate. **Ctrl + Alt + X** interrompe il compito. Il riconoscimento vocale usa Parakeet sul PC (670 MB, scaricato alla prima apertura) o, finché manca, Windows. «Ehi Lucy» tiene il microfono in ascolto solo se lo accetti: l’audio non viene salvato né inviato. Il testo sullo schermo lo legge un lettore incluso. Lucy parla con una voce sua (145 MB) o, se manca, con quella di Windows. Le stime MiniLM sono sperimentali e non eseguono azioni. I modelli aggiuntivi operano solo in locale. Le normali ricerche web aprono il browser. Per descrivere un’immagine serve un componente facoltativo in Modelli. Modelli remoti e conversazione duplex non sono inclusi. Impostazioni e dati persistenti sono conservati nel profilo Windows.
 
 ## Collegare altri server MCP
 

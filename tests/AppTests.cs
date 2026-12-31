@@ -205,6 +205,10 @@ namespace LucyAI
             var chosen = MiniRoute.Choose("metti il latte nella lista", notes, "x", (state, question, options) => { offered = state; return options.ToDictionary(o => o.Key, o => o.Key == "add" ? .8 : .05); });
             check(chosen != null && chosen.Id == "add" && offered.Contains("On screen: x"), "a model picks among the actions of the program");
             check(MiniRoute.Choose("come stai", notes, "", (state, question, options) => options.ToDictionary(o => o.Key, o => o.Key == MiniRoute.None ? .9 : .02)) == null, "or none of them");
+            bool unsure;
+            Func<string, double, bool> doubt = (id, value) => { MiniRoute.Choose("metti il latte nella lista", notes, "x", (state, question, options) => options.ToDictionary(o => o.Key, o => o.Key == id ? value : .01), out unsure); return unsure; };
+            check(doubt("add", .75) && !doubt("add", .85), "Lucy asks before a change she is not sure of");
+            check(MiniRoute.Choose("metti il latte nella lista", notes, "x", (state, question, options) => options.ToDictionary(o => o.Key, o => o.Key == "add" ? .4 : .01), out unsure) == null && !unsure, "a guess is not even proposed");
             var items = new List<PlanRequest.Item> { new PlanRequest.Item { Id = "e1", Role = "button", Name = "Accedi" }, new PlanRequest.Item { Id = "e2", Role = "link", Name = "Accedi con un codice" }, new PlanRequest.Item { Id = "e3", Role = "link", Name = "Aiuto" }, new PlanRequest.Item { Id = "e4", Role = "link", Name = "Aiuto" } };
             check(MiniRoute.Control(items, "accedi").Id == "e1" && MiniRoute.Control(items, "codice").Id == "e2" && MiniRoute.Control(items, "Aiuto") == null, "a control is pressed only when its name is clear");
         }
@@ -212,6 +216,26 @@ namespace LucyAI
         // The real programs side by side: each phrase reaches the right one, and the ones for the rest of Lucy reach none.
         // front: the program the user is in, "" when it is another app. expected: program.action, program:open… or "-".
         private static readonly string[][] Side = {
+            // 1.13: the same in English and as speech is written down, with Lucy in Italian.
+            new[] { "", "Create a table with item, price and quantity.", "sheet.empty_table" },
+            new[] { "", "Crea una tabella, con le colonne, voce, prezzo e quantità.", "sheet.empty_table" },
+            new[] { "", "I want a table with the columns name and phone.", "sheet.empty_table" },
+            new[] { "", "Create a table with my monthly expenses.", "sheet.new_table" },
+            new[] { "", "Write a letter to the landlord about the broken boiler.", "writer.write" },
+            new[] { "", "Create a new document.", "writer.new_document" },
+            new[] { "", "Show me my downloads.", "explorer.show_folder" },
+            new[] { "", "Open the Downloads folder.", "explorer.show_folder" },
+            new[] { "", "Open the contract PDF.", "pdf.open_file" },
+            new[] { "", "Browse my photos.", "media.browse_folder" },
+            new[] { "", "Open your browser.", "browser.open_browser" },
+            new[] { "sheet", "Add a row with rent, 800.", "sheet.add_row" },
+            new[] { "sheet", "Write 800 in B two.", "sheet.set_cell" },
+            new[] { "sheet", "What's the total?", "sheet.aggregate" },
+            new[] { "writer", "Make the title bold.", "writer.style" },
+            new[] { "pdf", "Go to page three.", "pdf.go_to_page" },
+            new[] { "", "Importa i preferiti da Chrome.", "browser.import_data" }, new[] { "", "import my bookmarks from Edge", "browser.import_data" },
+            new[] { "", "I want a coffee", "-" },
+            new[] { "", "vorrei una mail", "-" },
             new[] { "", "crea un documento", "writer.new_document" },
             new[] { "", "scrivi una lettera al condominio per il cancello rotto", "writer.write" },
             new[] { "", "apri il tuo browser", "browser.open_browser" },
@@ -301,6 +325,31 @@ namespace LucyAI
                     var text = MiniStore.List("writer").Select(d => MiniStore.Load("writer", d.Id)).Select(d => MiniApps.Find("writer").Share(d.Data).FirstOrDefault(s => s.Kind == MiniKind.Prose)).FirstOrDefault(s => s != null);
                     Console.WriteLine("The document holds " + (text == null ? "nothing" : (string)text.Value));
                     check(text != null && ((string)text.Value).Contains("affitto"), "the document takes the table of the closed sheet");
+                    // Said in English while Lucy speaks Italian: the same table, by the same rules and at once.
+                    Action<string> speak = delegate(string words) { lucy.Spoken(words); Pump(700); };
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    speak("Create a table with item, price and quantity.");
+                    speak("Write rent in A2.");
+                    speak("Write 800 in B two.");
+                    Console.WriteLine("Three spoken requests took {0:F1} s, waits included", clock.Elapsed.TotalSeconds);
+                    var spoken = lucy.AppView("sheet");
+                    string grid = spoken == null ? "nothing" : MiniJson.Write(((List<List<object>>)sheet.Share(spoken.Save()).First().Value).Select(r => (object)r).ToList());
+                    Console.WriteLine("The spoken sheet holds " + grid);
+                    check(grid.Contains("Quantity") && grid.Contains("rent") && grid.Contains("800"), "spoken English makes and fills a table like typed Italian");
+                    check(clock.Elapsed.TotalSeconds < 10, "without waiting for a model");
+                    // A site opens in Lucy's browser, straight at its address.
+                    string saved = "";
+                    clock.Restart();
+                    lucy.OnTyped("apri linkedin");
+                    while (clock.Elapsed.TotalSeconds < 30 && !saved.Contains("linkedin.com"))
+                    {
+                        Pump(300);
+                        var pane = lucy.AppView("browser");
+                        saved = pane == null ? "" : MiniJson.Write(pane.Save());
+                    }
+                    Console.WriteLine("Her browser after «apri linkedin»: " + saved);
+                    check(saved.Contains("linkedin.com") && !saved.Contains("google."), "«apri linkedin» opens the site in Lucy's browser, without a search");
+                    say("chiudi il tuo browser");
                     lucy.SetMode(before, false);
                 }
             }
@@ -405,7 +454,7 @@ namespace LucyAI
             using (var local = new LocalModel(root, NativeDecision.ConfigName))
             {
                 if (!local.Start()) throw new Exception("llama-server did not start");
-                var server = new NativeBrain.Server { Url = NativeDecision.Endpoint(local.Load().Url), Model = "decision" };
+                var server = new NativeBrain.Server { Url = NativeDecision.Endpoint(local.Load().Url), Model = local.Load().Model ?? "decision" };
                 if (!NativeDecision.Warm(server, CancellationToken.None)) throw new Exception("the model did not load");
                 var totals = new SortedDictionary<string, int[]>();
                 Action<string, bool> count = (key, hit) => {
@@ -427,7 +476,7 @@ namespace LucyAI
                     {
                         var watch = System.Diagnostics.Stopwatch.StartNew();
                         var action = MiniRoute.Choose(text, program, MiniJson.Str(item, "state"), (state, question, options) => {
-                            var answer = NativeDecision.Ask(server, state, question, options, CancellationToken.None, out error);
+                            var answer = NativeDecision.Ask(server, state, question, options, CancellationToken.None, out error, true);
                             if (answer != null) seen = String.Join(" ", answer.OrderByDescending(p => p.Value).Take(2).Select(p => p.Key + "=" + p.Value.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)));
                             return answer;
                         });

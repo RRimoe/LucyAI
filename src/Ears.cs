@@ -10,23 +10,33 @@ namespace LucyAI
 {
     // 1.11: local speech recognition and «Ehi Lucy». They run in a second LucyAI.exe (--ears): its memory goes back to the
     // PC when it closes, and a fault there cannot take Lucy down. The two talk only through the process's own pipes.
-    // Requests:  wake 1|0 · listen <n> · follow <n> · stop        Replies:  listening|thinking|silence|error <n> · text <n> <base64> · wake <base64> · mic 1|0
+    // Requests:  wake 1|0 · listen <n> it|en · follow <n> it|en · try <n> it|en · stop        Replies:  listening|thinking|silence|error <n> · text <n> <base64> · wake <base64> · mic 1|0 · level <n> <peak per mille>, only for try
     internal static class Ears
     {
         internal const string Option = "--ears";
-        private const int IdleSeconds = 180;
+        private static readonly int IdleSeconds = Hardware.Current.RamGb >= 15 ? 1800 : Hardware.Current.RamGb >= 11 ? 600 : 180; // How long the model waits in memory for another request.
+
+        // The libraries of this version. Lucy writes their structures by hand: with those of another version she must not start.
+        internal static bool Library(string root)
+        {
+            var speech = new FileInfo(Path.Combine(root, "bin", "sherpa-onnx-c-api.dll"));
+            var runtime = new FileInfo(Path.Combine(root, "bin", "onnxruntime.dll"));
+            return Environment.Is64BitProcess && speech.Exists && speech.Length == ModelStore.SherpaSize && runtime.Exists && runtime.Length == ModelStore.RuntimeSize;
+        }
 
         internal static bool Small(string root)
         {
-            return Environment.Is64BitProcess && File.Exists(Path.Combine(root, "bin", "sherpa-onnx-c-api.dll")) &&
-                File.Exists(Path.Combine(root, "bin", "onnxruntime.dll")) &&
+            return Library(root) &&
                 SherpaEars.SmallFiles.All(f => File.Exists(Path.Combine(root, "models", SherpaEars.Folder, f)));
         }
 
         internal static bool Installed(string root)
         {
-            return Small(root) && SherpaEars.SpeechFiles.All(f => File.Exists(Path.Combine(root, "models", SherpaEars.Speech, f)));
+            return Small(root) && (Current(root) || SherpaEars.Complete(Path.Combine(root, "models"), SherpaEars.OldSpeech, SherpaEars.OldSpeechFiles));
         }
+
+        // Installed with the model of this version, not the one downloaded by 1.11.
+        internal static bool Current(string root) { return SherpaEars.Complete(Path.Combine(root, "models"), SherpaEars.Speech, SherpaEars.SpeechFiles); }
 
         // The listening process. Ends when Lucy closes its input, also if she crashes.
         internal static int Run(string root)
@@ -34,11 +44,15 @@ namespace LucyAI
             var queue = new BlockingCollection<object>();
             var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
             string id = "0";
+            bool trying = false;
+            float peak = 0;
             Directory.SetCurrentDirectory(Path.Combine(root, "models"));
             using (var ears = new SherpaEars())
             {
-                var session = new EarsSession(ears, (what, text) => output.WriteLine(
-                    what == "wake" ? "wake " + Encode(text) : what == "text" ? "text " + id + " " + Encode(text) : what + " " + id));
+                var session = new EarsSession(ears, (what, text) => {
+                    if (trying && (what == "text" || what == "silence")) output.WriteLine("level " + id + " " + (int)(peak * 1000));
+                    output.WriteLine(what == "wake" ? "wake " + Encode(text) : what == "text" ? "text " + id + " " + Encode(text) : what + " " + id);
+                });
                 new Thread(() => {
                     using (var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)))
                         for (string line; (line = input.ReadLine()) != null;) queue.Add(line);
@@ -72,14 +86,18 @@ namespace LucyAI
                             else
                             {
                                 id = part[1];
+                                Lang.English = part.Length > 2 && part[2] == "en"; // The user may have chosen another language than Windows.
                                 used.Restart();
                                 if (microphone != null && microphone.Dead) close();
                                 if (!open()) { output.WriteLine("error " + id); continue; }
-                                session.Listen(part[0] == "listen");
+                                trying = part[0] == "try";
+                                peak = 0;
+                                session.Listen(part[0] != "follow");
                             }
                         }
                         else if (item != null && microphone != null)
                         {
+                            if (trying) peak = Math.Max(peak, ((float[])item).Max(s => Math.Abs(s)));
                             session.Feed((float[])item);
                             if (session.Listening) used.Restart();
                         }

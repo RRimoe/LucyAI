@@ -8,6 +8,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using Map = System.Collections.Generic.IDictionary<string, object>;
 
 namespace LucyAI
@@ -26,6 +27,7 @@ namespace LucyAI
             private readonly TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
             private readonly Queue<string> replies;
             internal readonly List<Map> Asked = new List<Map>();
+            internal readonly List<string> Raw = new List<string>();
             internal readonly NativeBrain.Server Server;
 
             internal Fake(params string[] replies)
@@ -61,7 +63,8 @@ namespace LucyAI
                                 if (headers.IndexOf("100-continue", StringComparison.OrdinalIgnoreCase) >= 0)
                                     stream.Write(Encoding.ASCII.GetBytes("HTTP/1.1 100 Continue\r\n\r\n"), 0, 25);
                             }
-                            lock (Asked) Asked.Add((Map)MiniJson.Parse(Encoding.UTF8.GetString(data.ToArray(), head, length)));
+                            string said = Encoding.UTF8.GetString(data.ToArray(), head, length);
+                            lock (Asked) { Asked.Add(MiniJson.Parse(said) as Map); Raw.Add(said); }
                             string reply = replies.Dequeue();
                             if (reply == "hang") { Thread.Sleep(4000); continue; }
                             int status = 200;
@@ -91,8 +94,40 @@ namespace LucyAI
                 Json.Flat(Encoding.UTF8.GetString(Convert.FromBase64String(reply.Substring(5)))) : null;
         }
 
+        // The adapter for Lucy's programs: "1" switched on, "0" switched off, "?" a question.
+        private static void Adapter(Action<bool, string> check)
+        {
+            const string ok = "#200{\"success\":true}", yes = "#200{\"answers\":{\"step\":{\"probabilities\":{\"a\":0.9,\"none\":0.1}}}}";
+            var options = new Dictionary<string, string> { { "a", "one" }, { "none", "other" } };
+            Func<Fake, string> story = fake => { lock (fake.Asked) return String.Concat(fake.Raw.Select(r => r.StartsWith("[", StringComparison.Ordinal) ? (r.Contains(":1}") ? "1" : "0") : "?")); };
+            Func<Fake, bool, CancellationToken, bool> ask = (fake, programs, token) => {
+                string error;
+                var server = new NativeBrain.Server { Model = NativeDecision.Adapted, Url = new Uri(fake.Server.Url, "/v1/systemone") };
+                return NativeDecision.Ask(server, "s", "q", options, token, out error, programs) != null;
+            };
+            using (var fake = new Fake(ok, yes, ok, yes, ok, ok, yes))
+                check(ask(fake, false, CancellationToken.None) && ask(fake, true, CancellationToken.None) && ask(fake, false, CancellationToken.None) && story(fake) == "0?1?00?", "the adapter is on only for a question about Lucy's programs: " + story(fake));
+            using (var fake = new Fake(ok, "#500{}", ok, ok, yes))
+                check(!ask(fake, true, CancellationToken.None) && ask(fake, false, CancellationToken.None) && story(fake) == "1?00?", "an error switches it off: " + story(fake));
+            using (var fake = new Fake(ok, "hang", ok, ok, yes))
+            using (var stop = new CancellationTokenSource(700))
+                check(!ask(fake, true, stop.Token) && ask(fake, false, CancellationToken.None) && story(fake).EndsWith("0?", StringComparison.Ordinal), "so does a cancel: " + story(fake));
+            using (var fake = new Fake(ok, yes, ok, ok, yes, ok, yes, ok, ok, yes))
+            {
+                System.Threading.Tasks.Task.WaitAll(Enumerable.Range(0, 4).Select(i => System.Threading.Tasks.Task.Run(() => ask(fake, i % 2 == 0, CancellationToken.None))).ToArray());
+                check(story(fake).Replace("1?0", "").Replace("0?", "").Length == 0 && story(fake).Length == 10, "no other question gets in while it is on: " + story(fake));
+            }
+            using (var fake = new Fake("#503{}", ok, yes))
+                check(ask(fake, false, CancellationToken.None) && story(fake) == "00?", "a server still loading is switched off before the first step: " + story(fake));
+            using (var fake = new Fake(ok, yes, "#500{}", "#500{}", ok, yes))
+                check(ask(fake, true, CancellationToken.None) && !ask(fake, false, CancellationToken.None) && ask(fake, false, CancellationToken.None) && story(fake) == "1?000?", "no step is asked while it cannot be switched off: " + story(fake));
+            using (var fake = new Fake("#400{}", yes, yes))
+                check(ask(fake, true, CancellationToken.None) && ask(fake, true, CancellationToken.None) && story(fake) == "1??", "without an adapter Lucy goes on and does not try again: " + story(fake));
+        }
+
         internal static void Run(Action<bool, string> check)
         {
+            Adapter(check);
             foreach (string text in new[] { "crea una tabella con 3 colonne", "Lucy, puoi inserire un grafico?", "metti in grassetto il titolo", "scrivi la data qui",
                 "fai una tabella", "add a chart", "could you please sort this list", "I want to change the font" })
                 check(ModelRoute.IsTask(text), "route: task " + text);

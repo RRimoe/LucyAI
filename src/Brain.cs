@@ -182,6 +182,8 @@ namespace LucyAI
             var values = LooseJson.Flat(json);
             string build, gpu;
             if (values == null) return false;
+            string fast;
+            if (values.TryGetValue("fast", out fast)) return fast == "true"; // 1.13: measured. A card that is only a little faster gets the small texts.
             if (values.TryGetValue("gpu", out gpu) && gpu == "true") return true;
             return values.TryGetValue("build", out build) && (build == "vulkan" || build == "cuda");
         }

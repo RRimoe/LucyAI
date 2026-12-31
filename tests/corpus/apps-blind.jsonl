@@ -1,0 +1,200 @@
+{"app": "browser", "state": "", "text": "mi serve internet un attimo, tirami su il browser", "action": "open_browser", "also": ["new_tab"]}
+{"app": "browser", "state": "", "text": "portami su repubblica", "action": "go_to", "also": []}
+{"app": "browser", "state": "", "text": "fammi vedere il sito del comune di Bergamo", "action": "go_to", "also": []}
+{"app": "browser", "state": "", "text": "entra su youtube va", "action": "go_to", "also": []}
+{"app": "browser", "state": "", "text": "quello delle ricette che avevo messo tra i preferiti, me lo riapri?", "action": "go_to", "also": []}
+{"app": "browser", "state": "", "text": "take me to the BBC website", "action": "go_to", "also": []}
+{"app": "browser", "state": "", "text": "guarda un po' in rete a che ora chiude l'ikea di corsico", "action": "search_web", "also": []}
+{"app": "browser", "state": "", "text": "ehm... voglio sapere se ci sono voli per Palermo a metà marzo, roba economica", "action": "search_web", "also": []}
+{"app": "browser", "state": "", "text": "trova recensioni della friggitrice ad aria philips", "action": "search_web", "also": []}
+{"app": "browser", "state": "", "text": "see if there's any news about the train strike tomorrow", "action": "search_web", "also": []}
+{"app": "browser", "state": "", "text": "no aspetta, dov'ero un attimo fa?", "action": "back", "also": []}
+{"app": "browser", "state": "", "text": "ho cliccato sul link sbagliato, riportami dove stavo", "action": "back", "also": []}
+{"app": "browser", "state": "", "text": "ok no, avevo ragione io, rivai avanti", "action": "forward", "also": []}
+{"app": "browser", "state": "", "text": "sono tornato indietro per sbaglio, rimettimi su quella successiva", "action": "forward", "also": []}
+{"app": "browser", "state": "", "text": "si è piantata, prova a ricaricare", "action": "reload", "also": []}
+{"app": "browser", "state": "", "text": "i risultati della partita sono fermi da dieci minuti, aggiornali", "action": "reload", "also": []}
+{"app": "browser", "state": "", "text": "it's stuck, refresh it", "action": "reload", "also": []}
+{"app": "browser", "state": "", "text": "questa lasciamela aperta, dammene un'altra pulita di fianco", "action": "new_tab", "also": []}
+{"app": "browser", "state": "", "text": "rimettimi su quella dove avevo la posta", "action": "switch_tab", "also": []}
+{"app": "browser", "state": "", "text": "vai alla seconda linguetta", "action": "switch_tab", "also": []}
+{"app": "browser", "state": "", "text": "questa non mi serve più, via", "action": "close_tab", "also": []}
+{"app": "browser", "state": "", "text": "get rid of this tab", "action": "close_tab", "also": []}
+{"app": "browser", "state": "", "text": "piu giu", "action": "scroll", "also": []}
+{"app": "browser", "state": "", "text": "fammi vedere cosa c'è scritto sotto", "action": "scroll", "also": []}
+{"app": "browser", "state": "", "text": "sto sito è comodo, tienimelo da parte così lo ritrovo", "action": "add_bookmark", "also": []}
+{"app": "browser", "state": "", "text": "quanto fa 18 per 24", "action": "none", "also": []}
+{"app": "browser", "state": "", "text": "a pagina 40 del libro di storia cosa c'era? non mi ricordo più", "action": "none", "also": []}
+{"app": "browser", "state": "", "text": "abbassa la luminosità dello schermo", "action": "none", "also": []}
+{"app": "browser", "state": "", "text": "ricordami domani di pagare il bollo dal sito dell'ACI", "action": "none", "also": []}
+{"app": "browser", "state": "", "text": "spostami la scheda tecnica della caldaia nella cartella Casa", "action": "none", "also": []}
+{"app": "browser", "state": "", "text": "la finestra dei vicini fa un rumore, non ne posso più", "action": "none", "also": []}
+{"app": "browser", "state": "", "text": "turn the page of my calendar to February and tell me what I've got", "action": "none", "also": []}
+{"app": "browser", "state": "", "text": "sei proprio brava, sai?", "action": "none", "also": []}
+{"app": "explorer", "state": "", "text": "fammi vedere i download", "action": "show_folder", "also": []}
+{"app": "explorer", "state": "", "text": "entra un po' in Fatture 2025", "action": "show_folder", "also": ["open_item"]}
+{"app": "explorer", "state": "", "text": "what's inside my Documents?", "action": "show_folder", "also": []}
+{"app": "explorer", "state": "", "text": "no, quella dove stavo prima", "action": "go_back", "also": []}
+{"app": "explorer", "state": "", "text": "ho sbagliato cartella, riportami indietro", "action": "go_back", "also": []}
+{"app": "explorer", "state": "", "text": "sali di un livello", "action": "go_up", "also": []}
+{"app": "explorer", "state": "", "text": "leggimi un po' cosa abbiamo qua dentro", "action": "list_files", "also": []}
+{"app": "explorer", "state": "", "text": "che roba c'è?", "action": "list_files", "also": []}
+{"app": "explorer", "state": "", "text": "dove cavolo è finito il contratto dell'affitto", "action": "search_files", "also": []}
+{"app": "explorer", "state": "", "text": "I can't find my resume, it should have CV in the name", "action": "search_files", "also": []}
+{"app": "explorer", "state": "", "text": "metti in alto i più recenti", "action": "sort_files", "also": []}
+{"app": "explorer", "state": "", "text": "vorrei vedere prima quelli più pesanti", "action": "sort_files", "also": []}
+{"app": "explorer", "state": "", "text": "togli la selezione dai file, non voglio toccare niente", "action": "select_files", "also": []}
+{"app": "explorer", "state": "", "text": "fammi leggere quel bolletta_gennaio lì", "action": "open_item", "also": []}
+{"app": "explorer", "state": "", "text": "mi serve un posto dove mettere le foto del battesimo, chiamalo Battesimo Giulia", "action": "new_folder", "also": []}
+{"app": "explorer", "state": "", "text": "make me a folder called Taxes", "action": "new_folder", "also": []}
+{"app": "explorer", "state": "", "text": "questo documento1 non si capisce cos'è, chiamalo Verbale condominio", "action": "rename_item", "also": []}
+{"app": "explorer", "state": "", "text": "cambia il nome a Scansione003, mettici ricevuta dentista", "action": "rename_item", "also": []}
+{"app": "explorer", "state": "", "text": "di questi voglio averne una copia anche sulla chiavetta", "action": "copy_items", "also": []}
+{"app": "explorer", "state": "", "text": "metti un doppione del curriculum in Lavoro, ma l'originale lascialo dov'è", "action": "copy_items", "also": []}
+{"app": "explorer", "state": "", "text": "butta tutte ste foto dentro Vacanze", "action": "move_items", "also": []}
+{"app": "explorer", "state": "", "text": "queste fatture non c'entrano niente qui, vanno in Contabilità", "action": "move_items", "also": []}
+{"app": "explorer", "state": "", "text": "quanto pesa la cartella dei video?", "action": "measure_space", "also": []}
+{"app": "explorer", "state": "", "text": "is this folder taking up a lot of room?", "action": "measure_space", "also": []}
+{"app": "explorer", "state": "", "text": "oddio no, rimettilo dov'era", "action": "undo", "also": []}
+{"app": "explorer", "state": "", "text": "quanto spazio c'è tra la Terra e la Luna?", "action": "none", "also": []}
+{"app": "explorer", "state": "", "text": "cerca su internet come si fa a recuperare un file cancellato", "action": "none", "also": []}
+{"app": "explorer", "state": "", "text": "crea un gruppo whatsapp con quelli del calcetto", "action": "none", "also": []}
+{"app": "explorer", "state": "", "text": "mettimi un po' di musica jazz", "action": "none", "also": []}
+{"app": "explorer", "state": "", "text": "la cartella esattoriale va pagata entro quando di solito?", "action": "none", "also": []}
+{"app": "explorer", "state": "", "text": "ricordami alle sei di portare i documenti al commercialista", "action": "none", "also": []}
+{"app": "explorer", "state": "", "text": "rename my wifi network to Casa Rossi", "action": "none", "also": []}
+{"app": "explorer", "state": "", "text": "ciao Lucy, come va oggi", "action": "none", "also": []}
+{"app": "media", "state": "", "text": "fammi vedere la foto del nonno al mare", "action": "open_file", "also": []}
+{"app": "media", "state": "", "text": "c'è un video che si chiama saggio_marta, mettimelo su", "action": "open_file", "also": []}
+{"app": "media", "state": "", "text": "show me IMG_2041", "action": "open_file", "also": []}
+{"app": "media", "state": "", "text": "guardiamoci un po' le foto della Sardegna", "action": "browse_folder", "also": []}
+{"app": "media", "state": "", "text": "voglio dare un'occhiata a tutto quello che c'è in Compleanno 2024", "action": "browse_folder", "also": []}
+{"app": "media", "state": "", "text": "let's look through the wedding pictures", "action": "browse_folder", "also": []}
+{"app": "media", "state": "", "text": "un'altra", "action": "next", "also": []}
+{"app": "media", "state": "", "text": "bella, poi?", "action": "next", "also": []}
+{"app": "media", "state": "", "text": "aspetta aspetta, quella di prima com'era", "action": "previous", "also": []}
+{"app": "media", "state": "", "text": "non riesco a leggere il cartello, avvicinati un po'", "action": "zoom", "also": []}
+{"app": "media", "state": "", "text": "get closer to her face", "action": "zoom", "also": []}
+{"app": "media", "state": "", "text": "è storta, girala", "action": "rotate", "also": []}
+{"app": "media", "state": "", "text": "la voglio grande su tutto il monitor", "action": "full_screen", "also": []}
+{"app": "media", "state": "", "text": "basta schermo intero, fammi rivedere la finestra normale", "action": "full_screen", "also": []}
+{"app": "media", "state": "", "text": "dai, fallo partire", "action": "play", "also": []}
+{"app": "media", "state": "", "text": "ok sono tornato, puoi riprendere", "action": "play", "also": []}
+{"app": "media", "state": "", "text": "fermo un secondo che suonano alla porta", "action": "pause", "also": []}
+{"app": "media", "state": "", "text": "hold on, stop it there", "action": "pause", "also": []}
+{"app": "media", "state": "", "text": "vai al minuto 12", "action": "seek", "also": []}
+{"app": "media", "state": "", "text": "la parte del taglio della torta è a tre minuti e venti, portami lì", "action": "seek", "also": []}
+{"app": "media", "state": "", "text": "ricomincialo dall'inizio", "action": "seek", "also": []}
+{"app": "media", "state": "", "text": "salta mezzo minuto", "action": "skip", "also": []}
+{"app": "media", "state": "", "text": "non ho capito cosa ha detto, torna indietro di dieci secondi", "action": "skip", "also": []}
+{"app": "media", "state": "", "text": "non si sente niente, alza", "action": "volume", "also": []}
+{"app": "media", "state": "", "text": "togli l'audio che dorme il bambino", "action": "volume", "also": []}
+{"app": "media", "state": "", "text": "chi ha inventato la fotografia?", "action": "none", "also": []}
+{"app": "media", "state": "", "text": "manda questa foto a mia sorella su whatsapp", "action": "none", "also": []}
+{"app": "media", "state": "", "text": "scattami una foto con la webcam", "action": "none", "also": []}
+{"app": "media", "state": "", "text": "quanto dura il volo da Roma a New York?", "action": "none", "also": []}
+{"app": "media", "state": "", "text": "alza un pochino il riscaldamento", "action": "none", "also": []}
+{"app": "media", "state": "", "text": "what year did the first Star Wars movie come out", "action": "none", "also": []}
+{"app": "media", "state": "", "text": "il mio telefono fa foto bruttissime, secondo te lo cambio?", "action": "none", "also": []}
+{"app": "media", "state": "", "text": "fra dieci minuti avvisami che devo togliere la torta dal forno", "action": "none", "also": []}
+{"app": "pdf", "state": "", "text": "tirami fuori il manuale della lavastoviglie", "action": "open_file", "also": []}
+{"app": "pdf", "state": "", "text": "apri quello che si chiama bando_regione_2026", "action": "open_file", "also": []}
+{"app": "pdf", "state": "", "text": "pull up the lease agreement pdf", "action": "open_file", "also": []}
+{"app": "pdf", "state": "", "text": "non mi ricordo come si chiama, fammi vedere quali pdf ho che scelgo io", "action": "choose_file", "also": []}
+{"app": "pdf", "state": "", "text": "let me pick which one to open", "action": "choose_file", "also": []}
+{"app": "pdf", "state": "", "text": "portami alla 27", "action": "go_to_page", "also": []}
+{"app": "pdf", "state": "", "text": "il regolamento comincia a pagina 8, vai li", "action": "go_to_page", "also": []}
+{"app": "pdf", "state": "", "text": "jump to page fifteen", "action": "go_to_page", "also": []}
+{"app": "pdf", "state": "", "text": "avanti", "action": "turn_page", "also": []}
+{"app": "pdf", "state": "", "text": "andiamo proprio alla fine del documento", "action": "turn_page", "also": []}
+{"app": "pdf", "state": "", "text": "torna alla copertina", "action": "turn_page", "also": ["go_to_page"]}
+{"app": "pdf", "state": "", "text": "dov'è che parla di penale?", "action": "find_text", "also": []}
+{"app": "pdf", "state": "", "text": "vedi se c'è scritto da qualche parte \"caparra\"", "action": "find_text", "also": ["ask_document"]}
+{"app": "pdf", "state": "", "text": "non è questo, il punto dopo dove compare", "action": "next_result", "also": []}
+{"app": "pdf", "state": "", "text": "ce n'è un'altra di ste parole? vai", "action": "next_result", "also": []}
+{"app": "pdf", "state": "", "text": "ma alla fine quanto devo pagare secondo sta bolletta?", "action": "ask_document", "also": []}
+{"app": "pdf", "state": "", "text": "entro quando bisogna mandare la domanda, c'è scritto?", "action": "ask_document", "also": []}
+{"app": "pdf", "state": "", "text": "dimmi in due parole di che parla", "action": "ask_document", "also": []}
+{"app": "pdf", "state": "", "text": "does it say anywhere who's responsible for repairs?", "action": "ask_document", "also": []}
+{"app": "pdf", "state": "", "text": "ho gli occhi stanchi, leggimela tu ad alta voce", "action": "read_page", "also": []}
+{"app": "pdf", "state": "", "text": "mi leggi la pagina 3 mentre cucino?", "action": "read_page", "also": []}
+{"app": "pdf", "state": "", "text": "è scritto microscopico, ingrandisci", "action": "zoom", "also": []}
+{"app": "pdf", "state": "", "text": "un po' più piccolo che non ci sta nello schermo", "action": "zoom", "also": []}
+{"app": "pdf", "state": "", "text": "mi serve sto paragrafo da incollare in una mail", "action": "copy_text", "also": []}
+{"app": "pdf", "state": "", "text": "questo mi serve su carta", "action": "print", "also": []}
+{"app": "pdf", "state": "", "text": "com'è la pagina facebook della pizzeria da Gino? ha gli orari?", "action": "none", "also": []}
+{"app": "pdf", "state": "", "text": "compra una risma di fogli A4 su amazon", "action": "none", "also": []}
+{"app": "pdf", "state": "", "text": "quante pagine ha in tutto Guerra e pace, il romanzo?", "action": "none", "also": []}
+{"app": "pdf", "state": "", "text": "leggimi le ultime notizie di oggi", "action": "none", "also": []}
+{"app": "pdf", "state": "", "text": "la stampante quanto inchiostro ha ancora?", "action": "none", "also": []}
+{"app": "pdf", "state": "", "text": "vorrei girare pagina nella vita, sono un po' giù", "action": "none", "also": []}
+{"app": "pdf", "state": "", "text": "what's the capital of Australia", "action": "none", "also": []}
+{"app": "pdf", "state": "", "text": "segnami in agenda la scadenza del contratto il 15 marzo", "action": "none", "also": []}
+{"app": "sheet", "state": "Untitled sheet, empty", "text": "preparami una scheda di allenamento per tre giorni a settimana, già con gli esercizi", "action": "new_table", "also": []}
+{"app": "sheet", "state": "Untitled sheet, empty", "text": "make me a table of the planets with their size and distance from the sun", "action": "new_table", "also": []}
+{"app": "sheet", "state": "Untitled sheet, empty", "text": "mi butti giù un menu della settimana, pranzo e cena?", "action": "new_table", "also": []}
+{"app": "sheet", "state": "Untitled sheet, empty", "text": "voglio segnare le spese io a mano: fammi le colonne data, cosa, importo e basta", "action": "empty_table", "also": []}
+{"app": "sheet", "state": "Untitled sheet, empty", "text": "riprendi quel csv della banca che ho scaricato ieri", "action": "open_file", "also": []}
+{"app": "sheet", "state": "Untitled sheet, empty", "text": "quanto costa un foglio di compensato all'incirca?", "action": "none", "also": []}
+{"app": "sheet", "state": "Guests: columns Name, City, Meal, Confirmed; 14 rows", "text": "quanti vengono da Torino?", "action": "aggregate", "also": []}
+{"app": "sheet", "state": "Guests: columns Name, City, Meal, Confirmed; 14 rows", "text": "fammi vedere soltanto chi non ha ancora confermato", "action": "filter", "also": []}
+{"app": "sheet", "state": "Guests: columns Name, City, Meal, Confirmed; 14 rows", "text": "ok adesso rimettimi tutti gli invitati", "action": "show_all", "also": []}
+{"app": "sheet", "state": "Guests: columns Name, City, Meal, Confirmed; 14 rows", "text": "si è aggiunta anche la Paola, viene da Lecce e mangia pesce", "action": "add_row", "also": []}
+{"app": "sheet", "state": "Guests: columns Name, City, Meal, Confirmed; 14 rows", "text": "Franco non viene più, levalo", "action": "delete_row", "also": []}
+{"app": "sheet", "state": "Guests: columns Name, City, Meal, Confirmed; 14 rows", "text": "invece di Meal scrivici Menu", "action": "rename_column", "also": []}
+{"app": "sheet", "state": "Guests: columns Name, City, Meal, Confirmed; 14 rows", "text": "la zia Rosa alla fine prende la carne, correggi", "action": "set_cell", "also": []}
+{"app": "sheet", "state": "Guests: columns Name, City, Meal, Confirmed; 14 rows", "text": "dov'è Marco Bellini che non lo vedo", "action": "find", "also": []}
+{"app": "sheet", "state": "Guests: columns Name, City, Meal, Confirmed; 14 rows", "text": "manda un messaggio agli invitati per dire che la festa è alle otto", "action": "none", "also": []}
+{"app": "sheet", "state": "Guests: columns Name, City, Meal, Confirmed; 14 rows", "text": "what can I cook for fourteen people without spending a fortune?", "action": "none", "also": []}
+{"app": "sheet", "state": "Spese casa: columns Data, Voce, Categoria, Importo; 86 rows", "text": "ma quanto abbiamo speso di bollette in tutto?", "action": "aggregate", "also": []}
+{"app": "sheet", "state": "Spese casa: columns Data, Voce, Categoria, Importo; 86 rows", "text": "what's the most expensive thing on here", "action": "aggregate", "also": []}
+{"app": "sheet", "state": "Spese casa: columns Data, Voce, Categoria, Importo; 86 rows", "text": "sotto agli importi mettici quanto fa in tutto", "action": "total", "also": []}
+{"app": "sheet", "state": "Spese casa: columns Data, Voce, Categoria, Importo; 86 rows", "text": "mi fai a parte uno specchietto con quanto se ne va per ogni categoria?", "action": "summary_table", "also": []}
+{"app": "sheet", "state": "Spese casa: columns Data, Voce, Categoria, Importo; 86 rows", "text": "dalla spesa più grossa alla più piccola", "action": "sort", "also": []}
+{"app": "sheet", "state": "Spese casa: columns Data, Voce, Categoria, Importo; 86 rows", "text": "gli importi li vorrei col simbolo dell'euro", "action": "format", "also": []}
+{"app": "sheet", "state": "Spese casa: columns Data, Voce, Categoria, Importo; 86 rows", "text": "ok così va bene, salva", "action": "save_file", "also": []}
+{"app": "sheet", "state": "Spese casa: columns Data, Voce, Categoria, Importo; 86 rows", "text": "aggiungi il latte alla lista della spesa sul telefono", "action": "none", "also": []}
+{"app": "sheet", "state": "Spese casa: columns Data, Voce, Categoria, Importo; 86 rows", "text": "quanto è lo stipendio medio in Italia?", "action": "none", "also": []}
+{"app": "sheet", "state": "Listino: columns Prodotto, Costo, Prezzo, Pezzi; 40 rows", "text": "accanto ci vorrei quanto ci guadagno su ogni pezzo, cioè prezzo meno costo", "action": "add_column", "also": []}
+{"app": "sheet", "state": "Listino: columns Prodotto, Costo, Prezzo, Pezzi; 40 rows", "text": "i costi non li deve vedere nessuno, falli sparire", "action": "delete_column", "also": []}
+{"app": "sheet", "state": "Listino: columns Prodotto, Costo, Prezzo, Pezzi; 40 rows", "text": "devo mandarlo al commercialista in excel, fammi il file", "action": "export", "also": []}
+{"app": "sheet", "state": "Listino: columns Prodotto, Costo, Prezzo, Pezzi; 40 rows", "text": "no no, com'era prima", "action": "undo", "also": []}
+{"app": "sheet", "state": "Listino: columns Prodotto, Costo, Prezzo, Pezzi; 40 rows", "text": "anzi no, andava bene, rifallo come l'avevi messo", "action": "redo", "also": []}
+{"app": "sheet", "state": "Listino: columns Prodotto, Costo, Prezzo, Pezzi; 40 rows", "text": "put them in alphabetical order", "action": "sort", "also": []}
+{"app": "sheet", "state": "Listino: columns Prodotto, Costo, Prezzo, Pezzi; 40 rows", "text": "cerca su google i prezzi della concorrenza", "action": "none", "also": []}
+{"app": "sheet", "state": "Listino: columns Prodotto, Costo, Prezzo, Pezzi; 40 rows", "text": "mi ordini una pizza margherita?", "action": "none", "also": []}
+{"app": "sheet", "state": "Listino: columns Prodotto, Costo, Prezzo, Pezzi; 40 rows", "text": "remind me to call the supplier on Monday", "action": "none", "also": []}
+{"app": "writer", "state": "Untitled document, empty", "text": "scrivimi due righe per disdire la palestra, tono gentile", "action": "write", "also": []}
+{"app": "writer", "state": "Untitled document, empty", "text": "I need a cover letter for a barista job", "action": "write", "also": []}
+{"app": "writer", "state": "Untitled document, empty", "text": "mi prepari una relazione sull'inquinamento dei mari per mia figlia che fa la terza media", "action": "write", "also": []}
+{"app": "writer", "state": "Untitled document, empty", "text": "riprendiamo la tesina che avevo iniziato in word, si chiama leopardi", "action": "open_file", "also": []}
+{"app": "writer", "state": "Untitled document, empty", "text": "scrivi a Giovanni su telegram che arrivo tardi", "action": "none", "also": []}
+{"app": "writer", "state": "Lettera al Comune, 6 paragraphs, 120 words", "text": "mi sembra un po' troppo aggressiva, ammorbidiscila", "action": "rewrite", "also": []}
+{"app": "writer", "state": "Lettera al Comune, 6 paragraphs, 120 words", "text": "in fondo mettici che resto in attesa di una loro risposta", "action": "add_text", "also": []}
+{"app": "writer", "state": "Lettera al Comune, 6 paragraphs, 120 words", "text": "la data la vorrei tutta a destra", "action": "align", "also": []}
+{"app": "writer", "state": "Lettera al Comune, 6 paragraphs, 120 words", "text": "ok perfetta, mettila via come file word", "action": "save_file", "also": []}
+{"app": "writer", "state": "Lettera al Comune, 6 paragraphs, 120 words", "text": "la devo portare a mano allo sportello, stampamela", "action": "print", "also": []}
+{"app": "writer", "state": "Lettera al Comune, 6 paragraphs, 120 words", "text": "che lettera viene dopo la effe nell'alfabeto greco?", "action": "none", "also": []}
+{"app": "writer", "state": "Lettera al Comune, 6 paragraphs, 120 words", "text": "a che ora apre l'ufficio del comune domattina?", "action": "none", "also": []}
+{"app": "writer", "state": "Riunione di condominio, notes, 11 paragraphs, 340 words", "text": "questi punti mettimeli col pallino davanti", "action": "list", "also": []}
+{"app": "writer", "state": "Riunione di condominio, notes, 11 paragraphs, 340 words", "text": "number these paragraphs one two three", "action": "list", "also": []}
+{"app": "writer", "state": "Riunione di condominio, notes, 11 paragraphs, 340 words", "text": "\"Lavori sul tetto\" fallo diventare un titoletto", "action": "heading", "also": []}
+{"app": "writer", "state": "Riunione di condominio, notes, 11 paragraphs, 340 words", "text": "ho scritto Bianchi ma si chiama Bianchini, cambialo dappertutto", "action": "replace_words", "also": []}
+{"app": "writer", "state": "Riunione di condominio, notes, 11 paragraphs, 340 words", "text": "la parte sulle biciclette levala proprio", "action": "remove_text", "also": []}
+{"app": "writer", "state": "Riunione di condominio, notes, 11 paragraphs, 340 words", "text": "qui ci andrebbe la tabella delle spese che ho fatto nel foglio", "action": "insert_table", "also": []}
+{"app": "writer", "state": "Riunione di condominio, notes, 11 paragraphs, 340 words", "text": "questo lascialo stare, dammi un foglio bianco che ne comincio un altro", "action": "new_document", "also": []}
+{"app": "writer", "state": "Riunione di condominio, notes, 11 paragraphs, 340 words", "text": "quando è la prossima riunione? guarda sul calendario", "action": "none", "also": []}
+{"app": "writer", "state": "Riunione di condominio, notes, 11 paragraphs, 340 words", "text": "il paragrafo 7 del codice civile che dice? boh, era così per sapere", "action": "none", "also": []}
+{"app": "writer", "state": "Relazione vendite 2026, 18 paragraphs, 950 words, 2 tables from the sheet", "text": "ho cambiato i numeri nel foglio ma qui ci sono ancora quelli vecchi", "action": "refresh_table", "also": []}
+{"app": "writer", "state": "Relazione vendite 2026, 18 paragraphs, 950 words, 2 tables from the sheet", "text": "come titolo del documento ci metterei Andamento 2026", "action": "set_title", "also": []}
+{"app": "writer", "state": "Relazione vendite 2026, 18 paragraphs, 950 words, 2 tables from the sheet", "text": "la frase sul fatturato mettila in neretto", "action": "style", "also": []}
+{"app": "writer", "state": "Relazione vendite 2026, 18 paragraphs, 950 words, 2 tables from the sheet", "text": "is it over a thousand words yet?", "action": "count_words", "also": []}
+{"app": "writer", "state": "Relazione vendite 2026, 18 paragraphs, 950 words, 2 tables from the sheet", "text": "mmh stava meglio prima, torna com'era", "action": "undo", "also": []}
+{"app": "writer", "state": "Relazione vendite 2026, 18 paragraphs, 950 words, 2 tables from the sheet", "text": "no scusa, rimetti la modifica che ti ho fatto togliere", "action": "redo", "also": []}
+{"app": "writer", "state": "Relazione vendite 2026, 18 paragraphs, 950 words, 2 tables from the sheet", "text": "quanto abbiamo fatturato nel 2019? non sta scritto qui, cerca nelle mail", "action": "none", "also": []}
+{"app": "writer", "state": "Racconto di Natale, 32 paragraphs, 1800 words", "text": "è un po' piccolo da leggere, fallo a 14", "action": "look", "also": []}
+{"app": "writer", "state": "Racconto di Natale, 32 paragraphs, 1800 words", "text": "make the last sentence red", "action": "look", "also": []}
+{"app": "writer", "state": "Racconto di Natale, 32 paragraphs, 1800 words", "text": "translate the whole thing into English", "action": "rewrite", "also": []}
+{"app": "writer", "state": "Racconto di Natale, 32 paragraphs, 1800 words", "text": "è lunghissimo, riesci a farlo stare in metà spazio?", "action": "rewrite", "also": []}
+{"app": "writer", "state": "Racconto di Natale, 32 paragraphs, 1800 words", "text": "raccontami una barzelletta", "action": "none", "also": []}
+{"app": "writer", "state": "Racconto di Natale, 32 paragraphs, 1800 words", "text": "put on some Christmas songs while I write", "action": "none", "also": []}

@@ -1,0 +1,66 @@
+name: LucyAI Bench
+# The common measurements for local models: every file in tests/bench/runs is one machine. See tests/bench/README.md.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['tests/bench/**', '!tests/bench/README.md', '.github/workflows/bench.yml']
+permissions:
+  contents: read
+concurrency:
+  group: bench-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  runs:
+    runs-on: ubuntu-latest
+    outputs:
+      files: ${{ steps.list.outputs.files }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: list
+        run: echo "files=$(cd tests/bench/runs && ls *.json | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+  measure:
+    needs: runs
+    runs-on: windows-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        run: ${{ fromJson(needs.runs.outputs.files) }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build tests/bench/Tests.csproj -c Release --nologo -v quiet
+      # "base": also the code of that commit, on the same machine, with the same cases.
+      - name: Older Lucy
+        shell: pwsh
+        env:
+          RUN: ${{ matrix.run }}
+        run: |
+          $base = (Get-Content "tests/bench/runs/$env:RUN" -Raw | ConvertFrom-Json).base
+          if (-not $base) { exit 0 }
+          if ($base -notmatch '^[0-9a-f]{7,40}$') { throw 'base must be a commit' }
+          git worktree add ../base $base
+          if (Test-Path ../base/tests/bench) { Remove-Item ../base/tests/bench -Recurse }
+          Copy-Item tests/bench ../base/tests/bench -Recurse
+          Remove-Item ../base/tests/bench/obj -Recurse -ErrorAction SilentlyContinue
+          dotnet build ../base/tests/bench/Tests.csproj -c Release --nologo -v quiet
+          if ($LASTEXITCODE) { exit 1 }
+          Push-Location ../base
+          & bin/Bench.exe "$env:RUNNER_TEMP/bench-old" "tests/bench/runs/$env:RUN" old
+          Pop-Location
+          exit 0
+      - name: Measure
+        shell: pwsh
+        env:
+          RUN: ${{ matrix.run }}
+        run: |
+          & bin/Bench.exe "$env:RUNNER_TEMP/bench" "tests/bench/runs/$env:RUN"
+          exit $LASTEXITCODE

@@ -103,8 +103,12 @@ namespace LucyAI
             check(config != null && config.Port == 8080 && config.Ctx == 8192 && config.Model == "qwen3.5-4b" &&
                   config.Gguf == @"C:\Lucy\models\llm\Qwen3.5-4B-Q4_K_M.gguf", "local model: config");
             string args = LocalModel.Arguments(config);
-            check(args == "-m \"C:\\Lucy\\models\\llm\\Qwen3.5-4B-Q4_K_M.gguf\" --host 127.0.0.1 --port 8080 -c 8192 -np 1 --no-webui -a qwen3.5-4b",
+            check(args == "-m \"C:\\Lucy\\models\\llm\\Qwen3.5-4B-Q4_K_M.gguf\" --host 127.0.0.1 --port 8080 -c 8192 -np 1 --no-webui --cache-ram 512 -a qwen3.5-4b",
                   "local model: arguments");
+            string own = LocalModel.Arguments(LocalModel.Parse(json.Replace("\"ctx\"", "\"reasoning\":\"off\",\"draft\":\"models\\\\llm\\\\d.gguf\",\"drafts\":99,\"cache\":128,\"args\":\"--host 0.0.0.0\",\"ctx\""), root));
+            check(own.Contains(" --cache-ram 128 --reasoning-budget 0 -md \"C:\\Lucy\\models\\llm\\d.gguf\" --spec-type draft-mtp --spec-draft-n-max 8") && !own.Contains("0.0.0.0"), "local model: flags of the model " + own);
+            string free = LocalModel.Arguments(LocalModel.Parse(json.Replace("\"ctx\"", "\"reasoning\":\"off --host 0.0.0.0\",\"draft\":\"..\\\\d.gguf\",\"drafts\":2,\"cache\":\"1 --host 0.0.0.0\",\"ctx\""), root));
+            check(free == args, "local model: only known values " + free);
             check(LocalModel.Parse("{\"url\":\"http://127.0.0.1:8080/v1\",\"model\":\"m\"}", root) == null,
                   "local model: user's own server is not managed");
             check(LocalModel.Parse(json.Replace("tools\\\\llama", "..\\\\..\\\\Windows"), root) == null, "local model: server outside");

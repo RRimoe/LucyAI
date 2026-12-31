@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- bin\Bench.exe: Lucy's own sources plus Bench.cs. Named Tests so that Directory.Build.props, also the
+       one of an older version of Lucy measured next to this one, adds the same sources. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Bench</AssemblyName>
+    <RootNamespace>LucyAI</RootNamespace>
+    <StartupObject>LucyAI.Bench</StartupObject>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Bench.cs" />
+  </ItemGroup>
+</Project>

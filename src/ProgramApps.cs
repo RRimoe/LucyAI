@@ -96,7 +96,24 @@ namespace LucyAI
         }
 
         // Called by Sync: another app came to the front.
-        private void LeaveApps() { appFront = null; }
+        private void LeaveApps()
+        {
+            if (appFront != null) { appLeft = appFront; appLeftAt = DateTime.UtcNow; }
+            appFront = null;
+        }
+
+        internal MiniView AppView(string id) { MiniWindow window; return appWindows.TryGetValue(id, out window) ? window.View : null; } // For the tests.
+
+        private string appLeft;
+        private DateTime appLeftAt;
+        private static readonly TimeSpan BesideFor = TimeSpan.FromMinutes(10);
+
+        // The program the user was in until a moment ago, when its window is still there to see.
+        private string Beside()
+        {
+            MiniWindow window;
+            return appLeft != null && DateTime.UtcNow - appLeftAt < BesideFor && appWindows.TryGetValue(appLeft, out window) && window.IsVisible && window.WindowState != System.Windows.WindowState.Minimized ? appLeft : null;
+        }
 
         private MiniView FrontView { get { MiniWindow window; return appFront != null && appWindows.TryGetValue(appFront, out window) ? window.View : null; } }
 
@@ -178,6 +195,12 @@ namespace LucyAI
             var open = appOrder.ToList();
             // Another app is in front: only words that name a program's own things, not "fai il totale".
             var found = MiniRoute.Find(text, MiniApps.Ready.ToList(), appFront == null ? new List<string>() : open, (p, name) => SavedAs(p, name) != null);
+            // 1.13: "aggiungi una riga" said while another window has the focus, with the program still in view beside it. Only words that mean nothing else.
+            if (found == null && appFront == null && kind == "unknown" && Beside() != null)
+            {
+                found = MiniRoute.Find(text, MiniApps.Ready.ToList(), new List<string> { Beside() }, (p, name) => false);
+                if (found != null && (found.Command == null || found.Command.Action == MiniApps.Press || found.Command.Action == MiniApps.TypeText)) found = null;
+            }
             if (found == null && appFront == null) return false;
             typed = written;
             if (found != null) { voice.Stop(); return Follow(found, text); }
@@ -455,7 +478,7 @@ namespace LucyAI
             Task.Run(delegate {
                 MiniAction action = null;
                 Map args = null;
-                bool understood = true;
+                bool understood = true, unsure = false;
                 try
                 {
                     action = MiniRoute.Choose(text, program, state, (about, question, options) => {
@@ -463,9 +486,9 @@ namespace LucyAI
                         using (var limit = CancellationTokenSource.CreateLinkedTokenSource(token))
                         {
                             limit.CancelAfter(TimeSpan.FromSeconds(NativeDecision.Budget));
-                            return NativeDecision.Ask(decision, about, question, options, limit.Token, out error);
+                            return NativeDecision.Ask(decision, about, question, options, limit.Token, out error, true);
                         }
-                    });
+                    }, out unsure);
                     if (action != null) args = ValuesFor(text, action, token, out understood);
                 }
                 catch (Exception) { understood = false; }
@@ -481,7 +504,13 @@ namespace LucyAI
                             FileSay(Lang.T("Credo tu voglia: " + action.It + ". Mi mancano però i dati per farlo: ripetilo con tutti i dettagli.", "I think you want: " + action.En + ". I still need the details: please say it again with them."), null, null, true);
                             return;
                         }
-                        Start(new AppCall { Program = program, Action = action, Command = new MiniCommand { Action = action.Id, Args = args }, Request = text });
+                        var call = new AppCall { Program = program, Action = action, Command = new MiniCommand { Action = action.Id, Args = args }, Request = text };
+                        // Outside Lucy the usual question comes anyway: one is enough.
+                        if (!unsure || MiniRoute.Gate(action.Risk, mode, false) != null) { Start(call); return; }
+                        AskApps(Lang.T("Non sono sicura. Vuoi questo: «", "I’m not sure. Is this what you want: “") + action.Label + Lang.T("»?", "”?"), delegate(bool yes) {
+                            FileLog("app", program.Id + " " + action.Id, yes ? "confirmed" : "declined", null);
+                            if (yes) Start(call);
+                        });
                     }
                 }));
             });
@@ -554,7 +583,8 @@ namespace LucyAI
                 {
                     StartWords();
                     var token = cancel.Token;
-                    sum = await Task.Run(() => NativeBrain.Say(McpWords.Sum(text, content, english), 220, null, NativeBrain.Load(), token));
+                    var server = NativeBrain.Load();
+                    if (server != null) sum = await Task.Run(() => NativeBrain.Say(McpWords.Sum(text, content, english, server.Model), 220, null, server, token));
                 }
             }
             catch (Exception) { }

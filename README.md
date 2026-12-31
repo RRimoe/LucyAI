@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/lucy.svg" width="136" alt="Lucy, a little desktop cat"></p>
 
-**English** · [Italiano](README.it.md) · Windows 10/11 x64 · 1.12.0
+**English** · [Italiano](README.it.md) · Windows 10/11 x64 · 1.13.0
 
 # LucyAI
 
@@ -12,7 +12,7 @@ A local Windows assistant for finding controls, opening apps, preparing drafts, 
 2. Double-click it and press **Install**. No admin rights needed. If SmartScreen stops it: **More info › Run anyway**.
 3. Ask **What can you do?**. Click Lucy or press **Ctrl + Alt + C** to reopen chat. Right-click her for the menu, drag her to move her.
 
-The installer includes MiniLM. Lucy stays in the Start menu and is removed from **Settings › Apps**. A ZIP to extract and open with **Installa.cmd** is available too. Source downloads fetch the weights on first use (135 MB). Built-in commands work offline. Right-click Lucy or the tray icon and open **Settings · Models** to verify MiniLM or add the decision model for multi-step tasks (1.11 GB) and Qwen for conversation and writing (1.31 GB). These unsigned builds require .NET Framework 4.8. Report blocked files to IT. Speech recognition runs on the PC with Parakeet (670 MB, downloaded on first launch); until then Lucy uses Windows dictation. “Hey Lucy” keeps the microphone listening only if you agree, and audio is never saved or sent. Spoken replies and OCR depend on installed Windows language components.
+The installer includes MiniLM. Lucy stays in the Start menu and is removed from **Settings › Apps**. A ZIP to extract and open with **Installa.cmd** is available too. Source downloads fetch the weights on first use (135 MB). Built-in commands work offline. Right-click Lucy or the tray icon and open **Settings · Models** to verify MiniLM or add the model that chooses the steps of a task (1.1 or 2.6 GB) and the one that talks and writes (1.3 to 6.7 GB). Lucy suggests the ones that suit your PC and uses the graphics card when it helps ([how she chooses](docs/MODELS.md), in Italian). These unsigned builds require .NET Framework 4.8. Report blocked files to IT. Speech recognition runs on the PC with Parakeet (670 MB, downloaded on first launch); until then Lucy uses Windows dictation. “Hey Lucy” keeps the microphone listening only if you agree, and audio is never saved or sent. Lucy also downloads her own voice (145 MB); without it she uses a Windows voice. The screen reader is included.
 
 ## Everyday use
 
@@ -31,7 +31,7 @@ The installer includes MiniLM. Lucy stays in the Start menu and is removed from 
 | Email draft in the background | “Write an email to Mario to tell him the meeting moves to Friday” |
 | Excel in the background | “In the file expenses add a table with rent 800, power 60” · “Create an Excel file budget with columns date, item, amount” |
 | Background status | “What are you working on?” · “Cancel the background job” |
-| Sites and pages in the browser | “Go to Gmail and write an email saying I’m back on Monday” · “In Chrome open Claude and go to the project Argos” |
+| Sites and pages | In Lucy’s browser: “Open LinkedIn” · “Go to Gmail” · “Search the web for flights to Palermo”. In yours: “In Chrome open Claude and go to the project Argos” · “Go to Gmail in my browser” |
 | Reminders and schedules | “Remind me in 20 minutes to take out the pasta” · “Every day at 9 open Outlook” · “What reminders do I have?” · “Delete reminder 2” |
 | Memory | “What did the error say?” · “What did I do in the last 10 minutes?” · “Go back to the previous window” |
 | Why did Lucy do that? | “Why did you do that?” · “Why did you click Save?” · “What did you just do?” |
@@ -52,7 +52,7 @@ The installer includes MiniLM. Lucy stays in the Start menu and is removed from 
 
 ## Modes and data
 
-Lucy starts in **Guide me** mode. **Observe** describes actions. **Act** can perform them, with confirmation for sensitive actions. **Ctrl + Alt + X** stops the current task. MiniLM produces experimental suggestions only. The optional models run locally. Web searches open the browser. Cloud models, generative vision, duplex and neural voices are unavailable. Settings and saved data use the Windows user profile.
+Lucy starts in **Guide me** mode. **Observe** describes actions. **Act** can perform them, with confirmation for sensitive actions. **Ctrl + Alt + X** stops the current task. MiniLM produces experimental suggestions only. The optional models run locally. Web searches open the browser. Describing a picture needs an optional download in Models. Cloud models and duplex conversation are unavailable. Settings and saved data use the Windows user profile.
 
 ## Connect other MCP servers
 

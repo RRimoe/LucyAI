@@ -213,8 +213,8 @@ namespace LucyAI
             string content = server == null ? null : NativeBrain.Say(McpWords.Fill(request, pick.Tool, args, DateTime.Now), 300, args.Schema(), server, token);
             if (content == null)
             {
-                problem = server == null ? Lang.T("Per usare " + tool + " devo ricavare dalla frase: " + needs + ". Mi serve Qwen, che trovi in Impostazioni · Modelli.",
-                                                  "To use " + tool + " I have to read from your words: " + needs + ". That needs Qwen, under Settings · Models.")
+                problem = server == null ? Lang.T("Per usare " + tool + " devo ricavare dalla frase: " + needs + ". Mi serve il modello per i testi, che trovi in Impostazioni · Modelli.",
+                                                  "To use " + tool + " I have to read from your words: " + needs + ". That needs the writing model, under Settings · Models.")
                                          : Lang.T("Il modello locale non ha risposto in tempo. Riprova.", "The local model did not answer in time. Try again.");
                 return null;
             }
@@ -305,7 +305,7 @@ namespace LucyAI
             var token = cancel.Token;
             Task.Run(delegate {
                 string sum = null;
-                try { sum = NativeBrain.Say(McpWords.Sum(ask.Request, text, english), 160, null, NativeBrain.Load(), token); }
+                try { var server = NativeBrain.Load(); sum = server == null ? null : NativeBrain.Say(McpWords.Sum(ask.Request, text, english, server.Model), 160, null, server, token); }
                 catch (Exception) { }
                 dispatcher.BeginInvoke(new Action(delegate {
                     using (cancel)

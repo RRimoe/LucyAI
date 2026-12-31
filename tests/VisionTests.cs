@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 
 namespace LucyAI
 {
@@ -203,6 +204,12 @@ namespace LucyAI
             }
             finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
 
+            check(Sight.Clean("Lucy, vedo un gatto.\n\nLucy") == "Vedo un gatto." && Sight.Clean(" ") == null && Sight.Clean("<think>x</think>") == null && Sight.Clean("734,20") == "734,20" &&
+                Sight.Clean(new string('a', 200) + ". " + new string('b', 200)).Length == 201, "sight: words to say");
+            string look = MiniJson.Write(Sight.Messages(new byte[] { 1, 2, 3 }, "", false));
+            check(look.Contains("data:image/png;base64,AQID") && look.Contains("Cosa vedi?"), "sight: request");
+            check(Sight.See(Path.Combine(Path.GetTempPath(), "none.png"), "", false, null, System.Threading.CancellationToken.None) == "seen-none", "sight: no picture");
+
             // Every outcome has a spoken explanation in both languages.
             bool english = Lang.English;
             foreach (bool language in new[] { false, true })
@@ -213,6 +220,47 @@ namespace LucyAI
                     check(Program.ReadReport(outcome).Length > 10, "read report " + outcome + (language ? " en" : " it"));
             }
             Lang.English = english;
+
+            // 1.13: areas of text on the map of the first network, and how much a small picture is enlarged.
+            var map = new float[64 * 32];
+            for (int y = 10; y < 16; y++) for (int x = 8; x < 40; x++) map[y * 64 + x] = .9f;
+            map[25 * 64 + 60] = .9f;
+            var areas = ScreenReader.Boxes(map, 64, 32);
+            check(areas.Count == 1 && areas[0].Left < 8 && areas[0].Right > 40 && areas[0].Top < 10 && areas[0].Bottom > 16, "reader: one area, grown, dust ignored");
+            check(ScreenReader.Zoom(560, 150) == 2 && ScreenReader.Zoom(1920, 1080) == 1 && ScreenReader.Zoom(3840, 2160) == .5, "reader: picture size");
+        }
+
+        // The real networks on Windows: text drawn as programs draw it, read by Lucy and by Windows.
+        internal static void Read(string root, Action<bool, string> check)
+        {
+            check(ScreenReader.Installed(root), "reader: installed");
+            var wanted = new[] { "Impossibile salvare «Città.docx»", "Verifica che non sia già in uso, quindi riprova.", "Codice errore: 0x80070020", "Più tardi", "Totale € 1.548,75 (IVA 22%)", "Perché no?" };
+            foreach (float points in new[] { 8.25f, 9f, 13.5f })
+                foreach (bool dark in new[] { false, true })
+                {
+                    using (var picture = new Bitmap(620, 320))
+                    using (var graphics = Graphics.FromImage(picture))
+                    using (var font = new Font("Segoe UI", points))
+                    {
+                        graphics.Clear(dark ? Color.FromArgb(32, 32, 32) : Color.White);
+                        for (int i = 0; i < wanted.Length; i++)
+                            System.Windows.Forms.TextRenderer.DrawText(graphics, wanted[i], font, new Point(20, 10 + i * 48), dark ? Color.FromArgb(200, 200, 200) : Color.Black);
+                        var watch = System.Diagnostics.Stopwatch.StartNew();
+                        var ours = OcrText.Order(ScreenReader.Recognize(root, picture, "it"));
+                        double seconds = watch.Elapsed.TotalSeconds;
+                        var windows = WindowsOcr.Recognize(picture, "it") ?? new List<OcrLine>();
+                        int right = wanted.Count(w => ours.Any(l => l.Text == w)), theirs = wanted.Count(w => windows.Any(l => l.Text == w));
+                        Console.WriteLine("READER " + points + (dark ? " dark" : " light") + ": Lucy " + right + "/6 in " + seconds.ToString("0.00") + " s, Windows " + theirs + "/6; " +
+                                          String.Join(" | ", ours.Select(l => l.Text)));
+                        // The build machine draws letters without smoothing, harder than on a normal PC: a few wrong letters are accepted.
+                        int wrong = wanted.Sum(w => ours.Count == 0 ? w.Length : ours.Min(l => EarsTests.Distance(w.Select(c => c.ToString()).ToArray(), l.Text.Select(c => c.ToString()).ToArray())));
+                        Console.WriteLine("  wrong letters " + wrong + " of " + wanted.Sum(w => w.Length));
+                        check(wrong * 10 <= wanted.Sum(w => w.Length), "reader: text " + points + (dark ? " dark" : " light"));
+                        var late = ours.FirstOrDefault(l => l.Text == wanted[3]);
+                        check(late == null || late.Words.Count == 2 && late.Words[1].Box.Left > late.Words[0].Box.Left + 10 && Math.Abs(late.Box.Top + late.Box.Height / 2 - 10 - 3 * 48 - font.Height / 2) < 12,
+                              "reader: place of the words");
+                    }
+                }
         }
     }
 }

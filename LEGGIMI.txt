@@ -1,4 +1,4 @@
-LucyAI 1.12.0  |  Windows 10 e 11 x64
+LucyAI 1.13.0  |  Windows 10 e 11 x64
 
 1. Estrai l'intera cartella in una posizione autorizzata.
 2. Fai doppio clic su Installa.cmd. La chat si apre automaticamente.
@@ -11,12 +11,13 @@ Da lì scegli Esci per chiuderla. Per spostarla trascinala.
 MiniLM è incluso nello ZIP completo. Nella copia del codice da GitHub Lucy
 lo scarica al primo avvio. In caso di errore puoi usare i comandi integrati
 e riprovare dall'icona accanto all'orologio, in Impostazioni · Modelli.
-Da lì puoi aggiungere il modello decisionale per i compiti in più passaggi
-(1,11 GB) e Qwen per conversare e scrivere testi (1,31 GB).
+Da lì puoi aggiungere il modello che sceglie i passi di un compito (1,1 o 2,6 GB)
+e quello che conversa e scrive (da 1,3 a 6,7 GB). Lucy propone quelli adatti
+al tuo PC.
 Alla prima apertura scarica anche Parakeet (670 MB) per capire la tua voce sul
 PC. Puoi dire «Ehi Lucy» se accetti il microfono in ascolto: si spegne con un
 clic sull'icona accanto a Lucy. Altrimenti premi Ctrl + Alt + V e parla.
-La lettura del testo dipende dai componenti di Windows.
+Il lettore del testo sullo schermo è incluso.
 
 Per collegare altri servizi (server MCP) apri MCP → Server collegati dal menu
 di Lucy e incolla l'indirizzo o il comando. Lucy chiede conferma prima di usarli.
@@ -35,8 +36,9 @@ Extract the entire folder and double-click Installa.cmd. The chat opens
 automatically. Try “What can you do?” or “What time is it?”. Ctrl + Alt + C
 reopens chat. Ctrl + Alt + X stops the current task. Right-click Lucy or the
 tray icon for Settings · Models, or choose Quit. Source downloads fetch MiniLM
-on first launch. The complete package comes with MiniLM. The decision
-model for multi-step tasks and Qwen for conversation are optional downloads. Report blocked files to IT.
+on first launch. The complete package comes with MiniLM. The models
+for multi-step tasks and for conversation are optional: Lucy suggests the ones
+that suit your PC. Report blocked files to IT.
 
 To connect other services (MCP servers) open MCP → Connected servers and paste
 the address or command. Lucy asks before using them.

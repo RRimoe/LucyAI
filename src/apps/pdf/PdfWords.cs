@@ -16,6 +16,8 @@ namespace LucyAI.Apps.Pdf
         private const string OpenVerb = @"(?:apri(?:mi)?|aprire|mostra(?:mi)?|fammi vedere|leggi(?:mi)?|open|show me|view)";
         private static readonly Regex OpenLatest = new Regex(@"^" + OpenVerb + @"\s+(?:l['’]\s*ultimo|il\s+mio\s+ultimo|il\s+più\s+recente|the\s+latest|the\s+last|my\s+latest|the\s+newest)\s+(?:file\s+)?pdf(?:\s+(?:scaricato|downloaded|che ho scaricato|i downloaded))?$", Raw);
         private static readonly Regex OpenNamed = new Regex(@"^" + OpenVerb + @"\s+(?:(?:il|un|lo|questo|the|a|my)\s+)?(?:(?:mio|file|documento|document)\s+)*pdf\s+(?:file\s+)?(?:(?:chiamato|di nome|che si chiama|named|called|del|della|dello|dei|delle|di|con|of|about)\s+|dell['’]\s*)?(?<name>.+)$", Raw);
+        // "open the contract PDF"
+        private static readonly Regex OpenBefore = new Regex(@"^(?:open|show me|show)\s+(?:(?:the|my|a)\s+)?(?<name>(?!(?:new|another|this|that|latest|last|newest|file)\b).+?)\s+pdf(?:\s+file)?$", Raw);
         private static readonly Regex OpenFile = new Regex(@"^" + OpenVerb + @"\s+(?:(?:il|un|lo|la|the|a|my)\s+)?(?:(?:file|documento|document)\s+)?(?<name>.+\.pdf)$", Raw);
         private static readonly Regex Choose = new Regex(@"^(?:apri|aprimi|open|scegli|choose)\s+(?:(?:un|un altro|il|a|an|another|the)\s+)?(?:file\s+)?pdf$", Raw);
         private static readonly Regex OtherPlace = new Regex(@"\b(?:in|nel|nella|con|su|with|using)\s+(?:acrobat|adobe|adobe reader|edge|chrome|browser|firefox|word|the browser)$", Raw);
@@ -78,6 +80,7 @@ namespace LucyAI.Apps.Pdf
                 // "leggi il pdf contratto e dimmi quanto costa" is more than opening it.
                 var named = OpenFile.Match(raw);
                 if (!named.Success) named = OpenNamed.Match(raw);
+                if (!named.Success) named = OpenBefore.Match(raw);
                 string name = named.Success ? named.Groups["name"].Value.Trim().Trim('"', '«', '»', '“', '”', '\'').Trim() : "";
                 if (name.Length > 0 && !Regex.IsMatch(name, @"\s(?:e|and|poi|then)\s+(?:poi\s+)?(?:dimmi|cerca|trova|vai|riassum\w*|stampa\w*|leggi\w*|copia\w*|mostra\w*|tell|find|go|search|summari\w*|print|read|copy)\b|\b(?:internet|online|sul web)\b", Raw))
                     return new MiniCommand(MiniApps.OpenFile, "path", name);

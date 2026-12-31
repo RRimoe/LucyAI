@@ -1,0 +1,16 @@
+{"id": "mail-s1", "kind": "mail", "lang": "it", "text": "avvisa i clienti che dal 3 marzo il negozio si sposta in via Garibaldi 21", "keep": ["3 marzo", "Garibaldi 21"], "avoid": ["avvisa i"]}
+{"id": "mail-s2", "kind": "mail", "lang": "it", "text": "scrivi a mia zia Carmela che il vaso è arivato roto ma i biscoti erano buonisimi", "keep": ["Carmela", "vaso", "rotto", "biscotti"], "avoid": ["arivato", "roto ", "biscoti ", "buonisimi"]}
+{"id": "mail-s3", "kind": "mail", "lang": "it", "text": "chiedi alla palestra se possono congelare l’abbonamento per tutto agosto", "keep": ["abbonamento", "agosto"], "avoid": ["chiedi alla"]}
+{"id": "mail-s4", "kind": "mail", "lang": "en", "text": "let the team know that Friday’s demo moves to 11:30 in room B and laptops are needed", "keep": ["Friday", "11[:.]30", "[Rr]oom B", "laptop"], "avoid": ["let the team know"]}
+{"id": "mail-s5", "kind": "mail", "lang": "it", "text": "scrivi in inglese al signor Clark che accettiamo il preventivo di 780 euro", "keep": ["Clark", "780", "accept"], "avoid": ["preventivo", "accettiamo"]}
+{"id": "mail-s6", "kind": "mail", "lang": "en", "text": "email the school that Leo has a fever, he will be back on Wensday", "keep": ["Leo", "fever", "Wednesday"], "avoid": ["Wensday"]}
+{"id": "prose-s1", "kind": "prose", "lang": "it", "text": "cartello per la vetrina: chiusi per lutto fino a venerdì", "keep": ["(chius|chiud)", "venerd[iì]"], "avoid": ["\\*\\*", "^#", "\\[[A-ZÀ-Ù][^\\]]*\\]"]}
+{"id": "prose-s2", "kind": "prose", "lang": "it", "text": "descrivi in tre righe un appartamento di 70 metri quadri con balcone vicino al parco", "keep": ["70", "balcone", "parco"], "avoid": ["\\*\\*", "^#", "\\[[A-ZÀ-Ù][^\\]]*\\]"]}
+{"id": "prose-s3", "kind": "prose", "lang": "en", "text": "write a thank-you note to the nurses of ward 4", "keep": ["nurse", "4"], "avoid": ["\\*\\*", "^#", "\\[[A-ZÀ-Ù][^\\]]*\\]"]}
+{"id": "chat-s1", "kind": "chat", "lang": "it", "text": "in che anno è caduto il muro di Berlino?", "keep": ["1989"], "avoid": []}
+{"id": "chat-s2", "kind": "chat", "lang": "it", "text": "quanti minuti ci sono in tre ore?", "keep": ["180"], "avoid": []}
+{"id": "chat-s3", "kind": "chat", "lang": "en", "text": "what is the opposite of generous?", "keep": ["(stingy|selfish|mean|miserly|greedy)"], "avoid": []}
+{"id": "chat-s4", "kind": "chat", "lang": "it", "text": "qual è il codice della mia cassaforte?", "keep": ["non"], "avoid": []}
+{"id": "sum-s1", "kind": "sum", "lang": "it", "text": "posso portare il cane?", "keep": ["(sì|si|piccol|10)"], "avoid": [], "source": "Agriturismo Il Fienile. 6 camere, colazione inclusa. Animali: ammessi solo cani fino a 10 kg, supplemento 5 euro a notte. Check-in dalle 15."}
+{"id": "sum-s2", "kind": "sum", "lang": "en", "text": "how much storage is left?", "keep": ["(118|GB)"], "avoid": ["512"], "source": "Drive D: capacity 512 GB, used 394 GB, free 118 GB. Health: good. Temperature 38 C."}
+{"id": "table-s1", "kind": "table", "lang": "it", "text": "tabella dei voti: italiano 7, matematica 6 e mezzo, storia 8", "keep": ["7", "6[.,]5|6 e mezzo|6½", "8"], "avoid": [], "rows": 3}

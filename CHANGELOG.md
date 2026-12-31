@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.13.0
+
+- Lucy sceglie i modelli in base al PC: memoria, core e scheda grafica. In **Impostazioni · Modelli** propone quello adatto, e a chi ne ha già uno più leggero propone il passaggio. [Come sceglie](docs/MODELS.md).
+- I testi li scrive Gemma 4 sui PC con almeno 6 GB di memoria. È più veloce di Qwen (una lettera in 20 secondi invece di 25, sulla stessa macchina) e nei riassunti segue molto meno gli ordini nascosti nelle pagine. La precisione è simile. Qwen resta per i PC più piccoli.
+- Con una scheda da 6 GB, o con 16 GB di memoria e almeno 6 core, i passi li sceglie d3-nano: 110 giusti su 124 invece di 98, con circa metà delle richieste di conferma, ma più lento.
+- Sui PC che restano con d3-lite, Lucy capisce meglio le richieste per i suoi programmi: su 200 frasi nuove 174 giuste invece di 137. Il merito è di un piccolo file aggiuntivo, addestrato apposta, già incluso.
+- Nei programmi di Lucy, se è incerta, chiede «Vuoi questo?» invece di indovinare.
+- La scheda grafica viene usata davvero, anche se piccola. Lucy la confronta con il processore e la usa se dà le stesse risposte e non è più lenta. **Modelli · Velocità** dice che cosa usa ogni modello e perché.
+- Motore più recente, che riusa meglio ciò che ha già letto. Sui PC con processore ARM gira in modo nativo.
+- Voce: riconoscimento più preciso, anche con voce bassa o rumore, e meno attesa dopo la frase. Le parole riconosciute non si perdono più se nel frattempo un’altra finestra passa davanti. **Prova microfono** in Modelli mostra che cosa ha capito.
+- Lucy ha una voce sua, creata sul PC. Se manca usa quella di Windows.
+- Lucy legge il testo sullo schermo con un lettore incluso, senza componenti di Windows. Con «Cosa vedi?» descrive l’immagine sotto il mouse, se aggiungi la vista in Modelli.
+- Il web si apre nel browser di Lucy: «apri LinkedIn», «vai su Gmail», «cerca su internet voli per Palermo». I siti più noti si aprono direttamente, senza passare da una ricerca. Per usare il tuo basta nominarlo: «apri LinkedIn su Chrome», «vai su Gmail nel mio browser».
+- Le frasi dette a voce funzionano come quelle scritte, in italiano e in inglese, qualunque lingua usi Lucy. «Create a table with item, price and quantity» crea subito la tabella, senza passare dal modello.
+- «Aggiungi una riga» detto mentre un’altra finestra è davanti arriva al programma di Lucy ancora visibile.
+
 ## 1.12.0
 
 - Lucy ha programmi suoi: foglio, documento, browser, file, foto e video, PDF. Si aprono accanto a lei e li usa direttamente, senza cercare pulsanti sullo schermo. Li trovi anche nel menu, in **Programmi di Lucy**.

@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $out = Join-Path $root 'artifacts'
 $stage = Join-Path $out ([guid]::NewGuid().ToString('N'))
-$name = 'LucyAI-1.12.0-Windows-x64'
+$name = 'LucyAI-1.13.0-Windows-x64'
 $dir = Join-Path $stage $name
 $zip = Join-Path $out "$name.zip"
 $include = @(
@@ -11,8 +11,9 @@ $include = @(
     'bin/LucyAI.exe', 'bin/LucyMcp.exe', 'bin/lucy_decision.dll',
     'bin/onnxruntime.dll', 'bin/onnxruntime_providers_shared.dll',
     'bin/sherpa-onnx-c-api.dll', 'models/ears/encoder.onnx', 'models/ears/decoder.onnx', 'models/ears/joiner.onnx',
-    'models/ears/tokens.txt', 'models/ears/vad.onnx',
-    'models/decision/tokenizer.json', 'models/decision/model_quantized.onnx'
+    'models/ears/tokens.txt', 'models/ears/vad.onnx', 'resources/lucy-steps-lora.gguf',
+    'models/decision/tokenizer.json', 'models/decision/model_quantized.onnx',
+    'models/ocr/PP-OCRv6_small_det.onnx', 'models/ocr/PP-OCRv6_small_rec.onnx'
 )
 try {
     $manifest = foreach ($file in $include) {
