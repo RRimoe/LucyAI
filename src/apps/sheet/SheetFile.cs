@@ -238,7 +238,7 @@ namespace LucyAI.Apps.Sheet
                 KeyValuePair<string, string> link;
                 string id = sheet.Attributes().Where(a => a.Name.LocalName == "id").Select(a => a.Value).FirstOrDefault();
                 if (id == null || !links.TryGetValue(id, out link) || link.Key != "worksheet") continue; // a chart sheet stays in the file
-                var page = new SheetPage { Name = Attr(sheet, "name") ?? "", Part = link.Value, Hidden = (Attr(sheet, "state") ?? "visible") != "visible" };
+                var page = new SheetPage { Id = "s" + book.NextId++, Name = Attr(sheet, "name") ?? "", Part = link.Value, Hidden = (Attr(sheet, "state") ?? "visible") != "visible" };
                 var entry = Entry(zip, link.Value);
                 if (entry == null) throw new InvalidDataException();
                 using (var reader = XmlReader.Create(new MemoryStream(Bytes(entry)), Safe)) Sheet(reader, page, shared, styles, formulas, ref left);

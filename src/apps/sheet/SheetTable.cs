@@ -193,7 +193,7 @@ namespace LucyAI.Apps.Sheet
         internal Func<object, string, bool> Holds;
 
         private static readonly Regex Shape = new Regex(
-            @"^\s*(?<c>.+?)\s*(?:(?<op><=|>=|<>|!=|=|<|>)|\s(?<op>(?:(?:è|e'|sono|is|are)\s+)?(?:maggiore o uguale a|minore o uguale a|almeno|al massimo|at least|at most|maggiori? di|più di|sopra(?: i| a)?|superiori? a|oltre(?: i)?|greater than|more than|over|above|minori? di|meno di|sotto(?: i)?|inferiori? a|less than|under|below|divers[oaie] da|not|uguali? a|equals|equal to|contiene|contengono|contains|con)|è|e'|is))\s*(?<v>.+?)\s*$",
+            @"^\s*(?<c>.+?)\s*(?:(?<op><=|>=|<>|!=|=|<|>)|\s(?<op>(?:(?:è|e'|sono|is|are)\s+)?(?:maggiore o uguale a|minore o uguale a|almeno|al massimo|at least|at most|maggior[ei] (?:di|a)|più di|sopra(?: i| a)?|superior[ei] a|oltre(?: i)?|greater than|more than|over|above|minor[ei] (?:di|a)|meno di|sotto(?: i)?|inferior[ei] a|less than|under|below|divers[oaie] da|not|ugual[ei] a|equals|equal to|contiene|contengono|contains|con)|è|e'|is)(?=\s))\s*(?<v>.+?)\s*$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         internal static SheetCondition Read(SheetTable table, string text)

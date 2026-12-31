@@ -180,6 +180,7 @@ namespace LucyAI.Apps.Sheet
     internal sealed class SheetPage
     {
         internal string Name;
+        internal string Id = "";           // stays the same while the sheet exists, for those who use its table
         internal Dictionary<long, SheetCell> Cells = new Dictionary<long, SheetCell>();
         internal List<SheetSpan> Spans = new List<SheetSpan>();                                   // column widths
         internal Dictionary<int, Dictionary<string, string>> RowMarks = new Dictionary<int, Dictionary<string, string>>(); // height, hidden…
@@ -247,9 +248,10 @@ namespace LucyAI.Apps.Sheet
 
     internal sealed class SheetBook
     {
-        internal const int MaxCells = 400000, MaxUndo = 100, MaxText = 32767;
+        internal const int MaxCells = 600000, MaxUndo = 100, MaxText = 32767;
 
         internal readonly List<SheetPage> Pages = new List<SheetPage>();
+        internal int NextId = 1;
         internal SheetPage Page;
         internal SheetLocale Locale = SheetLocale.Current;
         internal byte[] Package;     // the opened .xlsx: everything Lucy does not know is written back from here
@@ -261,7 +263,7 @@ namespace LucyAI.Apps.Sheet
         internal static SheetBook New()
         {
             var book = new SheetBook();
-            book.Pages.Add(book.Page = new SheetPage { Name = Lang.T("Foglio1", "Sheet1") });
+            book.Pages.Add(book.Page = new SheetPage { Name = Lang.T("Foglio1", "Sheet1"), Id = "s" + book.NextId++ });
             return book;
         }
 
@@ -692,7 +694,7 @@ namespace LucyAI.Apps.Sheet
             name = Clean(name).Trim();
             string bad = BadName(name) ?? (Find(name) != null ? Lang.T("C’è già un foglio con questo nome.", "There is already a sheet with this name.") : null);
             if (bad != null) throw new SheetRefusal(bad);
-            var page = new SheetPage { Name = name };
+            var page = new SheetPage { Name = name, Id = "s" + NextId++ };
             Do(() => { Swap(() => new List<SheetPage>(Pages), SetPages, new List<SheetPage>(Pages) { page }); Swap(() => Page, p => Page = p, page); });
             return page;
         }
