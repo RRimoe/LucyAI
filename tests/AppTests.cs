@@ -395,6 +395,58 @@ namespace LucyAI
         }
 
         // One picture of each program with its sample content.
+        // The real decision model choosing among a program's actions, with words no rule was written for.
+        internal static void Measure(string folder)
+        {
+            NativeBrain.LogFile = null;
+            Lang.English = false;
+            string root = Path.GetFullPath(folder);
+            if (!File.Exists(Path.Combine(root, "models", NativeDecision.ConfigName))) ModelStore.AddSteps(root, CancellationToken.None, delegate { });
+            using (var local = new LocalModel(root, NativeDecision.ConfigName))
+            {
+                if (!local.Start()) throw new Exception("llama-server did not start");
+                var server = new NativeBrain.Server { Url = NativeDecision.Endpoint(local.Load().Url), Model = "decision" };
+                if (!NativeDecision.Warm(server, CancellationToken.None)) throw new Exception("the model did not load");
+                var totals = new SortedDictionary<string, int[]>();
+                Action<string, bool> count = (key, hit) => {
+                    int[] pair;
+                    if (!totals.TryGetValue(key, out pair)) totals[key] = pair = new int[2];
+                    if (hit) pair[0]++;
+                    pair[1]++;
+                };
+                var times = new List<double>();
+                foreach (var item in File.ReadLines(Path.Combine("tests", "corpus", "apps.jsonl")).Where(l => l.Length > 0).Select(l => (Map)MiniJson.Parse(l)))
+                {
+                    var program = MiniApps.Find(MiniJson.Str(item, "app"));
+                    string text = MiniJson.Str(item, "text"), wanted = MiniJson.Str(item, "action"), seen = "", error = "";
+                    if (wanted != MiniRoute.None && program.Find(wanted) == null) throw new Exception("No action " + program.Id + "." + wanted);
+                    var ruled = MiniRoute.Find(text, MiniApps.Ready.ToList(), new[] { program.Id }, (p, name) => false);
+                    string got;
+                    if (ruled != null) got = (ruled.Program == program ? "" : ruled.Program.Id + ".") + (ruled.Command == null ? ruled.Do : ruled.Command.Action);
+                    else
+                    {
+                        var watch = System.Diagnostics.Stopwatch.StartNew();
+                        var action = MiniRoute.Choose(text, program, MiniJson.Str(item, "state"), (state, question, options) => {
+                            var answer = NativeDecision.Ask(server, state, question, options, CancellationToken.None, out error);
+                            if (answer != null) seen = String.Join(" ", answer.OrderByDescending(p => p.Value).Take(2).Select(p => p.Key + "=" + p.Value.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)));
+                            return answer;
+                        });
+                        times.Add(watch.Elapsed.TotalSeconds);
+                        if (seen.Length == 0) throw new Exception("No answer: " + error);
+                        got = action == null ? MiniRoute.None : action.Id;
+                    }
+                    string by = ruled != null ? "rules" : "model", kind = by + (wanted == MiniRoute.None ? ", nothing fits" : ", an action fits");
+                    count(kind + ": right", got == wanted);
+                    if (wanted != MiniRoute.None) count(kind + ": wrong action", got != wanted && got != MiniRoute.None);
+                    count(program.Id + ": right", got == wanted);
+                    if (got != wanted) Console.WriteLine("MISS {0} | {1} | {2}, expected {3} | {4} {5}", program.Id, text, got, wanted, by, seen);
+                }
+                foreach (var pair in totals) Console.WriteLine("{0}: {1}/{2}", pair.Key, pair.Value[0], pair.Value[1]);
+                times.Sort();
+                if (times.Count > 0) Console.WriteLine("choice seconds p50={0:F1} p95={1:F1}", times[times.Count / 2], times[times.Count * 95 / 100]);
+            }
+        }
+
         internal static void Shots(string folder, string only)
         {
             MiniApps.Desk();

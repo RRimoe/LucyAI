@@ -56,6 +56,7 @@ namespace LucyAI
                 return;
             }
             if (args.Length > 1 && args[0] == "--app") { AppTests.Run(Check, args[1]); if (args[1] == "all") AppTests.Lucy(Check); Console.WriteLine("{0} checks passed", passed); return; }
+            if (args.Length > 1 && args[0] == "--app-choice") { AppTests.Measure(args[1]); return; }
             if (args.Length > 1 && args[0] == "--app-shots") { AppTests.Shots(args[1], args.Length > 2 ? args[2] : "all"); return; }
             DesktopChecks();
         }
