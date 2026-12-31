@@ -233,6 +233,7 @@ namespace LucyAI
             new[] { "sheet", "What's the total?", "sheet.aggregate" },
             new[] { "writer", "Make the title bold.", "writer.style" },
             new[] { "pdf", "Go to page three.", "pdf.go_to_page" },
+            new[] { "", "Importa i preferiti da Chrome.", "browser.import_data" }, new[] { "", "import my bookmarks from Edge", "browser.import_data" },
             new[] { "", "I want a coffee", "-" },
             new[] { "", "vorrei una mail", "-" },
             new[] { "", "crea un documento", "writer.new_document" },

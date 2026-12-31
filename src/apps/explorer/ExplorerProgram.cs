@@ -133,9 +133,8 @@ namespace LucyAI.Apps.Explorer
             if (!match.Success)
             {
                 match = Browse.Match(raw);
-                // "browse my photos" is for the viewer, "browse the photos folder" for this program.
-                string leaf = match.Success ? Folders.KeyOf(match.Groups["d"].Value) : null;
-                if ((leaf == "pictures" || leaf == "videos") && !Regex.IsMatch(raw, @"\b(?:cartella|folder)\b", Raw)) return null;
+                // "browse my photos" is for the viewer, "sfoglia Immagini" and "browse the photos folder" for this program.
+                if (match.Success && Regex.IsMatch(match.Groups["d"].Value, @"^(?:my|the)\s+(?:photos|pictures|videos)$", Raw)) return null;
             }
             if (match.Success && FileWords.LooksLikeFolder(match.Groups["d"].Value)) return Folder(match.Groups["d"].Value);
             // "show me my downloads", "open the Downloads folder". Photos and videos have their own viewer.
