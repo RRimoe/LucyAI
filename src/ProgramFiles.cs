@@ -401,6 +401,14 @@ namespace LucyAI
                 case FileRequest.Open: case FileRequest.OpenFolder:
                 {
                     bool folderOnly = ask.Request.Op == FileRequest.OpenFolder && !Directory.Exists(ask.Source);
+                    // 1.12: a picture, a video or a PDF opens in Lucy. Documents to edit stay with the user's own programs.
+                    var own = folderOnly || ask.Mcp != null || Directory.Exists(ask.Source) ? null : MiniApps.ForFile(ask.Source);
+                    if (own != null && !own.Documents && OpenFile(ask.Source))
+                    {
+                        result = ask.Source;
+                        text = Lang.T("Apro «" + name + "».", "Opening “" + name + "”.");
+                        break;
+                    }
                     bool runs = !Directory.Exists(ask.Source) && FileSafety.Runs(ask.Source);
                     result = FileOps.Open(ask.Source, folderOnly) ? ask.Source : null;
                     text = result == null ? Lang.T("Non sono riuscita ad aprirlo.", "I couldn’t open it.") :
