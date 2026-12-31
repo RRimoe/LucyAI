@@ -48,6 +48,8 @@ namespace LucyAI.Apps.Pdf
         internal PdfView(IMiniHost host)
         {
             this.host = host;
+            // What follows an await touches the window: it must come back to this thread whoever calls.
+            if (SynchronizationContext.Current == null) SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(body.Dispatcher));
             pageBox = MiniUi.Box(Lang.T("Pagina", "Page"), 46);
             findBox = MiniUi.Box(Lang.T("Cerca nel PDF", "Find in the PDF"), 150);
             total = MiniUi.Text("");
@@ -445,8 +447,13 @@ namespace LucyAI.Apps.Pdf
             if (hits.Count == 0)
                 return MiniResult.No(Lang.T("Nel documento non trovo «" + Clip(words, 80) + "».", "I can’t find “" + Clip(words, 80) + "” in the document.") + Unread(source));
             int shown = hits[pages.Hit].Page + 1;
-            return MiniResult.Done(hits.Count == 1 ? Lang.T("L’ho trovato una volta, a pagina " + shown + ".", "I found it once, on page " + shown + ".")
-                : Lang.T("L’ho trovato " + hits.Count + " volte. Ti mostro pagina " + shown + ".", "I found it " + hits.Count + " times. This is page " + shown + "."));
+            var where = hits.Select(h => h.Page + 1).Distinct().ToList();
+            string times = hits.Count == 1 ? Lang.T("una volta", "once") : hits.Count + (hits.Count >= MaxHits ? "+" : "") + Lang.T(" volte", " times");
+            string on = where.Count == 1 ? Lang.T("a pagina ", "on page ") + where[0] :
+                where.Count <= 6 ? Lang.T("alle pagine ", "on pages ") + String.Join(", ", where.Take(where.Count - 1)) + Lang.T(" e ", " and ") + where.Last() :
+                Lang.T("in " + where.Count + " pagine, la prima è " + where[0], "on " + where.Count + " pages, the first is " + where[0]);
+            return MiniResult.Done(Lang.T("L’ho trovato ", "I found it ") + times + ", " + on + "." + (where.Count > 1 ? Lang.T(" Ti mostro pagina ", " This is page ") + shown + "." : ""),
+                MiniJson.Map("count", (double)hits.Count, "pages", where.Take(200).Select(n => (object)(double)n).ToList()));
         }
 
         private MiniResult Step(bool back)

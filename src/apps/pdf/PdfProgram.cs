@@ -1,3 +1,7 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+
 namespace LucyAI.Apps.Pdf
 {
     // 1.12: reads PDF files. It never changes them.
@@ -43,6 +47,15 @@ namespace LucyAI.Apps.Pdf
             // Only opens the Windows print window: the user presses Print there, so no other yes is needed.
             new MiniAction { Id = "print", It = "Apre la stampa", En = "Open the print window for the PDF" },
         };
+
+        // The file on screen, for the other programs. Only from the saved map: nothing is opened.
+        internal override IList<MiniShared> Share(IDictionary<string, object> saved)
+        {
+            string path = MiniJson.Str(saved, "path");
+            try { if (!String.IsNullOrEmpty(path)) return new[] { new MiniShared { Part = "main", Kind = MiniKind.File, Name = Path.GetFileName(path), Value = path } }; }
+            catch (ArgumentException) { }
+            return new MiniShared[0];
+        }
 
         internal override MiniCommand Read(string text, bool open) { return PdfWords.Read(text, open); }
         internal override MiniView Create(IMiniHost host) { return new PdfView(host); }

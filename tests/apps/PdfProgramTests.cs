@@ -145,6 +145,7 @@ namespace LucyAI
                 check(view.Pages.Current == 3 && AppTests.Do(program, view, "turn_page", "where", "next").Ok && view.Pages.Current == 3, "pdf: stops at the last page");
                 said = AppTests.Do(program, view, "find_text", "text", "perche");
                 AppTests.Pump(300);
+                check(said.Say == "L’ho trovato 2 volte, alle pagine 1 e 3. Ti mostro pagina 1." && MiniJson.Write(said.Data).Contains("\"count\":2"), "pdf: says how many times and where: " + said.Say);
                 check(said.Ok && view.Pages.Hits.Count == 2 && view.Pages.Hits[0].Page == 0 && view.Pages.Hits[1].Page == 2 && view.Pages.Current == 0, "pdf: finds in the whole document, in order");
                 AppTests.Do(program, view, "next_result", "back", false);
                 AppTests.Pump(300);
@@ -175,6 +176,8 @@ namespace LucyAI
                 AppTests.Do(program, view, "go_to_page", "page", 3);
                 var saved = view.Save();
                 check(MiniJson.Str(saved, "path") == path && (double)saved["page"] == 3, "pdf: remembers file and page");
+                var shared = program.Share(saved);
+                check(shared.Count == 1 && shared[0].Kind == MiniKind.File && (string)shared[0].Value == path && shared[0].Name == "Contratto casa.pdf" && program.Share(MiniJson.Map()).Count == 0, "pdf: offers the open file to the other programs");
                 view.Load((IDictionary<string, object>)MiniJson.Parse(MiniJson.Write(saved)));
                 AppTests.Pump(1000);
                 check(view.Pages.File != null && view.Pages.Current == 2, "pdf: comes back to the page");
