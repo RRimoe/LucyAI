@@ -14,7 +14,8 @@ namespace LucyAI
             SheetEngineTests.Run(check);
             bool english = Lang.English;
             Lang.English = false;
-            string folder = Path.Combine(Path.GetTempPath(), "lucy-sheet-" + Guid.NewGuid().ToString("N"));
+            // Not in the temporary folder: it is inside AppData, which Lucy leaves alone.
+            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "lucy-sheet-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(folder);
             try { Window(check, folder); }
             finally { Lang.English = english; Directory.Delete(folder, true); }
@@ -56,7 +57,8 @@ namespace LucyAI
 
                 string csv = Path.Combine(folder, "prova.csv");
                 File.WriteAllText(csv, "a;b\r\n1;2\r\n");
-                check(run("open_file", new object[] { "path", csv }).Ok && view.Title == "prova", "sheet: a CSV opens");
+                var opened = run("open_file", new object[] { "path", csv });
+                check(opened.Ok && view.Title == "prova", "sheet: a CSV opens: " + opened.Say);
                 run("set_cell", new object[] { "cell", "B2", "value", "7" });
                 host.Yes = false;
                 check(!run("save_file", new object[0]).Ok && File.ReadAllText(csv).Contains("1;2") && host.Asked.Count == 1, "sheet: an existing file is not replaced without a yes");
