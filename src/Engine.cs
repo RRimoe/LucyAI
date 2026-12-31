@@ -116,7 +116,9 @@ namespace LucyAI
         internal static Reading Try(LocalModelConfig model, bool gpu, CancellationToken token)
         {
             var reading = new Reading();
-            var config = new LocalModelConfig { Server = model.Server, Gguf = model.Gguf, Model = model.Model, Ctx = model.Ctx, Decision = model.Decision, Mmproj = model.Mmproj, SmallCard = model.SmallCard, Gpu = gpu, Port = FreePort() };
+            var config = model.Copy();
+            config.Gpu = gpu;
+            config.Port = FreePort();
             IntPtr job = IntPtr.Zero;
             Process process = null;
             try
