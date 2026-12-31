@@ -1,0 +1,33 @@
+name: Browser probe (temporary)
+on:
+  push:
+    branches: ['claude/project-thread-5a3d0y']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build tests/Tests.csproj -c Release --nologo -v quiet
+      - name: Browser
+        shell: cmd
+        run: bin\Tests.exe --app browser
+      - name: Sites
+        if: always()
+        shell: cmd
+        run: |
+          set LUCY_PROBE=1
+          bin\Tests.exe --app browser
+      - name: Picture
+        if: always()
+        shell: pwsh
+        run: |
+          ./bin/Tests.exe --app-shots shots browser
+          foreach ($file in Get-ChildItem shots -Filter *.jpg) { "BEGIN $($file.Name)"; [Convert]::ToBase64String([IO.File]::ReadAllBytes($file.FullName), 'InsertLineBreaks'); "END $($file.Name)" }
