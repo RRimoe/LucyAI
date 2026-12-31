@@ -554,7 +554,8 @@ namespace LucyAI
                 {
                     StartWords();
                     var token = cancel.Token;
-                    sum = await Task.Run(() => NativeBrain.Say(McpWords.Sum(text, content, english), 220, null, NativeBrain.Load(), token));
+                    var server = NativeBrain.Load();
+                    if (server != null) sum = await Task.Run(() => NativeBrain.Say(McpWords.Sum(text, content, english, server.Model), 220, null, server, token));
                 }
             }
             catch (Exception) { }
