@@ -1,0 +1,13 @@
+{
+ "suites": [
+  "steps"
+ ],
+ "repeats": 1,
+ "variants": [
+  {
+   "name": "d3-mini",
+   "role": "steps",
+   "gguf": "https://huggingface.co/ggml-org/vllm-d3-mini-GGUF/resolve/8b29fd3b87373ea85fa59cc2f26251c1591d771a/vllm-d3-mini-Q4_K_M.gguf"
+  }
+ ]
+}
