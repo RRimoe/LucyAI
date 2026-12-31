@@ -11,10 +11,10 @@ namespace LucyAI
     {
         private static readonly string[] Italian = { "Sì", "No", "Annulla", "Conferma", "Continua", "Procedi", "Va bene", "Grazie", "Basta", "Stop", "Ferma",
             "Aiuto", "Avanti", "Indietro", "Cerca", "Leggi", "Salva", "Apri", "Chiudi", "Pausa", "Scrivi", "Invia" };
-        // How a listener who expects English writes the Italian word.
+        // How a listener who expects English writes the Italian word, after Fold has made double letters single.
         private static readonly Dictionary<string, string> Heard = new Dictionary<string, string>(StringComparer.Ordinal) {
-            { "see", "Sì" }, { "sii", "Sì" }, { "c", "Sì" }, { "enola", "Annulla" }, { "anola", "Annulla" }, { "procedy", "Procedi" }, { "proceedy", "Procedi" },
-            { "va been", "Va bene" }, { "veben", "Va bene" }, { "vabin", "Va bene" }, { "vebin", "Va bene" }, { "weben", "Va bene" }, { "verbein", "Va bene" } };
+            { "c", "Sì" }, { "enola", "Annulla" }, { "anola", "Annulla" }, { "procedy", "Procedi" }, { "va ben", "Va bene" },
+            { "veben", "Va bene" }, { "vabin", "Va bene" }, { "vebin", "Va bene" }, { "weben", "Va bene" }, { "verbein", "Va bene" } };
         private static readonly Dictionary<string, string> Sounds = Table();
 
         private static Dictionary<string, string> Table()
@@ -28,6 +28,7 @@ namespace LucyAI
         {
             if (english || String.IsNullOrWhiteSpace(text) || text.Length > 16) return text;
             string word;
+            if (text.Trim(' ', '.', ',', '!', '?').Equals("see", StringComparison.OrdinalIgnoreCase)) return "Sì"; // «se» is another word.
             string plain = Plain(text);
             if (Heard.TryGetValue(plain, out word)) return word;
             // «Sì» confirms things: only its own spellings count, not "Sy" or "Cy".

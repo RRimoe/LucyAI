@@ -41,7 +41,7 @@ namespace LucyAI
                 check(WakeWord.Command(name, true) == "" , "wake: called alone: " + name);
             foreach (string other in new[] { "Dai Lucy", "La Lucy", "Di Lucy", "Le luci", "Luci", "E lo sa.", "Hey Usia" })
                 check(WakeWord.Command(other, true) == null, "wake: not called: " + other);
-            foreach (var pair in new[] { "See|Sì", "Sí|Sì", "C|Sì", "Sy|Sy", "Черка.|Cerca", "Cerka|Cerca", "Continúa.|Continua", "Enola|Annulla", "Va been.|Va bene", "Kiudi|Chiudi",
+            foreach (var pair in new[] { "Se|Se", "See|Sì", "Sí|Sì", "C|Sì", "Sy|Sy", "Черка.|Cerca", "Cerka|Cerca", "Continúa.|Continua", "Enola|Annulla", "Va been.|Va bene", "Kiudi|Chiudi",
                 "Circa|Circa", "Certa|Certa", "Sai|Sai", "Apri Chrome|Apri Chrome", "No.|No", "Leggi il messaggio|Leggi il messaggio" })
                 check(ShortWords.Fix(pair.Split('|')[0], false) == pair.Split('|')[1], "short words: " + pair + " -> " + ShortWords.Fix(pair.Split('|')[0], false));
             check(ShortWords.Fix("See", true) == "See", "short words: English stays as it is");
