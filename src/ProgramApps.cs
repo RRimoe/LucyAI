@@ -21,7 +21,7 @@ namespace LucyAI
             internal MiniProgram Program;
             internal MiniAction Action;
             internal MiniCommand Command;
-            internal string Request = "";
+            internal string Request = "", Folder;
             internal bool Exact, Quiet;
         }
 
@@ -34,6 +34,7 @@ namespace LucyAI
         private CancellationTokenSource appRun, appPick;
         private string appRunning = "";          // The program whose action is running.
         private readonly Queue<AppCall> appNext = new Queue<AppCall>();
+        private string appFolder;                 // Of the file one program is asking another to open.
         private Forms.MenuItem appsItem;
 
         // --- menu and windows ---------------------------------------------------------------------
@@ -171,6 +172,8 @@ namespace LucyAI
                 if (answers) return true;
             }
             if (AppsBusyElsewhere(kind)) return false;
+            // "ferma" can be for a video, but first of all it stops Lucy when she is doing something.
+            if ((kind == "stop" || kind == "pause" || kind == "cancel") && (appRun != null || mission != null || pending != null || commandRun != null || serverRequest != null || Jobs.Busy)) return false;
             var open = appOrder.ToList();
             // Another app is in front: only words that name a program's own things, not "fai il totale".
             var found = MiniRoute.Find(text, MiniApps.Ready.ToList(), appFront == null ? new List<string>() : open, (p, name) => SavedAs(p, name) != null);
@@ -380,6 +383,7 @@ namespace LucyAI
             if (disposed || appRun != null) return;
             var cancel = appRun = new CancellationTokenSource();
             appRunning = call.Program.Id;
+            appFolder = call.Folder;
             string label = call.Program.Id + " " + call.Action.Id;
             try
             {
@@ -398,7 +402,7 @@ namespace LucyAI
             catch (Exception ex) { if (!disposed) AppFailed(call.Program, ex); }
             finally
             {
-                if (appRun == cancel) { appRun = null; appRunning = ""; }
+                if (appRun == cancel) { appRun = null; appRunning = ""; appFolder = null; }
                 cancel.Dispose();
                 if (!disposed) { chat.Thinking(false); NextApp(); }
             }
@@ -603,8 +607,10 @@ namespace LucyAI
         {
             var program = MiniApps.ForFile(path);
             if (disposed || program == null) return false;
+            // A file the user reached in one program may be on a disk that is not among Lucy's folders: that folder counts for this opening only.
+            string folder = System.IO.Path.GetDirectoryName(path);
             var command = new MiniCommand(MiniApps.OpenFile, "path", path);
-            dispatcher.BeginInvoke(new Action(delegate { Start(new AppCall { Program = program, Action = program.Find(MiniApps.OpenFile), Command = command, Quiet = true }); }));
+            dispatcher.BeginInvoke(new Action(delegate { Start(new AppCall { Program = program, Action = program.Find(MiniApps.OpenFile), Command = command, Quiet = true, Folder = folder }); }));
             return true;
         }
 
@@ -627,7 +633,7 @@ namespace LucyAI
             return Parts(program, bits[1], open ? window : null).FirstOrDefault(s => s.Part == bits[2]);
         }
 
-        public IList<string> Roots { get { return FileRoots(); } }
+        public IList<string> Roots { get { var roots = FileRoots(); if (!String.IsNullOrEmpty(appFolder)) roots.Add(appFolder); return roots; } }
 
         public Task<string> Write(string request, CancellationToken token)
         {
