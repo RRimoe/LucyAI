@@ -185,11 +185,44 @@ namespace LucyAI
                 said = AppTests.Do(program, view, "open_file", "path", Path.GetFullPath(Fixture("chiuso.pdf")));
                 check(!said.Ok && said.Say.Contains("password") && view.State().Contains("password") && view.Save() == null, "pdf: a protected file waits for its password");
                 check(AppTests.Do(program, view, "open_file", "path", path).Ok, "pdf: and another one opens");
+                Scan(check, program, view);
+                Long(check, program, view, folder);
                 Exception lost = null;
                 try { var task = view.Text(4000, CancellationToken.None); window.Close(); AppTests.Wait(task); } catch (OperationCanceledException) { } catch (Exception e) { lost = e; }
                 check(lost == null, "pdf: closes while reading");
             }
             finally { window.Close(); MiniStore.Root = root; }
+        }
+
+        private static void Scan(Action<bool, string> check, MiniProgram program, PdfView view)
+        {
+            AppTests.Do(program, view, "open_file", "path", Path.GetFullPath(Fixture("scansione.pdf")));
+            if (!WindowsOcr.Available) { Console.WriteLine("--  no Windows OCR here: scans not tested"); return; }
+            var said = AppTests.Do(program, view, "find_text", "text", "275 euro");
+            if (!said.Ok && AppTests.Do(program, view, "read_page").Say.Length == 0) { Console.WriteLine("--  no OCR language here: scans not tested"); return; }
+            var hit = view.Pages.Hits.Count == 0 ? new PdfBox() : view.Pages.TextOf(0) == null ? new PdfBox() : view.Pages.TextOf(0).Lines(view.Pages.Hits[0].From, view.Pages.Hits[0].To)[0];
+            check(said.Ok && hit.Top > 100 && hit.Top < 170 && hit.Left > 100, "pdf: finds words in a scan, where they are: " + said.Say + " " + hit.Left + "," + hit.Top);
+        }
+
+        // A thousand pages: quick, and as light as a letter.
+        private static void Long(Action<bool, string> check, MiniProgram program, PdfView view, string folder)
+        {
+            string path = Path.Combine(folder, "lungo.pdf");
+            File.WriteAllBytes(path, PdfSample.Make(Enumerable.Range(1, 1000).Select(i => new[] { "Capitolo " + i }.Concat(Enumerable.Repeat("Una riga di testo come tante, per riempire la pagina.", 25)).Concat(new[] { i == 900 ? "Qui si parla di balene." : "" }).ToArray()).ToList()));
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            AppTests.Do(program, view, "open_file", "path", path);
+            long opened = clock.ElapsedMilliseconds;
+            AppTests.Pump(500);
+            var me = System.Diagnostics.Process.GetCurrentProcess();
+            long before = me.PrivateMemorySize64;
+            clock.Restart();
+            var said = AppTests.Do(program, view, "find_text", "text", "balene");
+            long found = clock.ElapsedMilliseconds;
+            for (int i = 1; i <= 1000; i += 25) { AppTests.Do(program, view, "go_to_page", "page", i); AppTests.Pump(30); }
+            GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
+            me.Refresh();
+            long grown = (me.PrivateMemorySize64 - before) >> 20;
+            check(said.Say.Contains("900") && opened < 5000 && found < 15000 && grown < 200, "pdf: 1000 pages, open " + opened + " ms, search " + found + " ms, memory +" + grown + " MB");
         }
 
         private static void Paper(Action<bool, string> check, string folder)
