@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [qwen3.5-2b, minicpm-v-4.6]
+        what: [qwen3.5-2b, gemma4-e2b, gemma4-e4b]
     env: { PYTHONUTF8: '1' }
     defaults: { run: { working-directory: tests/visionlab } }
     steps:
