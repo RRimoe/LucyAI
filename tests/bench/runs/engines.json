@@ -1,0 +1,10 @@
+{
+  "suites": ["speed", "steps", "words"],
+  "repeats": 1,
+  "base": "74b7090",
+  "variants": [
+    { "name": "steps", "role": "steps" },
+    { "name": "words qwen", "role": "words", "gguf": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf" },
+    { "name": "words gemma e2b", "role": "words", "gguf": "https://huggingface.co/unsloth/gemma-4-E2B-it-qat-GGUF/resolve/66a399f68ddd113b06dff02fca9523e55465d11d/gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf", "args": "--reasoning-budget 0" }
+  ]
+}

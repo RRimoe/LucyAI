@@ -1,0 +1,901 @@
+{"app": "pdf", "text": "adatta alla larghezza", "action": "zoom", "split": "dev"}
+{"app": "writer", "text": "ridammi il testo di prima", "action": "undo", "split": "dev"}
+{"app": "media", "text": "questa l'ho vista, continua", "action": "next", "split": "dev"}
+{"app": "sheet", "text": "bravissima", "action": "none", "split": "dev"}
+{"app": "browser", "text": "passa a quella con la posta", "action": "switch_tab", "split": "dev"}
+{"app": "browser", "text": "mettilo nei preferiti", "action": "add_bookmark", "split": "dev"}
+{"app": "pdf", "text": "non era quello, il seguente", "action": "next_result", "split": "dev"}
+{"app": "explorer", "text": "apri quello del dentista", "action": "open_item", "split": "dev"}
+{"app": "writer", "text": "fai diventare la seconda riga un sottotitolo", "action": "heading", "split": "dev"}
+{"app": "browser", "text": "falla ripartire da capo la pagina", "action": "reload", "split": "dev"}
+{"app": "sheet", "text": "cancella l'ultima riga", "action": "delete_row", "split": "dev"}
+{"app": "media", "text": "turn it down", "action": "volume", "split": "dev"}
+{"app": "browser", "text": "voglio una linguetta in più", "action": "new_tab", "split": "dev"}
+{"app": "sheet", "text": "andava bene, rifai", "action": "redo", "split": "dev"}
+{"app": "pdf", "text": "print it out", "action": "print", "split": "dev"}
+{"app": "media", "text": "portalo a metà del minuto cinque", "action": "seek", "split": "dev"}
+{"app": "writer", "text": "via i saluti finali", "action": "remove_text", "split": "dev"}
+{"app": "writer", "text": "sono arrivato a cinquecento parole?", "action": "count_words", "split": "dev"}
+{"app": "pdf", "text": "voglio incollare questa pagina in una mail, copiala", "action": "copy_text", "split": "dev"}
+{"app": "writer", "text": "è troppo lungo, stringi", "action": "rewrite", "split": "dev"}
+{"app": "pdf", "text": "fammi vedere la numero quattro", "action": "go_to_page", "split": "dev"}
+{"app": "sheet", "text": "add milk to the list", "action": "add_row", "split": "dev"}
+{"app": "media", "text": "cos'è un pixel", "action": "none", "split": "dev"}
+{"app": "sheet", "text": "apri il file delle vendite", "action": "open_file", "split": "dev"}
+{"app": "explorer", "text": "riproduci il file in un'altra cartella", "action": "copy_items", "split": "dev"}
+{"app": "pdf", "text": "zoom al 150", "action": "zoom", "split": "dev"}
+{"app": "writer", "text": "cambia carattere, metti Arial", "action": "look", "split": "dev"}
+{"app": "media", "text": "go full screen", "action": "full_screen", "split": "dev"}
+{"app": "writer", "text": "manda in stampa", "action": "print", "split": "dev"}
+{"app": "writer", "text": "manda una mail a Sara", "action": "none", "split": "dev"}
+{"app": "writer", "text": "rileggi i numeri dal foglio", "action": "refresh_table", "split": "dev"}
+{"app": "browser", "text": "spostati sulla linguetta del giornale", "action": "switch_tab", "split": "dev"}
+{"app": "media", "text": "avvialo", "action": "play", "split": "dev"}
+{"app": "pdf", "text": "falla stare tutta nella finestra", "action": "zoom", "split": "train"}
+{"app": "pdf", "text": "next page", "action": "turn_page", "split": "dev"}
+{"app": "explorer", "text": "how big is this folder", "action": "measure_space", "split": "dev"}
+{"app": "pdf", "text": "torna al risultato precedente", "action": "next_result", "split": "dev"}
+{"app": "media", "text": "riportalo all'inizio", "action": "seek", "split": "dev"}
+{"app": "sheet", "text": "quanto viene a persona in media", "action": "aggregate", "split": "dev"}
+{"app": "pdf", "text": "ho bisogno del foglio stampato", "action": "print", "split": "dev"}
+{"app": "browser", "text": "accendi il browser che devo guardare una cosa", "action": "open_browser", "split": "dev"}
+{"app": "writer", "text": "incolla la tabella dei prezzi nel documento", "action": "insert_table", "split": "dev"}
+{"app": "pdf", "text": "salta alla trentesima pagina", "action": "go_to_page", "split": "dev"}
+{"app": "browser", "text": "passa su repubblica punto it", "action": "go_to", "split": "dev"}
+{"app": "writer", "text": "voglio conservarlo sul computer", "action": "save_file", "split": "dev"}
+{"app": "browser", "text": "dammi una finestra per navigare", "action": "open_browser", "split": "dev"}
+{"app": "explorer", "text": "alza la luminosità", "action": "none", "split": "dev"}
+{"app": "media", "text": "ritaglia la foto", "action": "none", "split": "dev"}
+{"app": "sheet", "text": "fai i numeri con due decimali", "action": "format", "split": "dev"}
+{"app": "pdf", "text": "evidenzia tutte le volte che dice proroga", "action": "find_text", "split": "dev"}
+{"app": "browser", "text": "informati sugli orari dei musei di Firenze", "action": "search_web", "split": "dev"}
+{"app": "writer", "text": "riapplica la modifica", "action": "redo", "split": "dev"}
+{"app": "media", "text": "abbassalo un po'", "action": "volume", "split": "dev"}
+{"app": "writer", "text": "chi ha inventato la stampa", "action": "none", "split": "dev"}
+{"app": "browser", "text": "ero già andato oltre, avanti", "action": "forward", "split": "dev"}
+{"app": "sheet", "text": "importa il file excel dai documenti", "action": "open_file", "split": "dev"}
+{"app": "sheet", "text": "i più costosi in cima", "action": "sort", "split": "dev"}
+{"app": "sheet", "text": "i prezzi in euro", "action": "format", "split": "dev"}
+{"app": "writer", "text": "leva la sottolineatura", "action": "style", "split": "dev"}
+{"app": "pdf", "text": "mettimi davanti il bando", "action": "open_file", "split": "dev"}
+{"app": "explorer", "text": "che differenza c'è tra pdf e word", "action": "none", "split": "dev"}
+{"app": "writer", "text": "continua il testo parlando dei tempi", "action": "add_text", "split": "dev"}
+{"app": "explorer", "text": "fanne una copia nei documenti", "action": "copy_items", "split": "dev"}
+{"app": "media", "text": "fammi vedere le foto delle vacanze", "action": "browse_folder", "split": "dev"}
+{"app": "sheet", "text": "fammi un excel di questa tabella", "action": "export", "split": "dev"}
+{"app": "sheet", "text": "voglio lavorare sul file delle ore", "action": "open_file", "split": "train"}
+{"app": "writer", "text": "sei un tesoro", "action": "none", "split": "dev"}
+{"app": "sheet", "text": "una colonna col margine, ricavo meno costo", "action": "add_column", "split": "dev"}
+{"app": "sheet", "text": "fammi una tabella vuota con nome e telefono", "action": "empty_table", "split": "dev"}
+{"app": "browser", "text": "rinfresca la pagina", "action": "reload", "split": "dev"}
+{"app": "sheet", "text": "vorrei un foglio con i mesi e i giorni di ciascuno", "action": "new_table", "split": "dev"}
+{"app": "sheet", "text": "voglio partire da zero con colonne data e importo", "action": "empty_table", "split": "dev"}
+{"app": "writer", "text": "grassetto qui", "action": "style", "split": "dev"}
+{"app": "pdf", "text": "rimpicciolisci un po'", "action": "zoom", "split": "train"}
+{"app": "explorer", "text": "voglio una cartella nuova chiamata Casa", "action": "new_folder", "split": "dev"}
+{"app": "explorer", "text": "dal più leggero al più pesante", "action": "sort_files", "split": "dev"}
+{"app": "media", "text": "vai al minuto dieci", "action": "seek", "split": "train"}
+{"app": "pdf", "text": "make it bigger", "action": "zoom", "split": "train"}
+{"app": "writer", "text": "componi una storia per bambini", "action": "write", "split": "dev"}
+{"app": "writer", "text": "togli il grassetto", "action": "style", "split": "train"}
+{"app": "writer", "text": "butta l'introduzione", "action": "remove_text", "split": "dev"}
+{"app": "explorer", "text": "non trovo più il curriculum", "action": "search_files", "split": "dev"}
+{"app": "media", "text": "thanks a lot", "action": "none", "split": "dev"}
+{"app": "explorer", "text": "dagli un altro nome", "action": "rename_item", "split": "dev"}
+{"app": "writer", "text": "ho sbagliato ad annullare, rimettila", "action": "redo", "split": "dev"}
+{"app": "sheet", "text": "only the vegetarians", "action": "filter", "split": "dev"}
+{"app": "explorer", "text": "quella che sta sopra", "action": "go_up", "split": "dev"}
+{"app": "pdf", "text": "apri un pdf, poi ti dico quale", "action": "choose_file", "split": "dev"}
+{"app": "media", "text": "fallo partire", "action": "play", "split": "dev"}
+{"app": "writer", "text": "dove c'è scritto lunedì scrivi martedì", "action": "replace_words", "split": "dev"}
+{"app": "pdf", "text": "come si dice contratto in inglese", "action": "none", "split": "dev"}
+{"app": "browser", "text": "tell me a joke", "action": "none", "split": "dev"}
+{"app": "media", "text": "zittiscilo", "action": "volume", "split": "train"}
+{"app": "browser", "text": "risali", "action": "scroll", "split": "dev"}
+{"app": "explorer", "text": "dal più vecchio al più nuovo", "action": "sort_files", "split": "dev"}
+{"app": "pdf", "text": "grazie, a posto così", "action": "none", "split": "dev"}
+{"app": "browser", "text": "è rimasta bianca, ricarica", "action": "reload", "split": "train"}
+{"app": "pdf", "text": "riassumimelo", "action": "ask_document", "split": "dev"}
+{"app": "explorer", "text": "chiamalo Bilancio finale", "action": "rename_item", "split": "dev"}
+{"app": "writer", "text": "inserisci una tabella due per quattro", "action": "insert_table", "split": "dev"}
+{"app": "sheet", "text": "apri un foglio bianco", "action": "empty_table", "split": "train"}
+{"app": "media", "text": "vai un pochino più avanti nel filmato", "action": "skip", "split": "dev"}
+{"app": "explorer", "text": "butta le ricevute nella cartella Spese", "action": "move_items", "split": "dev"}
+{"app": "sheet", "text": "no, annulla", "action": "undo", "split": "dev"}
+{"app": "media", "text": "apri la cartella delle foto", "action": "browse_folder", "split": "dev"}
+{"app": "sheet", "text": "annulla la modifica", "action": "undo", "split": "dev"}
+{"app": "media", "text": "turn it to the left", "action": "rotate", "split": "dev"}
+{"app": "media", "text": "riavvolgi venti secondi", "action": "skip", "split": "dev"}
+{"app": "media", "text": "manda avanti di dieci secondi", "action": "skip", "split": "train"}
+{"app": "explorer", "text": "undo that move", "action": "undo", "split": "dev"}
+{"app": "writer", "text": "ricordami di consegnare la relazione lunedì", "action": "none", "split": "dev"}
+{"app": "writer", "text": "le lettere più piccole", "action": "look", "split": "dev"}
+{"app": "sheet", "text": "quanti sono in tutto", "action": "aggregate", "split": "dev"}
+{"app": "media", "text": "ruotala di novanta gradi", "action": "rotate", "split": "dev"}
+{"app": "sheet", "text": "avevi ragione, rimettila", "action": "redo", "split": "dev"}
+{"app": "explorer", "text": "portami nei download", "action": "show_folder", "split": "dev"}
+{"app": "writer", "text": "cancella il secondo paragrafo", "action": "remove_text", "split": "train"}
+{"app": "media", "text": "la prossima", "action": "next", "split": "train"}
+{"app": "media", "text": "la prima di tutte", "action": "previous", "split": "dev"}
+{"app": "explorer", "text": "annulla lo spostamento", "action": "undo", "split": "dev"}
+{"app": "pdf", "text": "non riesco a leggere, è troppo piccolo", "action": "zoom", "split": "train"}
+{"app": "explorer", "text": "indietro", "action": "go_back", "split": "dev"}
+{"app": "browser", "text": "le immagini non compaiono, rifalla caricare", "action": "reload", "split": "train"}
+{"app": "media", "text": "manda questa foto a Giulia", "action": "none", "split": "dev"}
+{"app": "sheet", "text": "change the price of bread to 4", "action": "set_cell", "split": "dev"}
+{"app": "pdf", "text": "in che punto nomina il conducente", "action": "find_text", "split": "dev"}
+{"app": "sheet", "text": "what's the average price", "action": "aggregate", "split": "train"}
+{"app": "explorer", "text": "in che anno è finita la guerra", "action": "none", "split": "dev"}
+{"app": "browser", "text": "look up flights to Lisbon", "action": "search_web", "split": "dev"}
+{"app": "explorer", "text": "rimettimi nella cartella che guardavo prima", "action": "go_back", "split": "dev"}
+{"app": "sheet", "text": "una griglia vuota, le colonne sono prodotto e quantità", "action": "empty_table", "split": "train"}
+{"app": "explorer", "text": "dove sarà il bilancio 2024", "action": "search_files", "split": "dev"}
+{"app": "writer", "text": "non è un titolo, fallo tornare paragrafo", "action": "heading", "split": "dev"}
+{"app": "explorer", "text": "cerca un file che si chiama verbale", "action": "search_files", "split": "train"}
+{"app": "writer", "text": "voglio i trattini davanti a ogni riga", "action": "list", "split": "dev"}
+{"app": "sheet", "text": "fai ricomparire quelle nascoste", "action": "show_all", "split": "dev"}
+{"app": "sheet", "text": "metti in ordine la mia scrivania", "action": "none", "split": "dev"}
+{"app": "pdf", "text": "il prossimo risultato", "action": "next_result", "split": "train"}
+{"app": "browser", "text": "la terza linguetta", "action": "switch_tab", "split": "train"}
+{"app": "writer", "text": "carica il file della tesi", "action": "open_file", "split": "dev"}
+{"app": "writer", "text": "cambia il tono, più gentile", "action": "rewrite", "split": "dev"}
+{"app": "browser", "text": "metti una tab nuova", "action": "new_tab", "split": "dev"}
+{"app": "media", "text": "prendi la foto IMG 2043", "action": "open_file", "split": "dev"}
+{"app": "explorer", "text": "svuota il cestino", "action": "none", "split": "dev"}
+{"app": "sheet", "text": "Sara non viene più, levala", "action": "delete_row", "split": "dev"}
+{"app": "media", "text": "salta la sigla, avanti di un minuto", "action": "skip", "split": "train"}
+{"app": "explorer", "text": "rimetti a posto il file che hai spostato", "action": "undo", "split": "train"}
+{"app": "pdf", "text": "stampalo", "action": "print", "split": "train"}
+{"app": "pdf", "text": "pagina prima", "action": "turn_page", "split": "dev"}
+{"app": "pdf", "text": "cancella la seconda pagina", "action": "none", "split": "dev"}
+{"app": "media", "text": "si sente piano, alza", "action": "volume", "split": "train"}
+{"app": "sheet", "text": "fammi un sunto per tipo", "action": "summary_table", "split": "dev"}
+{"app": "media", "text": "troppo grande, rimpiccioliscila", "action": "zoom", "split": "dev"}
+{"app": "sheet", "text": "me lo salvi come file sul desktop", "action": "export", "split": "dev"}
+{"app": "sheet", "text": "aggiungi una colonna telefono", "action": "add_column", "split": "dev"}
+{"app": "pdf", "text": "trova dove c'è scritto garanzia", "action": "find_text", "split": "train"}
+{"app": "writer", "text": "riprendi i valori nuovi nella tabella", "action": "refresh_table", "split": "dev"}
+{"app": "browser", "text": "ricordati questa pagina", "action": "add_bookmark", "split": "dev"}
+{"app": "browser", "text": "quanti giorni ha febbraio", "action": "none", "split": "dev"}
+{"app": "sheet", "text": "dammi la tabella in formato excel", "action": "export", "split": "train"}
+{"app": "browser", "text": "salvami questo sito", "action": "add_bookmark", "split": "train"}
+{"app": "explorer", "text": "newest first please", "action": "sort_files", "split": "train"}
+{"app": "explorer", "text": "vai in Lavoro", "action": "show_folder", "split": "dev"}
+{"app": "browser", "text": "fammi leggere il resto sotto", "action": "scroll", "split": "dev"}
+{"app": "sheet", "text": "rename price to cost", "action": "rename_column", "split": "dev"}
+{"app": "explorer", "text": "i download quanto mi mangiano di disco", "action": "measure_space", "split": "dev"}
+{"app": "explorer", "text": "che file ci sono qui", "action": "list_files", "split": "dev"}
+{"app": "writer", "text": "new blank document", "action": "new_document", "split": "dev"}
+{"app": "explorer", "text": "quanti giga occupano i video", "action": "measure_space", "split": "train"}
+{"app": "sheet", "text": "show just the ones over 100", "action": "filter", "split": "dev"}
+{"app": "writer", "text": "fallo uscire dalla stampante", "action": "print", "split": "dev"}
+{"app": "writer", "text": "tutte le volte che dice azienda deve dire ditta", "action": "replace_words", "split": "dev"}
+{"app": "writer", "text": "sposta l'indirizzo a destra", "action": "align", "split": "dev"}
+{"app": "sheet", "text": "quanto costa in media una casa a Milano", "action": "none", "split": "dev"}
+{"app": "browser", "text": "pagina seguente nella cronologia", "action": "forward", "split": "dev"}
+{"app": "media", "text": "avvicinati al viso", "action": "zoom", "split": "dev"}
+{"app": "media", "text": "è capovolta", "action": "rotate", "split": "train"}
+{"app": "sheet", "text": "voglio la lista ordinata per nome", "action": "sort", "split": "dev"}
+{"app": "media", "text": "jump to 1:30", "action": "seek", "split": "train"}
+{"app": "explorer", "text": "aprimi la foto del cane", "action": "open_item", "split": "dev"}
+{"app": "explorer", "text": "scrivi una lettera", "action": "none", "split": "dev"}
+{"app": "writer", "text": "mettili uno sotto l'altro coi numeri", "action": "list", "split": "dev"}
+{"app": "explorer", "text": "elimina la cartella Vecchi", "action": "none", "split": "dev"}
+{"app": "writer", "text": "qual è la capitale della Francia", "action": "none", "split": "dev"}
+{"app": "sheet", "text": "fammi vedere il foglio delle presenze che ho salvato", "action": "open_file", "split": "train"}
+{"app": "writer", "text": "preparami un foglio vuoto", "action": "new_document", "split": "dev"}
+{"app": "writer", "text": "use a different font", "action": "look", "split": "train"}
+{"app": "sheet", "text": "leva i telefoni", "action": "delete_column", "split": "dev"}
+{"app": "pdf", "text": "quanto fa il 20 per cento di 350", "action": "none", "split": "dev"}
+{"app": "explorer", "text": "prendili tutti", "action": "select_files", "split": "dev"}
+{"app": "sheet", "text": "togli il filtro", "action": "show_all", "split": "dev"}
+{"app": "sheet", "text": "in che colonna del giornale sta l'oroscopo", "action": "none", "split": "dev"}
+{"app": "sheet", "text": "togli Marco dalla lista", "action": "delete_row", "split": "train"}
+{"app": "sheet", "text": "trovami dove c'è Torino", "action": "find", "split": "dev"}
+{"app": "browser", "text": "torna in cima", "action": "scroll", "split": "train"}
+{"app": "sheet", "text": "rovescia l'ordine", "action": "sort", "split": "train"}
+{"app": "sheet", "text": "manca il cliente Bianchi, mettilo", "action": "add_row", "split": "dev"}
+{"app": "browser", "text": "metti una sveglia alle otto", "action": "none", "split": "dev"}
+{"app": "writer", "text": "no, lascia com'era", "action": "undo", "split": "dev"}
+{"app": "browser", "text": "tira fuori il browser", "action": "open_browser", "split": "train"}
+{"app": "browser", "text": "ho finito con questa scheda", "action": "close_tab", "split": "dev"}
+{"app": "explorer", "text": "entra nella cartella Tasse", "action": "show_folder", "split": "train"}
+{"app": "sheet", "text": "metti in grassetto i totali", "action": "format", "split": "train"}
+{"app": "pdf", "text": "cerca la parola recesso", "action": "find_text", "split": "train"}
+{"app": "media", "text": "ridagli il suono", "action": "volume", "split": "train"}
+{"app": "sheet", "text": "fai un calendario dei turni per quattro persone", "action": "new_table", "split": "dev"}
+{"app": "writer", "text": "numerami questi paragrafi", "action": "list", "split": "train"}
+{"app": "sheet", "text": "undo", "action": "undo", "split": "train"}
+{"app": "explorer", "text": "metti una copia del contratto in Lavoro", "action": "copy_items", "split": "train"}
+{"app": "explorer", "text": "porta le fatture nella cartella Tasse", "action": "move_items", "split": "dev"}
+{"app": "pdf", "text": "leggi il testo che si vede", "action": "read_page", "split": "dev"}
+{"app": "media", "text": "no aspetta, l'altra prima", "action": "previous", "split": "dev"}
+{"app": "browser", "text": "mettimi su amazon", "action": "go_to", "split": "dev"}
+{"app": "browser", "text": "no, quella prima", "action": "back", "split": "dev"}
+{"app": "media", "text": "mettimi il filmato della gita", "action": "open_file", "split": "dev"}
+{"app": "writer", "text": "documento nuovo", "action": "new_document", "split": "train"}
+{"app": "writer", "text": "voglio la tabella del foglio dentro la lettera", "action": "insert_table", "split": "train"}
+{"app": "media", "text": "leva tutto il resto e lascia solo il video", "action": "full_screen", "split": "dev"}
+{"app": "writer", "text": "voglio il nome in neretto", "action": "style", "split": "train"}
+{"app": "explorer", "text": "quanto è grande questa cartella", "action": "measure_space", "split": "train"}
+{"app": "writer", "text": "come si scrive un'altra volta tua sorella? scherzo", "action": "none", "split": "dev"}
+{"app": "explorer", "text": "togli la selezione", "action": "select_files", "split": "dev"}
+{"app": "explorer", "text": "che giorno è oggi", "action": "none", "split": "train"}
+{"app": "writer", "text": "rimettilo come testo normale", "action": "heading", "split": "train"}
+{"app": "browser", "text": "devo andare su internet", "action": "open_browser", "split": "train"}
+{"app": "explorer", "text": "fammi una cartella Viaggi", "action": "new_folder", "split": "dev"}
+{"app": "writer", "text": "make it shorter", "action": "rewrite", "split": "train"}
+{"app": "explorer", "text": "quanto spazio prendono le foto", "action": "measure_space", "split": "train"}
+{"app": "pdf", "text": "let me pick a file", "action": "choose_file", "split": "dev"}
+{"app": "browser", "text": "prova a ricaricarla", "action": "reload", "split": "train"}
+{"app": "writer", "text": "registra il file", "action": "save_file", "split": "dev"}
+{"app": "sheet", "text": "salvalo dove stava", "action": "save_file", "split": "dev"}
+{"app": "explorer", "text": "no, quella precedente", "action": "go_back", "split": "train"}
+{"app": "browser", "text": "non si è caricata bene, riprova", "action": "reload", "split": "train"}
+{"app": "media", "text": "vediamo l'altra", "action": "next", "split": "train"}
+{"app": "pdf", "text": "fammi scegliere quale pdf aprire", "action": "choose_file", "split": "train"}
+{"app": "explorer", "text": "il nome è sbagliato, metti Fattura marzo", "action": "rename_item", "split": "train"}
+{"app": "browser", "text": "conserva questo link", "action": "add_bookmark", "split": "train"}
+{"app": "pdf", "text": "what does it say about cancellation", "action": "ask_document", "split": "dev"}
+{"app": "writer", "text": "qui ci va una tabella", "action": "insert_table", "split": "train"}
+{"app": "explorer", "text": "passa alla cartella Scuola", "action": "show_folder", "split": "train"}
+{"app": "writer", "text": "questa riga deve essere un titolo", "action": "heading", "split": "train"}
+{"app": "media", "text": "torna a quella appena passata", "action": "previous", "split": "train"}
+{"app": "explorer", "text": "crea un posto dove mettere le ricevute", "action": "new_folder", "split": "train"}
+{"app": "writer", "text": "open my resume", "action": "open_file", "split": "dev"}
+{"app": "writer", "text": "trasforma la prima riga in intestazione", "action": "heading", "split": "train"}
+{"app": "writer", "text": "mi fai una tabellina vuota qui sotto", "action": "insert_table", "split": "train"}
+{"app": "writer", "text": "redo that", "action": "redo", "split": "train"}
+{"app": "media", "text": "alza la voce del video", "action": "volume", "split": "train"}
+{"app": "media", "text": "skip ahead thirty seconds", "action": "skip", "split": "train"}
+{"app": "explorer", "text": "come stai", "action": "none", "split": "train"}
+{"app": "sheet", "text": "export it as a spreadsheet", "action": "export", "split": "train"}
+{"app": "sheet", "text": "crea un prospetto con le ore di ogni dipendente", "action": "summary_table", "split": "dev"}
+{"app": "browser", "text": "torna sulla scheda di youtube", "action": "switch_tab", "split": "train"}
+{"app": "writer", "text": "che tempo fa a Bari", "action": "none", "split": "train"}
+{"app": "browser", "text": "cambia scheda", "action": "switch_tab", "split": "train"}
+{"app": "explorer", "text": "go back to where I was", "action": "go_back", "split": "train"}
+{"app": "media", "text": "vai a tre minuti e venti", "action": "seek", "split": "train"}
+{"app": "pdf", "text": "apri il browser", "action": "none", "split": "dev"}
+{"app": "sheet", "text": "il prezzo del pane è sbagliato, è 3,50", "action": "set_cell", "split": "dev"}
+{"app": "pdf", "text": "quello trovato prima", "action": "next_result", "split": "train"}
+{"app": "browser", "text": "let's go to the bbc site", "action": "go_to", "split": "train"}
+{"app": "pdf", "text": "alza il volume", "action": "none", "split": "dev"}
+{"app": "sheet", "text": "butta via la riga quattro", "action": "delete_row", "split": "train"}
+{"app": "browser", "text": "cosa c'è sotto?", "action": "scroll", "split": "train"}
+{"app": "writer", "text": "print two copies", "action": "print", "split": "train"}
+{"app": "sheet", "text": "cancella tutta la colonna del prezzo", "action": "delete_column", "split": "dev"}
+{"app": "browser", "text": "sei simpatica", "action": "none", "split": "dev"}
+{"app": "explorer", "text": "torna dov'ero", "action": "go_back", "split": "train"}
+{"app": "explorer", "text": "vai alla cartella che contiene questa", "action": "go_up", "split": "dev"}
+{"app": "writer", "text": "elimina questa frase", "action": "remove_text", "split": "train"}
+{"app": "explorer", "text": "make a folder for the photos", "action": "new_folder", "split": "train"}
+{"app": "writer", "text": "metti qui la tabella delle spese", "action": "insert_table", "split": "train"}
+{"app": "writer", "text": "make it a bulleted list", "action": "list", "split": "train"}
+{"app": "browser", "text": "mi serve una scheda nuova", "action": "new_tab", "split": "train"}
+{"app": "browser", "text": "salva la pagina tra quelle che uso", "action": "add_bookmark", "split": "train"}
+{"app": "explorer", "text": "ho sbagliato a spostarlo, rimettilo dov'era", "action": "undo", "split": "train"}
+{"app": "pdf", "text": "vai alla venti", "action": "go_to_page", "split": "train"}
+{"app": "media", "text": "manda il video", "action": "play", "split": "train"}
+{"app": "explorer", "text": "dimmi i file presenti", "action": "list_files", "split": "dev"}
+{"app": "sheet", "text": "mettiti in silenzio", "action": "none", "split": "dev"}
+{"app": "media", "text": "ricominciamo dal principio del video", "action": "seek", "split": "train"}
+{"app": "sheet", "text": "il titolo della prima colonna deve essere Articolo", "action": "rename_column", "split": "dev"}
+{"app": "explorer", "text": "deselect everything", "action": "select_files", "split": "train"}
+{"app": "writer", "text": "i dati della tabella sono vecchi", "action": "refresh_table", "split": "train"}
+{"app": "writer", "text": "anzi no, era meglio dopo", "action": "redo", "split": "train"}
+{"app": "pdf", "text": "prendimi tutto il testo", "action": "copy_text", "split": "dev"}
+{"app": "sheet", "text": "quanti clienti ha Amazon nel mondo", "action": "none", "split": "dev"}
+{"app": "browser", "text": "un passo indietro", "action": "back", "split": "dev"}
+{"app": "writer", "text": "lo voglio stampato", "action": "print", "split": "train"}
+{"app": "pdf", "text": "ho finito di leggere questa, continua", "action": "turn_page", "split": "train"}
+{"app": "explorer", "text": "vediamo che c'è sul desktop", "action": "show_folder", "split": "train"}
+{"app": "pdf", "text": "fammi vedere la pagina intera", "action": "zoom", "split": "train"}
+{"app": "explorer", "text": "come si fa a creare una cartella condivisa in rete?", "action": "none", "split": "train"}
+{"app": "browser", "text": "dammi la home di wikipedia", "action": "go_to", "split": "train"}
+{"app": "pdf", "text": "chi è il proprietario indicato", "action": "ask_document", "split": "train"}
+{"app": "media", "text": "riduci l'immagine", "action": "zoom", "split": "train"}
+{"app": "media", "text": "rimpicciolisci la finestra, basta schermo intero", "action": "full_screen", "split": "train"}
+{"app": "explorer", "text": "segna solo le immagini", "action": "select_files", "split": "train"}
+{"app": "explorer", "text": "prima i più grossi", "action": "sort_files", "split": "train"}
+{"app": "explorer", "text": "apri il pdf della garanzia", "action": "open_item", "split": "train"}
+{"app": "pdf", "text": "gira", "action": "turn_page", "split": "train"}
+{"app": "writer", "text": "quante parole mancano a trecento", "action": "count_words", "split": "dev"}
+{"app": "media", "text": "mostrami le foto che ho sul desktop", "action": "browse_folder", "split": "train"}
+{"app": "writer", "text": "aggiungi una griglia di cinque righe", "action": "insert_table", "split": "train"}
+{"app": "sheet", "text": "voglio vedere chi non ha confermato", "action": "filter", "split": "train"}
+{"app": "pdf", "text": "metti negli appunti il testo", "action": "copy_text", "split": "train"}
+{"app": "browser", "text": "via questa pagina, non mi interessa", "action": "close_tab", "split": "dev"}
+{"app": "media", "text": "pause that", "action": "pause", "split": "dev"}
+{"app": "explorer", "text": "scegli quello della banca", "action": "select_files", "split": "train"}
+{"app": "media", "text": "avanti veloce di quindici secondi", "action": "skip", "split": "train"}
+{"app": "pdf", "text": "mostrami l'elenco da cui prendere il pdf", "action": "choose_file", "split": "train"}
+{"app": "writer", "text": "put the guest table in here", "action": "insert_table", "split": "train"}
+{"app": "browser", "text": "give me another tab", "action": "new_tab", "split": "train"}
+{"app": "browser", "text": "adesso di nuovo avanti", "action": "forward", "split": "train"}
+{"app": "media", "text": "go back one", "action": "previous", "split": "train"}
+{"app": "writer", "text": "the title should be Annual Report", "action": "set_title", "split": "dev"}
+{"app": "browser", "text": "leva la scheda del meteo", "action": "close_tab", "split": "train"}
+{"app": "writer", "text": "togli la parte sui costi", "action": "remove_text", "split": "train"}
+{"app": "pdf", "text": "vai al successivo trovato", "action": "next_result", "split": "train"}
+{"app": "writer", "text": "colora il titolo di verde", "action": "look", "split": "train"}
+{"app": "explorer", "text": "up one level", "action": "go_up", "split": "train"}
+{"app": "explorer", "text": "leggimi i nomi dei file", "action": "list_files", "split": "train"}
+{"app": "writer", "text": "metti il documento nei documenti", "action": "save_file", "split": "train"}
+{"app": "sheet", "text": "dal più piccolo al più grande", "action": "sort", "split": "train"}
+{"app": "browser", "text": "close the shopping tab", "action": "close_tab", "split": "train"}
+{"app": "explorer", "text": "evidenzia tutte le foto", "action": "select_files", "split": "train"}
+{"app": "sheet", "text": "nascondi chi ha già pagato", "action": "filter", "split": "train"}
+{"app": "writer", "text": "rimetti la modifica", "action": "redo", "split": "train"}
+{"app": "sheet", "text": "ripeti quello che avevo annullato", "action": "redo", "split": "train"}
+{"app": "writer", "text": "apri la lettera che ho salvato", "action": "open_file", "split": "train"}
+{"app": "pdf", "text": "un'altra volta che compare", "action": "next_result", "split": "train"}
+{"app": "explorer", "text": "let me see the downloads", "action": "show_folder", "split": "train"}
+{"app": "media", "text": "allontana un po'", "action": "zoom", "split": "train"}
+{"app": "media", "text": "scorriamo le immagini nei download", "action": "browse_folder", "split": "train"}
+{"app": "sheet", "text": "quanto fa 12 per 12", "action": "none", "split": "train"}
+{"app": "explorer", "text": "apri una nuova cartella vuota che la chiamo Archivio", "action": "new_folder", "split": "train"}
+{"app": "media", "text": "fammi vedere il filmato, dai play", "action": "play", "split": "train"}
+{"app": "sheet", "text": "apri inventario punto xlsx", "action": "open_file", "split": "train"}
+{"app": "explorer", "text": "no no, torna com'era prima dello spostamento", "action": "undo", "split": "train"}
+{"app": "sheet", "text": "elimina la benzina", "action": "delete_row", "split": "train"}
+{"app": "browser", "text": "ricordami la pagina da studiare stasera", "action": "none", "split": "dev"}
+{"app": "browser", "text": "apri Excel", "action": "none", "split": "dev"}
+{"app": "sheet", "text": "cambia l'intestazione città in località", "action": "rename_column", "split": "train"}
+{"app": "writer", "text": "leva la numerazione", "action": "list", "split": "train"}
+{"app": "media", "text": "esci dallo schermo intero", "action": "full_screen", "split": "train"}
+{"app": "pdf", "text": "indietro di una pagina", "action": "turn_page", "split": "train"}
+{"app": "pdf", "text": "puoi leggere questa pagina per me", "action": "read_page", "split": "dev"}
+{"app": "explorer", "text": "who won the world cup", "action": "none", "split": "train"}
+{"app": "browser", "text": "un po' più su", "action": "scroll", "split": "train"}
+{"app": "browser", "text": "voglio andare online", "action": "open_browser", "split": "train"}
+{"app": "writer", "text": "mettilo in mezzo", "action": "align", "split": "dev"}
+{"app": "browser", "text": "grazie mille", "action": "none", "split": "train"}
+{"app": "pdf", "text": "copy the whole document", "action": "copy_text", "split": "train"}
+{"app": "writer", "text": "prepara un articolo sul riciclo", "action": "write", "split": "dev"}
+{"app": "pdf", "text": "la prossima", "action": "turn_page", "split": "train"}
+{"app": "pdf", "text": "mostrami l'altra occorrenza", "action": "next_result", "split": "train"}
+{"app": "writer", "text": "lasciamo questo e apriamone uno nuovo vuoto", "action": "new_document", "split": "train"}
+{"app": "explorer", "text": "lancia il video della recita", "action": "open_item", "split": "train"}
+{"app": "explorer", "text": "guardiamo dentro Progetti", "action": "show_folder", "split": "train"}
+{"app": "sheet", "text": "invece di quantità scrivi pezzi come intestazione", "action": "rename_column", "split": "train"}
+{"app": "media", "text": "quanto costa una macchina fotografica", "action": "none", "split": "dev"}
+{"app": "writer", "text": "metti come titolo Le mie vacanze", "action": "set_title", "split": "dev"}
+{"app": "sheet", "text": "torna com'era", "action": "undo", "split": "train"}
+{"app": "browser", "text": "vai alla seconda scheda", "action": "switch_tab", "split": "train"}
+{"app": "pdf", "text": "che documenti servono secondo il bando", "action": "ask_document", "split": "train"}
+{"app": "writer", "text": "apri una pagina vuota che scrivo io", "action": "new_document", "split": "train"}
+{"app": "writer", "text": "voglio continuare la relazione salvata ieri", "action": "open_file", "split": "train"}
+{"app": "sheet", "text": "alza il volume", "action": "none", "split": "train"}
+{"app": "writer", "text": "cerca un file sul desktop", "action": "none", "split": "train"}
+{"app": "media", "text": "voglio riguardare le mie foto", "action": "browse_folder", "split": "train"}
+{"app": "explorer", "text": "serve una directory per i progetti", "action": "new_folder", "split": "train"}
+{"app": "media", "text": "mettilo grande quanto il monitor", "action": "full_screen", "split": "train"}
+{"app": "sheet", "text": "dimmi la somma degli importi", "action": "aggregate", "split": "train"}
+{"app": "writer", "text": "evidenzia in giallo la seconda riga", "action": "look", "split": "train"}
+{"app": "pdf", "text": "stampa questo documento", "action": "print", "split": "train"}
+{"app": "browser", "text": "vai più in basso", "action": "scroll", "split": "train"}
+{"app": "writer", "text": "turn this into a heading", "action": "heading", "split": "train"}
+{"app": "explorer", "text": "voglio leggere quel file lì", "action": "open_item", "split": "train"}
+{"app": "sheet", "text": "remove the phone column", "action": "delete_column", "split": "train"}
+{"app": "writer", "text": "annulla", "action": "undo", "split": "train"}
+{"app": "pdf", "text": "voglio la pagina otto", "action": "go_to_page", "split": "train"}
+{"app": "writer", "text": "undo that", "action": "undo", "split": "train"}
+{"app": "writer", "text": "la tabella non è aggiornata, ho cambiato i numeri nel foglio", "action": "refresh_table", "split": "train"}
+{"app": "writer", "text": "manca una conclusione, scrivila", "action": "add_text", "split": "dev"}
+{"app": "media", "text": "voglio vedere la foto di zia Carla", "action": "open_file", "split": "train"}
+{"app": "explorer", "text": "rinomina la cartella in Vecchi lavori", "action": "rename_item", "split": "train"}
+{"app": "writer", "text": "ho superato il limite di mille parole?", "action": "count_words", "split": "train"}
+{"app": "writer", "text": "che ore sono", "action": "none", "split": "train"}
+{"app": "browser", "text": "trova le istruzioni della caldaia", "action": "search_web", "split": "train"}
+{"app": "explorer", "text": "apri i documenti", "action": "show_folder", "split": "train"}
+{"app": "writer", "text": "accorcialo", "action": "rewrite", "split": "train"}
+{"app": "media", "text": "continua a riprodurlo", "action": "play", "split": "train"}
+{"app": "writer", "text": "metti alla fine i saluti", "action": "add_text", "split": "train"}
+{"app": "writer", "text": "era meglio prima, rimettilo", "action": "undo", "split": "train"}
+{"app": "browser", "text": "chiudi quella di amazon", "action": "close_tab", "split": "train"}
+{"app": "sheet", "text": "fai un foglietto promemoria per stasera", "action": "none", "split": "train"}
+{"app": "writer", "text": "how many words", "action": "count_words", "split": "train"}
+{"app": "explorer", "text": "esci di qui, un gradino sopra", "action": "go_up", "split": "train"}
+{"app": "sheet", "text": "where is Anna in the list", "action": "find", "split": "dev"}
+{"app": "pdf", "text": "entro quando si deve pagare", "action": "ask_document", "split": "train"}
+{"app": "writer", "text": "togli l'ultima modifica", "action": "undo", "split": "train"}
+{"app": "media", "text": "che tempo fa a Roma", "action": "none", "split": "dev"}
+{"app": "writer", "text": "dimmi la lunghezza del documento", "action": "count_words", "split": "train"}
+{"app": "media", "text": "rimettilo in moto", "action": "play", "split": "train"}
+{"app": "sheet", "text": "redo", "action": "redo", "split": "train"}
+{"app": "explorer", "text": "what's in here", "action": "list_files", "split": "train"}
+{"app": "sheet", "text": "ci vuole uno spazio per l'indirizzo di ognuno", "action": "add_column", "split": "train"}
+{"app": "browser", "text": "voglio il sito della banca", "action": "go_to", "split": "train"}
+{"app": "media", "text": "non ho capito, indietro di cinque secondi", "action": "skip", "split": "train"}
+{"app": "sheet", "text": "come stai", "action": "none", "split": "train"}
+{"app": "sheet", "text": "aggiorna il file originale", "action": "save_file", "split": "dev"}
+{"app": "sheet", "text": "preparami solo le intestazioni nome, cognome, età", "action": "empty_table", "split": "train"}
+{"app": "sheet", "text": "add a column for notes", "action": "add_column", "split": "train"}
+{"app": "sheet", "text": "una tabellina riassuntiva per reparto", "action": "summary_table", "split": "train"}
+{"app": "media", "text": "ritorna alla foto di prima", "action": "previous", "split": "train"}
+{"app": "explorer", "text": "metti su un po' di musica", "action": "none", "split": "train"}
+{"app": "media", "text": "parti da due minuti e mezzo", "action": "seek", "split": "train"}
+{"app": "browser", "text": "refresh this", "action": "reload", "split": "train"}
+{"app": "explorer", "text": "torna alla cartella madre", "action": "go_up", "split": "train"}
+{"app": "sheet", "text": "cos'è una tabella pivot", "action": "none", "split": "train"}
+{"app": "pdf", "text": "page 15 please", "action": "go_to_page", "split": "train"}
+{"app": "sheet", "text": "make the first column bold", "action": "format", "split": "train"}
+{"app": "browser", "text": "quella aperta prima con i voli, mostramela", "action": "switch_tab", "split": "train"}
+{"app": "media", "text": "stampa la foto", "action": "none", "split": "train"}
+{"app": "browser", "text": "scroll down a bit", "action": "scroll", "split": "train"}
+{"app": "writer", "text": "trasforma le righe in punti", "action": "list", "split": "train"}
+{"app": "sheet", "text": "fammi vedere solo marzo", "action": "filter", "split": "train"}
+{"app": "explorer", "text": "quanto fa 15 per 8", "action": "none", "split": "train"}
+{"app": "browser", "text": "fammi tornare ai risultati di prima", "action": "back", "split": "train"}
+{"app": "pdf", "text": "più grande", "action": "zoom", "split": "train"}
+{"app": "pdf", "text": "fammi vedere la circolare della scuola", "action": "open_file", "split": "dev"}
+{"app": "writer", "text": "rifai", "action": "redo", "split": "train"}
+{"app": "sheet", "text": "voglio vedere anche il prezzo per quantità di fianco", "action": "add_column", "split": "train"}
+{"app": "sheet", "text": "che tempo fa", "action": "none", "split": "train"}
+{"app": "writer", "text": "voglio cominciare da zero", "action": "new_document", "split": "train"}
+{"app": "pdf", "text": "cos'è un pdf", "action": "none", "split": "train"}
+{"app": "explorer", "text": "ridagli il nome di prima", "action": "undo", "split": "train"}
+{"app": "explorer", "text": "voglio in cima gli ultimi modificati", "action": "sort_files", "split": "train"}
+{"app": "pdf", "text": "fammela ascoltare", "action": "read_page", "split": "train"}
+{"app": "media", "text": "quanti abitanti ha Napoli", "action": "none", "split": "train"}
+{"app": "explorer", "text": "ho sbagliato cartella, torna indietro", "action": "go_back", "split": "train"}
+{"app": "writer", "text": "allungalo un po'", "action": "rewrite", "split": "train"}
+{"app": "writer", "text": "chiamalo Verbale di assemblea", "action": "set_title", "split": "train"}
+{"app": "browser", "text": "fammi entrare nel sito dell'inps", "action": "go_to", "split": "train"}
+{"app": "sheet", "text": "la colonna nome chiamala cliente", "action": "rename_column", "split": "train"}
+{"app": "sheet", "text": "put the total at the bottom", "action": "total", "split": "dev"}
+{"app": "writer", "text": "replace dog with cat", "action": "replace_words", "split": "train"}
+{"app": "pdf", "text": "metti una sveglia", "action": "none", "split": "train"}
+{"app": "media", "text": "carica il video della partita", "action": "open_file", "split": "train"}
+{"app": "writer", "text": "dove posso comprare della carta", "action": "none", "split": "train"}
+{"app": "browser", "text": "vai indietro di una", "action": "back", "split": "train"}
+{"app": "sheet", "text": "remove the third row", "action": "delete_row", "split": "train"}
+{"app": "browser", "text": "che scheda grafica ho", "action": "none", "split": "train"}
+{"app": "sheet", "text": "open the budget spreadsheet", "action": "open_file", "split": "train"}
+{"app": "sheet", "text": "make a table of the planets", "action": "new_table", "split": "train"}
+{"app": "sheet", "text": "accendi la stampante", "action": "none", "split": "train"}
+{"app": "pdf", "text": "leggimela", "action": "read_page", "split": "train"}
+{"app": "browser", "text": "rimanda avanti", "action": "forward", "split": "train"}
+{"app": "sheet", "text": "correggi il telefono di Luca", "action": "set_cell", "split": "train"}
+{"app": "writer", "text": "ingrandisci il carattere", "action": "look", "split": "train"}
+{"app": "writer", "text": "metti 2027 al posto di 2026 ovunque", "action": "replace_words", "split": "train"}
+{"app": "sheet", "text": "le date scrivile come giorno mese anno", "action": "format", "split": "train"}
+{"app": "media", "text": "fammi vedere il video del matrimonio", "action": "open_file", "split": "train"}
+{"app": "browser", "text": "aggiorna", "action": "reload", "split": "train"}
+{"app": "sheet", "text": "carica l'excel dei clienti", "action": "open_file", "split": "train"}
+{"app": "browser", "text": "stampa il documento di prima", "action": "none", "split": "train"}
+{"app": "explorer", "text": "risali di una cartella", "action": "go_up", "split": "train"}
+{"app": "pdf", "text": "chi ha firmato", "action": "ask_document", "split": "train"}
+{"app": "writer", "text": "questo pezzo non serve, toglilo", "action": "remove_text", "split": "train"}
+{"app": "pdf", "text": "sfoglia", "action": "turn_page", "split": "train"}
+{"app": "pdf", "text": "prendi il pdf del regolamento", "action": "open_file", "split": "train"}
+{"app": "sheet", "text": "look for the word paid", "action": "find", "split": "train"}
+{"app": "browser", "text": "vai in fondo alla pagina", "action": "scroll", "split": "train"}
+{"app": "writer", "text": "metti i pallini", "action": "list", "split": "train"}
+{"app": "writer", "text": "pareggia i margini del testo", "action": "align", "split": "train"}
+{"app": "pdf", "text": "mandalo alla stampante", "action": "print", "split": "train"}
+{"app": "explorer", "text": "open the second one", "action": "open_item", "split": "train"}
+{"app": "sheet", "text": "disponi per città", "action": "sort", "split": "train"}
+{"app": "writer", "text": "sostituisci Roma con Milano", "action": "replace_words", "split": "train"}
+{"app": "sheet", "text": "chi ha scritto i Promessi Sposi", "action": "none", "split": "train"}
+{"app": "sheet", "text": "non ci interessa più il cliente Bianchi, toglilo", "action": "delete_row", "split": "train"}
+{"app": "writer", "text": "il titolo cambialo in Progetto scuola", "action": "set_title", "split": "train"}
+{"app": "sheet", "text": "chiudi la tabella con la somma", "action": "total", "split": "dev"}
+{"app": "media", "text": "apri il blocco note", "action": "none", "split": "train"}
+{"app": "browser", "text": "rifammi vedere quella da cui sono tornato", "action": "forward", "split": "train"}
+{"app": "explorer", "text": "la cartella di prima", "action": "go_back", "split": "train"}
+{"app": "pdf", "text": "mostrami pagina 7", "action": "go_to_page", "split": "train"}
+{"app": "sheet", "text": "show everything again", "action": "show_all", "split": "train"}
+{"app": "explorer", "text": "disponili per nome", "action": "sort_files", "split": "train"}
+{"app": "browser", "text": "quanto spazio libero ho sul disco", "action": "none", "split": "train"}
+{"app": "writer", "text": "metti in evidenza col grassetto le date", "action": "style", "split": "train"}
+{"app": "explorer", "text": "la cartella superiore", "action": "go_up", "split": "train"}
+{"app": "sheet", "text": "in B4 scrivi Milano", "action": "set_cell", "split": "train"}
+{"app": "writer", "text": "cambia Mario con Luigi dappertutto", "action": "replace_words", "split": "train"}
+{"app": "sheet", "text": "chi ha il valore più alto", "action": "aggregate", "split": "train"}
+{"app": "writer", "text": "aggiorna la tabella", "action": "refresh_table", "split": "train"}
+{"app": "explorer", "text": "ordina per dimensione", "action": "sort_files", "split": "train"}
+{"app": "media", "text": "vai col video", "action": "play", "split": "train"}
+{"app": "sheet", "text": "save my changes", "action": "save_file", "split": "train"}
+{"app": "sheet", "text": "aggiungi Marco, Roma, 35", "action": "add_row", "split": "train"}
+{"app": "pdf", "text": "cercami la voce assicurazione", "action": "find_text", "split": "train"}
+{"app": "media", "text": "apri la foto del compleanno", "action": "open_file", "split": "train"}
+{"app": "sheet", "text": "tieni le modifiche nello stesso file", "action": "save_file", "split": "train"}
+{"app": "writer", "text": "put the date on the right", "action": "align", "split": "train"}
+{"app": "media", "text": "che giorno era il 4 marzo", "action": "none", "split": "train"}
+{"app": "media", "text": "voglio vedere meglio i dettagli", "action": "zoom", "split": "train"}
+{"app": "media", "text": "crea una tabella", "action": "none", "split": "train"}
+{"app": "writer", "text": "apri verbale punto docx", "action": "open_file", "split": "train"}
+{"app": "explorer", "text": "ripristina il vecchio nome", "action": "undo", "split": "train"}
+{"app": "browser", "text": "spegni il computer", "action": "none", "split": "train"}
+{"app": "pdf", "text": "a quanto ammonta la penale", "action": "ask_document", "split": "train"}
+{"app": "media", "text": "è di lato, sistemala", "action": "rotate", "split": "train"}
+{"app": "browser", "text": "apri un'altra scheda senza chiudere questa", "action": "new_tab", "split": "train"}
+{"app": "writer", "text": "quanto costa un libro", "action": "none", "split": "train"}
+{"app": "pdf", "text": "carica il documento bilancio", "action": "open_file", "split": "train"}
+{"app": "media", "text": "raddrizzala", "action": "rotate", "split": "train"}
+{"app": "media", "text": "sto bene grazie", "action": "none", "split": "train"}
+{"app": "media", "text": "la testa è in basso, girala", "action": "rotate", "split": "train"}
+{"app": "sheet", "text": "in che riga sta Rossi", "action": "find", "split": "train"}
+{"app": "browser", "text": "mi porti su booking", "action": "go_to", "split": "train"}
+{"app": "browser", "text": "scopri chi ha scritto quella canzone su internet", "action": "search_web", "split": "train"}
+{"app": "sheet", "text": "basta filtro", "action": "show_all", "split": "train"}
+{"app": "writer", "text": "salva col nome Lettera", "action": "save_file", "split": "train"}
+{"app": "explorer", "text": "prepara una cartella per l'università", "action": "new_folder", "split": "train"}
+{"app": "writer", "text": "delete the last sentence", "action": "remove_text", "split": "train"}
+{"app": "media", "text": "mettila in verticale", "action": "rotate", "split": "train"}
+{"app": "pdf", "text": "copia quello che ho selezionato", "action": "copy_text", "split": "train"}
+{"app": "sheet", "text": "ho sbagliato, rimetti com'era prima", "action": "undo", "split": "train"}
+{"app": "sheet", "text": "manda la tabella a Paolo per mail", "action": "none", "split": "train"}
+{"app": "sheet", "text": "sort by date", "action": "sort", "split": "train"}
+{"app": "pdf", "text": "dove compare la parola IVA", "action": "find_text", "split": "train"}
+{"app": "browser", "text": "questo sito è bello, tienilo", "action": "add_bookmark", "split": "train"}
+{"app": "sheet", "text": "la cella C2 deve essere zero", "action": "set_cell", "split": "train"}
+{"app": "explorer", "text": "quanto è pesante tutto questo", "action": "measure_space", "split": "train"}
+{"app": "sheet", "text": "ricordami di chiamare i clienti domani", "action": "none", "split": "train"}
+{"app": "sheet", "text": "salva", "action": "save_file", "split": "train"}
+{"app": "browser", "text": "qual è la capitale del Perù", "action": "none", "split": "train"}
+{"app": "explorer", "text": "cosa contiene questa?", "action": "list_files", "split": "train"}
+{"app": "writer", "text": "serve una lettera di presentazione per un lavoro da cameriere", "action": "write", "split": "train"}
+{"app": "explorer", "text": "che peso ha questo file", "action": "measure_space", "split": "train"}
+{"app": "sheet", "text": "riporta la tabella a un attimo fa", "action": "undo", "split": "train"}
+{"app": "sheet", "text": "riassumi per fornitore in un nuovo foglio", "action": "summary_table", "split": "train"}
+{"app": "sheet", "text": "quanti ospiti sono vegetariani", "action": "aggregate", "split": "train"}
+{"app": "writer", "text": "fallo più professionale", "action": "rewrite", "split": "train"}
+{"app": "writer", "text": "dammi un foglio bianco", "action": "new_document", "split": "train"}
+{"app": "writer", "text": "scrivimi una lettera di disdetta per la palestra", "action": "write", "split": "train"}
+{"app": "writer", "text": "intitolalo Lettera aperta", "action": "set_title", "split": "train"}
+{"app": "sheet", "text": "scrivi la somma sotto", "action": "total", "split": "train"}
+{"app": "browser", "text": "forward again please", "action": "forward", "split": "train"}
+{"app": "writer", "text": "togli i puntini davanti", "action": "list", "split": "train"}
+{"app": "media", "text": "mostrami quell'immagine del tramonto", "action": "open_file", "split": "train"}
+{"app": "pdf", "text": "leggi tu, ho gli occhi stanchi", "action": "read_page", "split": "train"}
+{"app": "sheet", "text": "raggruppa per città e fammi una tabella a parte", "action": "summary_table", "split": "train"}
+{"app": "sheet", "text": "leva la selezione e mostra tutto l'elenco", "action": "show_all", "split": "train"}
+{"app": "media", "text": "indietro di una", "action": "previous", "split": "train"}
+{"app": "writer", "text": "dopo l'introduzione parla del budget", "action": "add_text", "split": "train"}
+{"app": "explorer", "text": "ricordami di pagare la bolletta", "action": "none", "split": "train"}
+{"app": "browser", "text": "elimina la linguetta della pubblicità", "action": "close_tab", "split": "train"}
+{"app": "explorer", "text": "lascialo qui ma copialo anche in Backup", "action": "copy_items", "split": "train"}
+{"app": "writer", "text": "un documento pulito", "action": "new_document", "split": "train"}
+{"app": "sheet", "text": "butta la seconda colonna", "action": "delete_column", "split": "train"}
+{"app": "browser", "text": "come ti chiami", "action": "none", "split": "train"}
+{"app": "media", "text": "stop", "action": "pause", "split": "dev"}
+{"app": "sheet", "text": "mostra la colonna sconto come percentuale", "action": "format", "split": "train"}
+{"app": "media", "text": "metti una sveglia tra dieci minuti", "action": "none", "split": "train"}
+{"app": "browser", "text": "rimetti davanti la scheda delle ricette", "action": "switch_tab", "split": "train"}
+{"app": "pdf", "text": "voglio selezionarne uno dal computer", "action": "choose_file", "split": "train"}
+{"app": "browser", "text": "ops, torna su quella di prima", "action": "back", "split": "train"}
+{"app": "sheet", "text": "c'è il latte da qualche parte?", "action": "find", "split": "train"}
+{"app": "writer", "text": "stampami la lettera", "action": "print", "split": "train"}
+{"app": "writer", "text": "fai una lettera di reclamo alla compagnia telefonica", "action": "write", "split": "train"}
+{"app": "sheet", "text": "registra una nuova spesa, cinema 9 euro", "action": "add_row", "split": "train"}
+{"app": "pdf", "text": "fai uscire queste pagine dalla stampante", "action": "print", "split": "train"}
+{"app": "sheet", "text": "voglio rivedere l'elenco completo", "action": "show_all", "split": "train"}
+{"app": "media", "text": "vai a quella seguente", "action": "next", "split": "train"}
+{"app": "sheet", "text": "ripristina la modifica annullata", "action": "redo", "split": "train"}
+{"app": "media", "text": "aspetta un secondo", "action": "pause", "split": "train"}
+{"app": "media", "text": "puoi ricominciare, sono tornato", "action": "play", "split": "train"}
+{"app": "media", "text": "muto", "action": "volume", "split": "train"}
+{"app": "sheet", "text": "raccontami una favola", "action": "none", "split": "train"}
+{"app": "writer", "text": "quanto ho scritto finora", "action": "count_words", "split": "train"}
+{"app": "writer", "text": "update the table with the latest numbers", "action": "refresh_table", "split": "train"}
+{"app": "explorer", "text": "sei stata veloce, brava", "action": "none", "split": "train"}
+{"app": "sheet", "text": "togli la colonna note", "action": "delete_column", "split": "train"}
+{"app": "writer", "text": "fammi vedere il file di testo degli appunti", "action": "open_file", "split": "train"}
+{"app": "explorer", "text": "where's my tax return", "action": "search_files", "split": "train"}
+{"app": "explorer", "text": "ho perso la tesi, cercala", "action": "search_files", "split": "train"}
+{"app": "explorer", "text": "voglio vedere la roba scaricata", "action": "show_folder", "split": "train"}
+{"app": "browser", "text": "sbarazzati di quella scheda", "action": "close_tab", "split": "train"}
+{"app": "browser", "text": "rimettimi dove stavo", "action": "back", "split": "train"}
+{"app": "browser", "text": "una scheda pulita per favore", "action": "new_tab", "split": "train"}
+{"app": "explorer", "text": "infila questi nella cartella Mare", "action": "move_items", "split": "train"}
+{"app": "sheet", "text": "qual è la media", "action": "aggregate", "split": "train"}
+{"app": "writer", "text": "add a sentence about the weather", "action": "add_text", "split": "train"}
+{"app": "sheet", "text": "how much did we sell in total", "action": "aggregate", "split": "train"}
+{"app": "sheet", "text": "thank you", "action": "none", "split": "train"}
+{"app": "sheet", "text": "in basso ci vuole il totale", "action": "total", "split": "train"}
+{"app": "browser", "text": "vai verso l'alto", "action": "scroll", "split": "train"}
+{"app": "writer", "text": "dammi il file word da allegare", "action": "save_file", "split": "train"}
+{"app": "explorer", "text": "questo file si deve chiamare Contratto firmato", "action": "rename_item", "split": "train"}
+{"app": "pdf", "text": "look for the word deposit", "action": "find_text", "split": "train"}
+{"app": "media", "text": "fermalo", "action": "pause", "split": "train"}
+{"app": "explorer", "text": "mostrami dove sta il file del mutuo", "action": "show_folder", "split": "train"}
+{"app": "sheet", "text": "metti prima i più recenti", "action": "sort", "split": "train"}
+{"app": "media", "text": "voglio solo la foto senza bordi intorno", "action": "full_screen", "split": "train"}
+{"app": "sheet", "text": "non voglio più vedere la data in tabella, toglila", "action": "delete_column", "split": "train"}
+{"app": "explorer", "text": "dimmi cosa vedi in questa cartella", "action": "list_files", "split": "train"}
+{"app": "sheet", "text": "voglio il file excel da allegare alla mail", "action": "export", "split": "train"}
+{"app": "media", "text": "guardiamo tutti i video che ho", "action": "browse_folder", "split": "train"}
+{"app": "pdf", "text": "ne voglio aprire un altro, fammi vedere la lista", "action": "choose_file", "split": "train"}
+{"app": "media", "text": "riempi tutto lo schermo", "action": "full_screen", "split": "train"}
+{"app": "writer", "text": "la firma a destra", "action": "align", "split": "train"}
+{"app": "writer", "text": "togli l'evidenziazione", "action": "look", "split": "train"}
+{"app": "writer", "text": "inserisci due righe sulla sicurezza", "action": "add_text", "split": "train"}
+{"app": "writer", "text": "sincronizza la tabella col foglio", "action": "refresh_table", "split": "train"}
+{"app": "writer", "text": "mandalo alla stampante", "action": "print", "split": "train"}
+{"app": "browser", "text": "segnati l'indirizzo di questa pagina", "action": "add_bookmark", "split": "train"}
+{"app": "pdf", "text": "scrivi una mail al proprietario di casa", "action": "none", "split": "train"}
+{"app": "explorer", "text": "fammi vedere il file preventivo", "action": "open_item", "split": "train"}
+{"app": "writer", "text": "fammi un docx", "action": "save_file", "split": "train"}
+{"app": "writer", "text": "ne ho bisogno in formato cartaceo", "action": "print", "split": "train"}
+{"app": "sheet", "text": "tieni visibili solo le righe con importo sopra 50", "action": "filter", "split": "train"}
+{"app": "writer", "text": "centra tutto", "action": "align", "split": "train"}
+{"app": "browser", "text": "voglio ritrovarlo la prossima volta, segnalo", "action": "add_bookmark", "split": "train"}
+{"app": "media", "text": "fermo immagine", "action": "pause", "split": "train"}
+{"app": "explorer", "text": "dai, aprilo", "action": "open_item", "split": "train"}
+{"app": "media", "text": "cancella questa foto", "action": "none", "split": "train"}
+{"app": "sheet", "text": "metti 50 al posto di 40 nella riga di Marco", "action": "set_cell", "split": "train"}
+{"app": "sheet", "text": "fammi una tabella con le regioni e i capoluoghi", "action": "new_table", "split": "train"}
+{"app": "explorer", "text": "cerca tutto quello che si chiama fattura", "action": "search_files", "split": "train"}
+{"app": "pdf", "text": "leggi a voce alta pagina tre", "action": "read_page", "split": "train"}
+{"app": "writer", "text": "la parola Introduzione falla come titolo di capitolo", "action": "heading", "split": "train"}
+{"app": "explorer", "text": "voglio che la foto si chiami Nonna", "action": "rename_item", "split": "train"}
+{"app": "sheet", "text": "c'è un altro invitato, Sara da Pisa", "action": "add_row", "split": "train"}
+{"app": "browser", "text": "go back a page", "action": "back", "split": "train"}
+{"app": "writer", "text": "più semplice, che lo capisca un bambino", "action": "rewrite", "split": "train"}
+{"app": "browser", "text": "fai partire internet", "action": "open_browser", "split": "train"}
+{"app": "explorer", "text": "show me my music folder", "action": "show_folder", "split": "train"}
+{"app": "explorer", "text": "raccontami una storia", "action": "none", "split": "train"}
+{"app": "sheet", "text": "sistema per prezzo", "action": "sort", "split": "train"}
+{"app": "writer", "text": "leva quello che ho selezionato", "action": "remove_text", "split": "train"}
+{"app": "explorer", "text": "elencami quello che c'è", "action": "list_files", "split": "train"}
+{"app": "sheet", "text": "voglio il simbolo € sui costi", "action": "format", "split": "train"}
+{"app": "media", "text": "è piccolissima la scritta, allargala", "action": "zoom", "split": "train"}
+{"app": "browser", "text": "togli questa scheda", "action": "close_tab", "split": "train"}
+{"app": "writer", "text": "fammi una relazione sul viaggio a Roma", "action": "write", "split": "train"}
+{"app": "media", "text": "zoom in on that", "action": "zoom", "split": "train"}
+{"app": "browser", "text": "riportami avanti", "action": "forward", "split": "train"}
+{"app": "explorer", "text": "rename it to summer trip", "action": "rename_item", "split": "train"}
+{"app": "browser", "text": "aggiungi latte alla lista della spesa", "action": "none", "split": "train"}
+{"app": "media", "text": "rifammi vedere la foto precedente", "action": "previous", "split": "train"}
+{"app": "browser", "text": "aprine un'altra vuota", "action": "new_tab", "split": "train"}
+{"app": "sheet", "text": "metti al sicuro le modifiche nel file", "action": "save_file", "split": "train"}
+{"app": "sheet", "text": "aggiorna la quantità delle mele a 12", "action": "set_cell", "split": "train"}
+{"app": "media", "text": "falla girare verso destra", "action": "rotate", "split": "train"}
+{"app": "sheet", "text": "lascia solo i prodotti esauriti", "action": "filter", "split": "train"}
+{"app": "pdf", "text": "open the invoice pdf", "action": "open_file", "split": "train"}
+{"app": "writer", "text": "save it", "action": "save_file", "split": "train"}
+{"app": "sheet", "text": "nuova tabella senza niente dentro", "action": "empty_table", "split": "train"}
+{"app": "explorer", "text": "voglio averlo anche in Documenti", "action": "copy_items", "split": "train"}
+{"app": "pdf", "text": "quanto dura il contratto", "action": "ask_document", "split": "train"}
+{"app": "sheet", "text": "prepara una scheda di allenamento in tabella", "action": "new_table", "split": "train"}
+{"app": "sheet", "text": "Rossi ha pagato, segnalo", "action": "set_cell", "split": "train"}
+{"app": "explorer", "text": "copy these to the usb stick", "action": "copy_items", "split": "train"}
+{"app": "sheet", "text": "aggiungi una riga col totale", "action": "total", "split": "train"}
+{"app": "writer", "text": "translate it into English", "action": "rewrite", "split": "train"}
+{"app": "pdf", "text": "qual è il fiume più lungo d'Italia", "action": "none", "split": "train"}
+{"app": "writer", "text": "stampa", "action": "print", "split": "train"}
+{"app": "explorer", "text": "fammi l'elenco di questa cartella", "action": "list_files", "split": "train"}
+{"app": "browser", "text": "ho sbagliato link, indietro", "action": "back", "split": "train"}
+{"app": "explorer", "text": "ritorna a quella di un attimo fa", "action": "go_back", "split": "train"}
+{"app": "pdf", "text": "aprimi la polizza", "action": "open_file", "split": "train"}
+{"app": "browser", "text": "fammi leggere ansa", "action": "go_to", "split": "train"}
+{"app": "explorer", "text": "fammi un doppione della tesi", "action": "copy_items", "split": "train"}
+{"app": "browser", "text": "cercami un idraulico a Bergamo", "action": "search_web", "split": "train"}
+{"app": "pdf", "text": "c'è il termine cauzione da qualche parte?", "action": "find_text", "split": "train"}
+{"app": "sheet", "text": "calcola lo sconto del dieci per cento accanto a ogni prezzo", "action": "add_column", "split": "train"}
+{"app": "writer", "text": "alza il volume", "action": "none", "split": "train"}
+{"app": "sheet", "text": "prepara un piano di pulizie della settimana", "action": "new_table", "split": "train"}
+{"app": "explorer", "text": "manda una mail al commercialista", "action": "none", "split": "train"}
+{"app": "browser", "text": "che ore sono", "action": "none", "split": "train"}
+{"app": "explorer", "text": "cancella questo file", "action": "none", "split": "train"}
+{"app": "explorer", "text": "marca tutti i file word", "action": "select_files", "split": "train"}
+{"app": "pdf", "text": "vai all'ultima pagina", "action": "turn_page", "split": "train"}
+{"app": "media", "text": "blocca il video", "action": "pause", "split": "train"}
+{"app": "media", "text": "dimmi una barzelletta", "action": "none", "split": "train"}
+{"app": "media", "text": "fammi vedere da vicino la targa", "action": "zoom", "split": "train"}
+{"app": "browser", "text": "vedi se trovi hotel economici a Rimini", "action": "search_web", "split": "train"}
+{"app": "browser", "text": "dimmi una poesia", "action": "none", "split": "train"}
+{"app": "pdf", "text": "copiami questo pezzo", "action": "copy_text", "split": "train"}
+{"app": "pdf", "text": "che tempo farà domenica", "action": "none", "split": "train"}
+{"app": "media", "text": "a schermo pieno", "action": "full_screen", "split": "train"}
+{"app": "pdf", "text": "spiegami in breve questo documento", "action": "ask_document", "split": "train"}
+{"app": "media", "text": "vai all'ultima foto", "action": "next", "split": "train"}
+{"app": "sheet", "text": "cercami la parola saldo", "action": "find", "split": "train"}
+{"app": "media", "text": "open the picture called sunset", "action": "open_file", "split": "train"}
+{"app": "sheet", "text": "salva sopra a quello vecchio", "action": "save_file", "split": "train"}
+{"app": "writer", "text": "sottolinea la prima frase", "action": "style", "split": "train"}
+{"app": "writer", "text": "ripeti l'operazione annullata", "action": "redo", "split": "train"}
+{"app": "writer", "text": "voglio un testo sui vantaggi della bicicletta", "action": "write", "split": "train"}
+{"app": "explorer", "text": "quanti e quali file ho qui", "action": "list_files", "split": "train"}
+{"app": "explorer", "text": "dove ho messo le foto di Praga", "action": "search_files", "split": "train"}
+{"app": "browser", "text": "fammi vedere l'altra scheda", "action": "switch_tab", "split": "train"}
+{"app": "media", "text": "passa oltre", "action": "next", "split": "train"}
+{"app": "writer", "text": "la parola problema cambiala in questione", "action": "replace_words", "split": "train"}
+{"app": "explorer", "text": "seleziona il primo", "action": "select_files", "split": "train"}
+{"app": "sheet", "text": "l'intestazione è sbagliata, metti Reparto", "action": "rename_column", "split": "train"}
+{"app": "browser", "text": "scrivi a Marco che arrivo tardi", "action": "none", "split": "train"}
+{"app": "writer", "text": "invece di signore usa dottore", "action": "replace_words", "split": "train"}
+{"app": "explorer", "text": "cancella l'ultima modifica che hai fatto", "action": "undo", "split": "train"}
+{"app": "media", "text": "look through my pictures", "action": "browse_folder", "split": "train"}
+{"app": "browser", "text": "andiamo sul sito del comune", "action": "go_to", "split": "train"}
+{"app": "pdf", "text": "posso tenere animali in casa secondo questo regolamento?", "action": "ask_document", "split": "train"}
+{"app": "browser", "text": "scendi alla parte dei contatti", "action": "go_to", "split": "train"}
+{"app": "browser", "text": "questa puoi chiuderla", "action": "close_tab", "split": "train"}
+{"app": "browser", "text": "go to the tab with the map", "action": "switch_tab", "split": "train"}
+{"app": "sheet", "text": "cancella quello che hai appena fatto", "action": "undo", "split": "train"}
+{"app": "browser", "text": "riportami indietro", "action": "back", "split": "train"}
+{"app": "writer", "text": "good morning", "action": "none", "split": "train"}
+{"app": "sheet", "text": "sotto la colonna prezzo scrivi quanto fa", "action": "total", "split": "train"}
+{"app": "browser", "text": "continua a scendere", "action": "scroll", "split": "train"}
+{"app": "explorer", "text": "sistemali per data", "action": "sort_files", "split": "train"}
+{"app": "sheet", "text": "torna a mostrare tutti", "action": "show_all", "split": "train"}
+{"app": "sheet", "text": "fammi comparire i totali sotto le colonne", "action": "total", "split": "train"}
+{"app": "explorer", "text": "raggruppali per tipo", "action": "sort_files", "split": "train"}
+{"app": "sheet", "text": "metti le percentuali", "action": "format", "split": "train"}
+{"app": "explorer", "text": "questo va in Documenti, spostalo", "action": "move_items", "split": "train"}
+{"app": "browser", "text": "voglio sapere cosa dicono in rete di questo telefono", "action": "search_web", "split": "train"}
+{"app": "sheet", "text": "leva la riga del pane", "action": "delete_row", "split": "train"}
+{"app": "pdf", "text": "read this page to me", "action": "read_page", "split": "train"}
+{"app": "media", "text": "riprendi", "action": "play", "split": "train"}
+{"app": "sheet", "text": "la città non mi serve, elimina la colonna", "action": "delete_column", "split": "train"}
+{"app": "sheet", "text": "dai un altro nome alla colonna data", "action": "rename_column", "split": "train"}
+{"app": "sheet", "text": "qual è il più economico", "action": "aggregate", "split": "train"}
+{"app": "sheet", "text": "quante righe hanno Roma", "action": "aggregate", "split": "train"}
+{"app": "browser", "text": "mi apri internet", "action": "open_browser", "split": "train"}
+{"app": "media", "text": "sospendi", "action": "pause", "split": "train"}
+{"app": "writer", "text": "center the first line", "action": "align", "split": "train"}
+{"app": "media", "text": "torna indietro di un po' nel video", "action": "skip", "split": "train"}
+{"app": "pdf", "text": "fammene una copia cartacea", "action": "print", "split": "train"}
+{"app": "pdf", "text": "passa a pagina cento", "action": "go_to_page", "split": "train"}
+{"app": "pdf", "text": "what time is it", "action": "none", "split": "train"}
+{"app": "writer", "text": "in testa mettici il titolo Ricette", "action": "set_title", "split": "train"}
+{"app": "sheet", "text": "make a breakdown by category on a new sheet", "action": "summary_table", "split": "train"}
+{"app": "sheet", "text": "solo quelli di Torino", "action": "filter", "split": "train"}
+{"app": "media", "text": "è troppo forte", "action": "volume", "split": "train"}
+{"app": "pdf", "text": "estrai il testo di questa pagina negli appunti", "action": "copy_text", "split": "train"}
+{"app": "browser", "text": "vedi se è cambiato qualcosa, aggiorna", "action": "reload", "split": "train"}
+{"app": "pdf", "text": "quella dopo", "action": "turn_page", "split": "train"}
+{"app": "explorer", "text": "aggiungi una cartella per Luca", "action": "new_folder", "split": "train"}
+{"app": "sheet", "text": "in ordine alfabetico per cognome", "action": "sort", "split": "train"}
+{"app": "sheet", "text": "start a blank sheet with item and price", "action": "empty_table", "split": "train"}
+{"app": "explorer", "text": "fammi vedere le immagini", "action": "show_folder", "split": "train"}
+{"app": "sheet", "text": "crea un elenco di dieci città con gli abitanti", "action": "new_table", "split": "train"}
+{"app": "writer", "text": "riscrivi la seconda parte meglio", "action": "rewrite", "split": "train"}
+{"app": "media", "text": "come si fa una bella foto al tramonto", "action": "none", "split": "train"}
+{"app": "browser", "text": "get the browser up", "action": "open_browser", "split": "train"}
+{"app": "writer", "text": "scrivi in cima la data di oggi", "action": "add_text", "split": "train"}
+{"app": "sheet", "text": "crea un campo in più per la mail", "action": "add_column", "split": "train"}
+{"app": "writer", "text": "dai un titolo al documento", "action": "set_title", "split": "train"}
+{"app": "sheet", "text": "esportala in csv", "action": "export", "split": "train"}
+{"app": "explorer", "text": "formatta il disco", "action": "none", "split": "train"}
+{"app": "writer", "text": "torna indietro", "action": "undo", "split": "train"}
+{"app": "media", "text": "mettilo al secondo quaranta", "action": "seek", "split": "train"}
+{"app": "sheet", "text": "mostrami i clienti di Napoli e basta", "action": "filter", "split": "train"}
+{"app": "media", "text": "mettilo in pausa che rispondo al telefono", "action": "pause", "split": "train"}
+{"app": "sheet", "text": "buttami giù un budget per le vacanze", "action": "new_table", "split": "train"}
+{"app": "pdf", "text": "scelgo io il file", "action": "choose_file", "split": "train"}
+{"app": "explorer", "text": "toglilo da qui e mettilo in Lavoro", "action": "move_items", "split": "train"}
+{"app": "writer", "text": "allinea a sinistra", "action": "align", "split": "train"}
+{"app": "sheet", "text": "quanto abbiamo incassato a marzo", "action": "aggregate", "split": "train"}
+{"app": "explorer", "text": "apri questo", "action": "open_item", "split": "train"}
+{"app": "browser", "text": "aprimi youtube", "action": "go_to", "split": "train"}
+{"app": "explorer", "text": "sposta tutto in Archivio", "action": "move_items", "split": "train"}
+{"app": "pdf", "text": "quando è nato Garibaldi", "action": "none", "split": "train"}
+{"app": "explorer", "text": "vedi se c'è un file con scritto contratto", "action": "search_files", "split": "train"}
+{"app": "explorer", "text": "rintraccia il file delle password", "action": "search_files", "split": "train"}
+{"app": "sheet", "text": "vai alla riga con la benzina", "action": "find", "split": "train"}
+{"app": "pdf", "text": "voglio leggere il contratto d'affitto", "action": "open_file", "split": "train"}
+{"app": "sheet", "text": "rimetti tutte le righe", "action": "show_all", "split": "train"}
+{"app": "sheet", "text": "una riga in più in fondo", "action": "add_row", "split": "train"}
+{"app": "sheet", "text": "via la colonna categoria", "action": "delete_column", "split": "train"}
+{"app": "writer", "text": "buttami giù un discorso per il matrimonio di mio fratello", "action": "write", "split": "train"}
+{"app": "media", "text": "falla vedere intera nella finestra", "action": "zoom", "split": "train"}
+{"app": "pdf", "text": "allarga la pagina", "action": "zoom", "split": "train"}
+{"app": "browser", "text": "dai un'occhiata online per un'auto usata", "action": "search_web", "split": "train"}
+{"app": "writer", "text": "aggiungici che la riunione è alle nove", "action": "add_text", "split": "train"}
+{"app": "pdf", "text": "chi è il sindaco di Milano", "action": "none", "split": "train"}
+{"app": "media", "text": "audio al cinquanta per cento", "action": "volume", "split": "train"}
+{"app": "writer", "text": "carattere quattordici", "action": "look", "split": "train"}
+{"app": "sheet", "text": "crea un foglio nuovo vuoto", "action": "empty_table", "split": "train"}
+{"app": "explorer", "text": "trovami la bolletta della luce", "action": "search_files", "split": "train"}
+{"app": "writer", "text": "fai l'elenco numerato", "action": "list", "split": "train"}
+{"app": "browser", "text": "abbassa il volume", "action": "none", "split": "train"}
+{"app": "pdf", "text": "manda il pdf a Laura", "action": "none", "split": "train"}
+{"app": "sheet", "text": "tiramene fuori un csv", "action": "export", "split": "train"}
+{"app": "pdf", "text": "ce ne sono altri?", "action": "next_result", "split": "train"}
+{"app": "browser", "text": "scendi ancora", "action": "scroll", "split": "train"}
+{"app": "media", "text": "scrivi una lettera al condominio", "action": "none", "split": "train"}
+{"app": "writer", "text": "correggi gli errori", "action": "rewrite", "split": "train"}
+{"app": "sheet", "text": "anzi no, rifallo", "action": "redo", "split": "train"}
+{"app": "writer", "text": "questo paragrafo è una citazione", "action": "heading", "split": "train"}
+{"app": "writer", "text": "write a thank you note for the guests", "action": "write", "split": "train"}
+{"app": "sheet", "text": "metti la media in fondo alla colonna", "action": "total", "split": "train"}
+{"app": "media", "text": "togli l'audio", "action": "volume", "split": "train"}
+{"app": "explorer", "text": "mettili in ordine alfabetico", "action": "sort_files", "split": "train"}
+{"app": "sheet", "text": "crea un xlsx da dare al capo", "action": "export", "split": "train"}
+{"app": "pdf", "text": "apri a pagina 33", "action": "go_to_page", "split": "train"}
+{"app": "pdf", "text": "sfoglia i pdf", "action": "choose_file", "split": "train"}
+{"app": "writer", "text": "scrivi in rosso la scadenza", "action": "look", "split": "train"}
+{"app": "writer", "text": "suona male questa frase, sistemala", "action": "rewrite", "split": "train"}
+{"app": "explorer", "text": "dimmi le dimensioni della cartella", "action": "measure_space", "split": "train"}
+{"app": "pdf", "text": "copialo che poi lo incollo", "action": "copy_text", "split": "train"}
+{"app": "browser", "text": "ritorna alla pagina precedente", "action": "back", "split": "train"}
+{"app": "sheet", "text": "inserisci una riga vuota sopra la quinta", "action": "add_row", "split": "train"}
+{"app": "pdf", "text": "apri il manuale della lavatrice", "action": "open_file", "split": "train"}
+{"app": "pdf", "text": "ricordami di rinnovare l'assicurazione", "action": "none", "split": "train"}
+{"app": "pdf", "text": "firma il documento per me", "action": "none", "split": "train"}
+{"app": "sheet", "text": "metti anche il pane, 3 euro", "action": "add_row", "split": "train"}
+{"app": "media", "text": "sfogliamo l'album del mare", "action": "browse_folder", "split": "train"}
+{"app": "media", "text": "ingrandiscila", "action": "zoom", "split": "train"}
+{"app": "explorer", "text": "spunta tutti i video", "action": "select_files", "split": "train"}
+{"app": "sheet", "text": "togli l'ultima cosa che hai fatto", "action": "undo", "split": "train"}
+{"app": "pdf", "text": "quante pagine leggi al minuto tu?", "action": "none", "split": "train"}
+{"app": "writer", "text": "quante parole sono", "action": "count_words", "split": "train"}
+{"app": "pdf", "text": "unisci questo pdf con un altro", "action": "none", "split": "train"}
+{"app": "writer", "text": "start a fresh page", "action": "new_document", "split": "train"}
+{"app": "writer", "text": "salvami quello che ho scritto", "action": "save_file", "split": "train"}
+{"app": "media", "text": "play it", "action": "play", "split": "train"}
+{"app": "writer", "text": "traduci in francese", "action": "rewrite", "split": "train"}
+{"app": "browser", "text": "quante pagine ha la Divina Commedia", "action": "none", "split": "train"}
+{"app": "media", "text": "quella di prima", "action": "previous", "split": "train"}
+{"app": "writer", "text": "prendi il word nei documenti", "action": "open_file", "split": "train"}
+{"app": "sheet", "text": "cambia la città di Sara in Genova", "action": "set_cell", "split": "train"}
+{"app": "explorer", "text": "select all the pdfs", "action": "select_files", "split": "train"}
+{"app": "browser", "text": "bookmark this", "action": "add_bookmark", "split": "train"}
+{"app": "sheet", "text": "cerca Bianchi", "action": "find", "split": "train"}
+{"app": "sheet", "text": "su un altro foglio mettimi i totali per cliente", "action": "summary_table", "split": "train"}
+{"app": "writer", "text": "salvalo sul desktop", "action": "save_file", "split": "train"}
+{"app": "media", "text": "next one", "action": "next", "split": "train"}
+{"app": "pdf", "text": "dimmi a voce cosa c'è scritto qui", "action": "read_page", "split": "train"}
+{"app": "writer", "text": "spedisci la lettera per posta", "action": "none", "split": "train"}
+{"app": "explorer", "text": "duplica questo sul desktop", "action": "copy_items", "split": "train"}
+{"app": "sheet", "text": "rimetti la modifica che ho tolto", "action": "redo", "split": "train"}
+{"app": "explorer", "text": "trasferisci i video in Filmati", "action": "move_items", "split": "train"}
+{"app": "media", "text": "ferma un attimo", "action": "pause", "split": "train"}
+{"app": "explorer", "text": "sistema i pdf dentro Manuali", "action": "move_items", "split": "train"}
+{"app": "sheet", "text": "voglio un riepilogo delle vendite per mese", "action": "summary_table", "split": "train"}
+{"app": "writer", "text": "quante parole ha la lingua italiana", "action": "none", "split": "train"}
+{"app": "pdf", "text": "next match", "action": "next_result", "split": "train"}
+{"app": "writer", "text": "metti la sveglia alle sei", "action": "none", "split": "train"}
+{"app": "explorer", "text": "copiami le foto sulla chiavetta", "action": "copy_items", "split": "train"}
+{"app": "sheet", "text": "prendi il csv della banca", "action": "open_file", "split": "train"}
+{"app": "writer", "text": "quanto fa 8 per 7", "action": "none", "split": "train"}
+{"app": "writer", "text": "aggiungi un paragrafo sui costi", "action": "add_text", "split": "train"}
+{"app": "pdf", "text": "torna alla prima pagina", "action": "turn_page", "split": "train"}
+{"app": "explorer", "text": "modifica il titolo del file in Ricetta", "action": "rename_item", "split": "train"}
+{"app": "sheet", "text": "apri il browser", "action": "none", "split": "train"}
+{"app": "media", "text": "togli gli occhi rossi", "action": "none", "split": "train"}
+{"app": "browser", "text": "vai sul corriere", "action": "go_to", "split": "train"}
+{"app": "sheet", "text": "quanto fa in totale per ogni città, dimmelo", "action": "aggregate", "split": "train"}
+{"app": "sheet", "text": "individua il codice 4471", "action": "find", "split": "train"}
+{"app": "browser", "text": "googla come si toglie una macchia di vino", "action": "search_web", "split": "train"}
+{"app": "browser", "text": "guarda un po' quanto costa una lavatrice", "action": "search_web", "split": "train"}
+{"app": "browser", "text": "cerca scarpe da corsa numero 42", "action": "search_web", "split": "train"}
+{"app": "media", "text": "gira la foto", "action": "rotate", "split": "train"}
+{"app": "browser", "text": "aggiungilo ai segnalibri", "action": "add_bookmark", "split": "train"}
+{"app": "sheet", "text": "segna 20 euro di benzina", "action": "add_row", "split": "train"}
+{"app": "explorer", "text": "move this to the desktop", "action": "move_items", "split": "train"}
+{"app": "writer", "text": "di che colore è il cielo su Marte", "action": "none", "split": "train"}
+{"app": "writer", "text": "riprendi il documento sul progetto", "action": "open_file", "split": "train"}
+{"app": "explorer", "text": "apri il sito delle poste", "action": "none", "split": "train"}
+{"app": "pdf", "text": "cosa prevede in caso di ritardo", "action": "ask_document", "split": "train"}
+{"app": "sheet", "text": "qual è la città più grande d'Italia", "action": "none", "split": "train"}
+{"app": "browser", "text": "fammi navigare un po'", "action": "open_browser", "split": "train"}
+{"app": "writer", "text": "barra l'ultima riga", "action": "style", "split": "train"}
+{"app": "writer", "text": "metti in corsivo la citazione", "action": "style", "split": "train"}
+{"app": "sheet", "text": "di fianco mettimi il prezzo ivato", "action": "add_column", "split": "train"}
+{"app": "pdf", "text": "trovami Rossi nel testo", "action": "find_text", "split": "train"}
+{"app": "media", "text": "spegni lo schermo", "action": "none", "split": "train"}
+{"app": "writer", "text": "ho cambiato idea, annulla quello che hai fatto", "action": "undo", "split": "train"}
+{"app": "browser", "text": "find me a pizza place nearby", "action": "search_web", "split": "train"}
+{"app": "pdf", "text": "mettilo su carta", "action": "print", "split": "train"}
+{"app": "browser", "text": "manda giù la pagina", "action": "scroll", "split": "train"}
+{"app": "explorer", "text": "cambia nome a questo file", "action": "rename_item", "split": "train"}
+{"app": "writer", "text": "giustifica il testo", "action": "align", "split": "train"}
+{"app": "media", "text": "chi ha diretto questo film", "action": "none", "split": "train"}
+{"app": "sheet", "text": "registra le modifiche", "action": "save_file", "split": "train"}
+{"app": "pdf", "text": "riduci, è enorme", "action": "zoom", "split": "train"}
+{"app": "pdf", "text": "di cosa tratta", "action": "ask_document", "split": "train"}
+{"app": "writer", "text": "serve un titolo, Regolamento interno", "action": "set_title", "split": "train"}
+{"app": "pdf", "text": "raccontami qualcosa di divertente", "action": "none", "split": "train"}
+{"app": "browser", "text": "crea una cartella sul desktop", "action": "none", "split": "train"}
+{"app": "explorer", "text": "chi ha inventato il telefono", "action": "none", "split": "train"}
+{"app": "browser", "text": "aggiungi una scheda", "action": "new_tab", "split": "train"}
+{"app": "writer", "text": "make the title bold", "action": "style", "split": "train"}
+{"app": "writer", "text": "metti il testo blu", "action": "look", "split": "train"}
+{"app": "writer", "text": "contami le parole", "action": "count_words", "split": "train"}
+{"app": "sheet", "text": "classificali dal migliore al peggiore", "action": "sort", "split": "train"}
+{"app": "explorer", "text": "dove tengo i video, aprimela", "action": "show_folder", "split": "train"}

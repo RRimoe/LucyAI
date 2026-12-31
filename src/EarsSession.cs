@@ -98,12 +98,15 @@ namespace LucyAI
         private void Finish()
         {
             bool request = Listening;
+            // The spotter answers with a delay: after a name said quickly it needs some silence to finish listening.
+            if (!request && !spotted && audio.Count < Before + NameLength + NameSilence) Spot(new float[Rate / 2]);
             float[] phrase = request || spotted ? audio.GetRange(from, audio.Count - from).ToArray() : null;
             Listening = false;
             Forget();
             if (phrase == null) return;
             if (request) tell("thinking", "");
             string text = ears.Transcribe(phrase);
+            if (request) text = ShortWords.Fix(text, Lang.English);
             string command = WakeWord.Command(text, !request && phrase.Length < NameLength + Rate);
             if (request)
             {

@@ -10,23 +10,33 @@ namespace LucyAI
 {
     // 1.11: local speech recognition and «Ehi Lucy». They run in a second LucyAI.exe (--ears): its memory goes back to the
     // PC when it closes, and a fault there cannot take Lucy down. The two talk only through the process's own pipes.
-    // Requests:  wake 1|0 · listen <n> · follow <n> · stop        Replies:  listening|thinking|silence|error <n> · text <n> <base64> · wake <base64> · mic 1|0
+    // Requests:  wake 1|0 · listen <n> it|en · follow <n> it|en · stop        Replies:  listening|thinking|silence|error <n> · text <n> <base64> · wake <base64> · mic 1|0
     internal static class Ears
     {
         internal const string Option = "--ears";
         private const int IdleSeconds = 180;
 
+        // The libraries of this version. Lucy writes their structures by hand: with those of another version she must not start.
+        internal static bool Library(string root)
+        {
+            var speech = new FileInfo(Path.Combine(root, "bin", "sherpa-onnx-c-api.dll"));
+            var runtime = new FileInfo(Path.Combine(root, "bin", "onnxruntime.dll"));
+            return Environment.Is64BitProcess && speech.Exists && speech.Length == ModelStore.SherpaSize && runtime.Exists && runtime.Length == ModelStore.RuntimeSize;
+        }
+
         internal static bool Small(string root)
         {
-            return Environment.Is64BitProcess && File.Exists(Path.Combine(root, "bin", "sherpa-onnx-c-api.dll")) &&
-                File.Exists(Path.Combine(root, "bin", "onnxruntime.dll")) &&
+            return Library(root) &&
                 SherpaEars.SmallFiles.All(f => File.Exists(Path.Combine(root, "models", SherpaEars.Folder, f)));
         }
 
         internal static bool Installed(string root)
         {
-            return Small(root) && SherpaEars.SpeechFiles.All(f => File.Exists(Path.Combine(root, "models", SherpaEars.Speech, f)));
+            return Small(root) && (Current(root) || SherpaEars.Complete(Path.Combine(root, "models"), SherpaEars.OldSpeech, SherpaEars.OldSpeechFiles));
         }
+
+        // Installed with the model of this version, not the one downloaded by 1.11.
+        internal static bool Current(string root) { return SherpaEars.Complete(Path.Combine(root, "models"), SherpaEars.Speech, SherpaEars.SpeechFiles); }
 
         // The listening process. Ends when Lucy closes its input, also if she crashes.
         internal static int Run(string root)
@@ -72,6 +82,7 @@ namespace LucyAI
                             else
                             {
                                 id = part[1];
+                                Lang.English = part.Length > 2 && part[2] == "en"; // The user may have chosen another language than Windows.
                                 used.Restart();
                                 if (microphone != null && microphone.Dead) close();
                                 if (!open()) { output.WriteLine("error " + id); continue; }
