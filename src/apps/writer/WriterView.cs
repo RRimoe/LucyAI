@@ -186,7 +186,7 @@ namespace LucyAI.Apps.Writer
 
         private static string[] Parts(Paragraph p)
         {
-            string[] tag = (p.Tag as string ?? "|").Split(new[] { '|' }, 2);
+            string[] tag = WriterFlow.KeyOf(p).Split(new[] { '|' }, 2);
             return tag.Length == 2 ? tag : new[] { "", "" };
         }
 

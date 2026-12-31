@@ -101,6 +101,11 @@ namespace LucyAI.Apps.Writer
             return result;
         }
 
+        // Not Tag: a RichTextBox undoes only the properties that change how the text looks, and the style has to come back too.
+        internal static readonly DependencyProperty KeyProperty = DependencyProperty.RegisterAttached("Key", typeof(string), typeof(WriterFlow),
+            new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsMeasure | FrameworkPropertyMetadataOptions.AffectsRender));
+        internal static string KeyOf(Paragraph p) { return p.GetValue(KeyProperty) as string ?? "|"; }
+
         internal static string TagOf(DocPara para) { return (para.Id ?? "") + "|" + para.Style; }
 
         // Writes the model into a paragraph, new or already on the screen.
@@ -110,7 +115,7 @@ namespace LucyAI.Apps.Writer
             var look = File.StyleLook(para.Style);
             bool own = para.Id != null, list = para.List.Length > 0;
             string tag = TagOf(para);
-            if (!tag.Equals(target.Tag)) target.Tag = tag;
+            if (tag != KeyOf(target)) target.SetValue(KeyProperty, tag);
             double before = own ? para.Before : shape.Before, after = own ? para.After : shape.After, line = own ? para.Line : shape.Line, left = own ? para.Left : shape.Left, first = own ? para.First : shape.First;
             target.Margin = new Thickness(list ? 0 : Math.Max(0, left) * Px, before * Px, 0, (list ? Math.Min(4, after) : after) * Px);
             target.TextIndent = list ? 0 : Math.Max(first, -Math.Max(0, left)) * Px;
@@ -276,7 +281,7 @@ namespace LucyAI.Apps.Writer
         // The words and look of one paragraph; whether it is in a list is told by what is around it.
         internal DocPara Read(Paragraph source)
         {
-            string[] tag = (source.Tag as string ?? "|").Split(new[] { '|' }, 2);
+            string[] tag = KeyOf(source).Split(new[] { '|' }, 2);
             var para = new DocPara { Id = tag[0].Length > 0 ? tag[0] : null, Style = tag.Length > 1 ? tag[1] : "" };
             // How the file spaces it, which the screen does not say in a way that can be read back.
             var was = para.Id == null ? null : File.Find(para.Id);
