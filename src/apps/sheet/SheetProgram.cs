@@ -102,7 +102,7 @@ namespace LucyAI.Apps.Sheet
         internal static Map Keep(SheetBook book, string title, string path, string stamp, int row, int col, string xlsx)
         {
             return MiniJson.Map("title", title, "path", path ?? "", "stamp", stamp ?? "", "row", (double)row, "col", (double)col, "page", (double)book.Pages.IndexOf(book.Page),
-                "ids", book.Pages.Select(p => (object)p.Id).ToList(), "next", (double)book.NextId, "xlsx", xlsx);
+                "ids", book.Pages.Select(p => (object)p.Id).ToList(), "next", (double)book.NextId, "separator", book.Separator == 0 ? "" : book.Separator.ToString(), "xlsx", xlsx);
         }
 
         internal static int Whole(Map map, string key)
@@ -122,6 +122,8 @@ namespace LucyAI.Apps.Sheet
             var list = saved.TryGetValue("ids", out ids) ? ids as List<object> : null;
             if (list != null && list.Count == book.Pages.Count) for (int i = 0; i < list.Count; i++) if (list[i] is string) book.Pages[i].Id = (string)list[i];
             book.NextId = Math.Max(book.NextId, Whole(saved, "next"));
+            string separator = MiniJson.Str(saved, "separator") ?? "";
+            if (separator.Length == 1) book.Separator = separator[0];
             int page = Whole(saved, "page");
             if (page < book.Pages.Count) book.Page = book.Pages[page];
             return book;

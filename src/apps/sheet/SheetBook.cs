@@ -257,6 +257,7 @@ namespace LucyAI.Apps.Sheet
         internal byte[] Package;     // the opened .xlsx: everything Lucy does not know is written back from here
         internal bool Named;         // it has names or sheet links that Lucy cannot rewrite
         internal bool Dirty;
+        internal char Separator;     // of the .csv it was opened from, 0 for none
         internal int Version = 1;    // grows at each change: results older than this are computed again
         internal event Action Changed;
 

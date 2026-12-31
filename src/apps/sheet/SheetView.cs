@@ -354,7 +354,7 @@ namespace LucyAI.Apps.Sheet
             return answer.Task;
         }
 
-        private byte[] Bytes(string file) { return SheetFile.Text(file) ? SheetFile.ToCsv(work.Book, work.Book.Page) : SheetFile.ToXlsx(work.Book, Path.GetExtension(file).Equals(".xlsx", StringComparison.OrdinalIgnoreCase)); }
+        private byte[] Bytes(string file, bool own) { return SheetFile.Text(file) ? SheetFile.ToCsv(work.Book, work.Book.Page, own) : SheetFile.ToXlsx(work.Book, Path.GetExtension(file).Equals(".xlsx", StringComparison.OrdinalIgnoreCase)); }
 
         // What a .csv cannot hold, said before or after writing it.
         private string Loses(string file)
@@ -379,7 +379,7 @@ namespace LucyAI.Apps.Sheet
             if (gone) return MiniResult.No("");
             // Asked once, about the file as it was then.
             if (Mark(full) != now) throw new SheetRefusal(name + Lang.T(" è appena cambiato: riprova.", " has just changed: try again."));
-            byte[] bytes = Bytes(full);
+            byte[] bytes = Bytes(full, true);
             await Task.Run(() => SheetFile.Put(full, bytes));
             stamp = Mark(full);
             OnChanged();
@@ -397,7 +397,7 @@ namespace LucyAI.Apps.Sheet
             string full = Path.Combine(folder, name + ext);
             for (int i = 2; File.Exists(full); i++) full = Path.Combine(folder, name + " (" + i + ")" + ext);
             full = Allowed(full);
-            byte[] bytes = Bytes(full);
+            byte[] bytes = Bytes(full, false);
             string loses = Loses(full);
             // Put replaces; here a file born meanwhile must win.
             await Task.Run(() => { using (var to = new FileStream(full, FileMode.CreateNew, FileAccess.Write)) to.Write(bytes, 0, bytes.Length); });

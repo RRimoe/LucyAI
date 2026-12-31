@@ -58,8 +58,8 @@ namespace LucyAI.Apps.Sheet
             var book = SheetBook.New();
             char separator = Sheets.DetectSeparator(text.TrimStart('\uFEFF'), Sheets.Separator(CultureInfo.CurrentCulture));
             var rows = Sheets.ReadCsv(text, separator, SheetBook.MaxCells + 1);
-            // Where commas divide the fields, the decimal mark is the point whatever this PC uses.
-            var locale = separator == ',' && book.Locale.Decimal == ',' ? new SheetLocale('.', ',', book.Locale.Italian, book.Locale.DayFirst) : book.Locale;
+            book.Separator = separator;
+            var locale = Numbers(book, separator);
             int cells = 0;
             for (int r = 0; r < rows.Count; r++)
                 for (int c = 0; c < rows[r].Count; c++)
@@ -82,10 +82,18 @@ namespace LucyAI.Apps.Sheet
             return book;
         }
 
-        internal static byte[] ToCsv(SheetBook book, SheetPage page)
+        // Where commas divide the fields, the decimal mark is the point whatever this PC uses.
+        private static SheetLocale Numbers(SheetBook book, char separator)
+        {
+            return separator == ',' && book.Locale.Decimal == ',' ? new SheetLocale('.', ',', book.Locale.Italian, book.Locale.DayFirst) : book.Locale;
+        }
+
+        // own: back to the .csv it came from, with its separator. Otherwise the one Excel expects on this PC.
+        internal static byte[] ToCsv(SheetBook book, SheetPage page, bool own = false)
         {
             var text = new StringBuilder();
-            char separator = Sheets.Separator(CultureInfo.CurrentCulture);
+            char separator = own && book.Separator != 0 ? book.Separator : Sheets.Separator(CultureInfo.CurrentCulture);
+            var locale = Numbers(book, separator);
             var used = page.Used;
             for (int r = 1; used != null && r <= used.Bottom; r++)
             {
@@ -96,15 +104,15 @@ namespace LucyAI.Apps.Sheet
                     if (cell == null || cell.Empty) continue;
                     object value = book.Value(page, r, c);
                     string field;
-                    if (cell.Source != null) field = cell.Source;
+                    if (cell.Source != null && separator == book.Separator) field = cell.Source;
                     else if (value is double && !cell.Style.Format.Dated)
                     {
                         // The number itself, not its rounded look.
                         field = SheetLocale.Exact((double)value);
                         if (field.IndexOf('E') < 0) field = SheetLocale.Exact(SheetMath.Round((double)value, 12));
-                        if (book.Locale.Decimal == ',') field = field.Replace('.', ',');
+                        if (locale.Decimal == ',') field = field.Replace('.', ',');
                     }
-                    else field = cell.Style.Format.Show(value, book.Locale);
+                    else field = cell.Style.Format.Show(value, locale);
                     if (field.IndexOf(separator) >= 0 || field.IndexOfAny(new[] { '"', '\n', '\r' }) >= 0 || field.StartsWith(" ") || field.EndsWith(" "))
                         field = "\"" + field.Replace("\"", "\"\"") + "\"";
                     text.Append(field);

@@ -232,6 +232,8 @@ namespace LucyAI
             Same(book.Value(book.Page, 2, 3), 1234.5, "a CSV: numbers");
             Same(Encoding.UTF8.GetString(SheetFile.ToCsv(book, book.Page)).TrimStart('\uFEFF'), "Nome;CAP;Prezzo;Nota\r\nAnna;00184;1.234,50;\"a;b\"\r\nLuca;20100;3;=1+1\r\n", "a CSV written back the same");
             book = SheetFile.FromCsv(Encoding.UTF8.GetBytes("a,b\n1.234,5\n"), "x");
+            book.Type(2, 2, "2,5");
+            Same(Encoding.UTF8.GetString(SheetFile.ToCsv(book, book.Page, true)).TrimStart('\uFEFF') + Encoding.UTF8.GetString(SheetFile.ToCsv(book, book.Page)).TrimStart('\uFEFF'), "a,b\r\n1.234,2.5\r\na;b\r\n1,234;2,5\r\n", "a CSV keeps its own separator, an exported one takes the PC's");
             Same(book.Value(book.Page, 2, 1), 1.234, "commas between fields mean a decimal point");
             book = SheetFile.FromCsv(Encoding.GetEncoding(1252).GetBytes("Città;Età\r\nForlì;3"), "x");
             Same(At(book, "A2"), "Forlì", "an old Windows CSV");
