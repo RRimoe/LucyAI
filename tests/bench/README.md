@@ -74,7 +74,7 @@ One hosted machine (AMD, 2 physical cores, 4 logical, 16 GB), llama.cpp b12939 o
 | Qwen 3.5 2B, tokens read and written per second | 117, 23 | 69, 15.5 |
 | Peak working set, d3-lite and Qwen | 1.0 GB, 3.2 GB | 1.0 GB, 3.0 GB |
 
-The first pass of `words` gave 43 and 48 of 64. Reading the texts showed two patterns too strict and one check missing (invented numbers), corrected afterwards, so compare `words` only with runs made after that.
+The first pass of `words` showed two patterns too strict and one check missing (invented numbers). With them corrected, Qwen 3.5 2B gives 65 right out of 96 (three passes of 32): mails 29 of 30, chat 15 of 24, summaries 12 of 15, tables 4 of 9, documents 5 of 18. Private memory 3.0 GB.
 
 ## Hardware tiers
 
