@@ -150,6 +150,22 @@ def second(which):
         for name, flags in [("default", []), ("cram 0", ["-cram", "0"]), ("cram 256", ["-cram", "256"]), ("cram 512", ["-cram", "512"]),
                             ("cram 512, 4 checkpoints", ["-cram", "512", "-ctxcp", "4"]), ("default again", [])]:
             replay("b12939 " + name, out, old, qwen, ui + flags, "chat")
+    elif which == "mtp":
+        # Same file name as the plain model: it needs a folder of its own.
+        mtp = fetch(f"https://huggingface.co/{MTP}/resolve/main/Qwen3.5-2B-Q4_K_M.gguf", os.path.join(models, "mtp"))
+        d3, all_threads = fetch(D3, models), str(psutil.cpu_count())
+        for n in (0, 1, 2, 3, 0):
+            replay(f"{new} mtp {n}", out, cur, mtp, ui + ["-cram", "512"] + (["--spec-type", "draft-mtp", "--spec-draft-n-max", str(n)] if n else []), "chat")
+        for name, flags in [("plain", []), ("batch on all threads", ["-tb", all_threads]), ("all threads", ["-t", all_threads]), ("plain again", [])]:
+            replay(f"{new} {name}", out, cur, qwen, ui + ["-cram", "512"] + flags, "chat")
+        decide = []
+        for line in list(open(os.path.join("tests", "corpus", "unseen.jsonl"), encoding="utf-8"))[::4]:
+            r = json.loads(line)["request"]
+            options = {e["id"]: f"{e['role']} {e['name']}" for e in r["elements"]}
+            state = f"Application: {r['app']}\nGoal: {r.get('goal') or r['text']}\nControls in the window:\n" + "\n".join(options.values())
+            if len(options) > 1: decide.append(("/v1/systemone", json.dumps({"state": state, "questions": {"step": {"type": "choice", "instructions": "Which control carries out the goal?", "criteria": options}}}).encode()))
+        for name, flags in [("warm-up", []), ("plain", []), ("batch on all threads", ["-tb", all_threads]), ("all threads", ["-t", all_threads]), ("ub 512", ["-ub", "512"]), ("plain again", [])]:
+            replay(f"{new} {name}", decide, cur, d3, ui + ["-b", "2048", "-ub", "2048"] + flags, "decide")
     else:
         repo = "https://huggingface.co/unsloth/gemma-4-E2B-it-qat-GGUF/resolve/main/"
         gemma = fetch(repo + "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf", models)

@@ -1,10 +1,11 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Net;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace LucyAI
@@ -17,7 +18,6 @@ namespace LucyAI
         private const string TokenHash = "b60b6b43406a48bf3638526314f3d232d97058bc93472ff2de930d43686fa441";
         private const string RuntimeHash = "dec964ab1ee36cc9b0ae247d13b376627992fc57dec0454354017ab8fd84f1ea";
         private const string ProviderHash = "a2b3a50956aa75a9879c8472bc7df4f7a8072bcd2db19a1b7d988e7688f293ef";
-        private const string ServerHash = "68a6b1fa1c3ed2ee6e0944fb2b377b6f751c6f6942d45d12ba186773332978be";
         private const string StepsHash = "14e1d3ad398bdc245b5afe42e4e2a90e12b17fac699d3ab28c3b7632aaacc827";
         private const string QwenHash = "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223";
 
@@ -179,33 +179,11 @@ namespace LucyAI
         {
             string config = Path.Combine(root, "models", name);
             if (File.Exists(config)) throw new IOException();
-            string server = Path.Combine(root, "tools", "llama-b12939");
-            string archive = server + ".zip";
-            Fetch("https://github.com/ggml-org/llama.cpp/releases/download/b12939/llama-b12939-bin-win-cpu-x64.zip",
-                  archive, 25586205, ServerHash, token, n => progress((int)(n * 2 / 25586205)));
+            string server = PrepareEngine(root, token, n => progress(n * 2 / 100));
             string model = url.Substring(url.LastIndexOf('/') + 1);
-            Fetch(url, Path.Combine(root, "models", "llm", model), size, hash, token, n => progress(2 + (int)(n * 97 / size)));
-            Directory.CreateDirectory(server);
-            using (var packed = File.OpenRead(archive))
-            using (var zip = new ZipArchive(packed, ZipArchiveMode.Read))
-                foreach (var member in zip.Entries)
-                {
-                    token.ThrowIfCancellationRequested();
-                    string part = member.Name;
-                    if (part != member.FullName || !(part == "llama-server.exe" || part.EndsWith(".dll",
-                        StringComparison.OrdinalIgnoreCase) || part.StartsWith("LICENSE-", StringComparison.Ordinal))) continue;
-                    string file = Path.Combine(server, part);
-                    if (File.Exists(file) && new FileInfo(file).Length == member.Length) continue; // The other model may be running from here.
-                    using (var input = member.Open())
-                    using (var output = File.Create(file)) input.CopyTo(output);
-                }
-            if (!File.Exists(Path.Combine(server, "llama-server.exe"))) throw new InvalidDataException();
-            var listener = new TcpListener(IPAddress.Loopback, 0);
-            int port;
-            try { listener.Start(); port = ((IPEndPoint)listener.LocalEndpoint).Port; }
-            finally { listener.Stop(); }
-            var entry = MiniJson.Map("url", "http://127.0.0.1:" + port + "/v1", "model", alias,
-                "server", @"tools\llama-b12939\llama-server.exe", "gguf", @"models\llm\" + model, "ctx", ctx);
+            Fetch(url, Path.Combine(root, "models", "llm", model), size, hash, token, n => progress(2 + (int)(n * 96 / size)));
+            var entry = MiniJson.Map("url", "http://127.0.0.1:" + Engine.FreePort() + "/v1", "model", alias,
+                "server", server, "gguf", @"models\llm\" + model, "ctx", ctx);
             if (kind != null) entry["kind"] = kind;
             string json = MiniJson.Write(entry);
             string tmp = config + "." + Guid.NewGuid().ToString("N") + ".part";
@@ -216,6 +194,62 @@ namespace LucyAI
                 File.Move(tmp, config);
             }
             finally { if (File.Exists(tmp)) File.Delete(tmp); }
+            progress(99);
+            Engine.Tune(root, name, token);
+            progress(100);
+        }
+
+        // 1.13: one llama.cpp build for every PC. It drives any graphics card through Vulkan and also holds the code for
+        // every processor; on Windows for ARM the native build replaces emulation.
+        internal const string EngineTag = "b13852";
+        private static readonly Regex Ours = new Regex(@"^tools\\llama-b[0-9]+(?:-[a-z0-9-]+)?\\llama-server\.exe\z", RegexOptions.IgnoreCase);
+
+        internal static string EngineKind { get { return Hardware.Arm ? "vulkan-arm64" : "vulkan-x64"; } }
+        internal static string EnginePath { get { return @"tools\llama-" + EngineTag + "-" + EngineKind + @"\llama-server.exe"; } }
+
+        // Downloads and unpacks the engine; returns its path inside the Lucy folder.
+        internal static string PrepareEngine(string root, CancellationToken token, Action<int> progress)
+        {
+            string path = EnginePath, server = Path.GetDirectoryName(Path.Combine(root, path)), archive = server + ".zip";
+            long size = Hardware.Arm ? 20448207 : 31258848;
+            string hash = Hardware.Arm ? "04553f786b22650d08b9d2ee8017a56a2fb1bb9e45c7a1baf01ac8e712a0e6cf" : "be9ab01bd55391629e8632b16af314a043e6b228c8ede02118f3bea07b31cdf9";
+            Fetch("https://github.com/ggml-org/llama.cpp/releases/download/" + EngineTag + "/llama-" + EngineTag + "-bin-win-" + EngineKind + ".zip",
+                  archive, size, hash, token, n => progress((int)(n * 100 / size)));
+            Directory.CreateDirectory(server);
+            using (var packed = File.OpenRead(archive))
+            using (var zip = new ZipArchive(packed, ZipArchiveMode.Read))
+                foreach (var member in zip.Entries)
+                {
+                    token.ThrowIfCancellationRequested();
+                    string part = member.Name;
+                    if (part != member.FullName || !(part == "llama-server.exe" || part.EndsWith(".dll",
+                        StringComparison.OrdinalIgnoreCase) || part.StartsWith("LICENSE", StringComparison.Ordinal))) continue;
+                    string file = Path.Combine(server, part);
+                    if (File.Exists(file) && new FileInfo(file).Length == member.Length) continue; // The other model may be running from here.
+                    using (var input = member.Open())
+                    using (var output = File.Create(file)) input.CopyTo(output);
+                }
+            if (!File.Exists(Path.Combine(root, path))) throw new InvalidDataException();
+            return path;
+        }
+
+        // A model installed by an older Lucy, still on the engine of that time.
+        internal static bool EngineOld(string root, string name)
+        {
+            string server = MiniJson.Str(Engine.Read(Path.Combine(root, "models", name)), "server");
+            return server != null && Ours.IsMatch(server) && !String.Equals(server, EnginePath, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Moves the installed models to this version's engine and compares card and processor again. Servers in use keep
+        // running from the old folder until they stop. A server the user chose is never touched.
+        internal static void UpdateEngine(string root, CancellationToken token, Action<int> progress)
+        {
+            var names = new[] { NativeDecision.ConfigName, "llm.json" }.Where(n => EngineOld(root, n)).ToList();
+            if (names.Count > 0) PrepareEngine(root, token, n => progress(n * 9 / 10));
+            foreach (string name in names)
+                if (!Engine.Set(Path.Combine(root, "models", name), "server", EnginePath)) throw new IOException();
+            foreach (string name in new[] { NativeDecision.ConfigName, "llm.json" })
+                if (Engine.Pending(root, name)) Engine.Tune(root, name, token);
             progress(100);
         }
     }

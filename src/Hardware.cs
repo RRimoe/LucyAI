@@ -42,6 +42,16 @@ namespace LucyAI
             }
         }
 
+        // Windows on an ARM processor, also when Lucy herself runs emulated.
+        internal static bool Arm
+        {
+            get
+            {
+                try { ushort process, machine; return Native.IsWow64Process2(new IntPtr(-1), out process, out machine) && machine == 0xAA64; }
+                catch (Exception) { return false; } // Before Windows 10 1709.
+            }
+        }
+
         private static Hardware known;
 
         internal static Hardware Current { get { return known ?? (known = Read()); } }
@@ -155,6 +165,10 @@ namespace LucyAI
             [DllImport("kernel32.dll", SetLastError = true)]
             [return: MarshalAs(UnmanagedType.Bool)]
             internal static extern bool GetLogicalProcessorInformation(IntPtr buffer, ref uint length);
+
+            [DllImport("kernel32.dll", SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            internal static extern bool IsWow64Process2(IntPtr process, out ushort emulated, out ushort native);
 
             [DllImport("dxgi.dll")]
             internal static extern int CreateDXGIFactory1(ref Guid id, out IFactory factory);
