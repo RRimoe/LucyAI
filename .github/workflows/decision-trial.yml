@@ -8,23 +8,34 @@ permissions:
   contents: read
   actions: read
 jobs:
+  # The adapter becomes a file of this study branch, to be handed over.
+  commit:
+    runs-on: ubuntu-latest
+    permissions: {contents: write, actions: read}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with: {name: lucy-b, path: adapter, run-id: 52934746486, github-token: '${{ github.token }}'}
+      - run: |
+          cp adapter/lucy-b.gguf resources/lucy-steps-lora.gguf; sha256sum resources/lucy-steps-lora.gguf; stat -c %s resources/lucy-steps-lora.gguf
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -f resources/lucy-steps-lora.gguf; git commit -m "1.13.0: Italian adapter for d3-lite"; git push origin HEAD:claude/project-thread-aferni
   adapter:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        split: [dev, blind]
+        split: [dev, apps, blind]
     steps:
       - uses: actions/checkout@v6
         with: {persist-credentials: false}
       - uses: actions/download-artifact@v4
         with: {name: lucy-b, path: adapter, run-id: 52934746486, github-token: '${{ github.token }}'}
       - run: |
-          sha256sum adapter/*
-          for split in ${{ matrix.split }} $([ ${{ matrix.split }} = blind ] && echo apps); do
-            ARGS="--lora $PWD/adapter/lucy-b.gguf" python3 trial/decide.py ggml-org/vllm-d3-lite-GGUF '^vllm.*Q8_0' $split e out b12939
-            sed -i '1s/vllm-d3-lite-GGUF/lite-lora/' out
+          for lora in "" "--lora $PWD/adapter/lucy-b.gguf"; do
+            ARGS="$lora" python3 trial/decide.py ggml-org/vllm-d3-lite-GGUF '^vllm.*Q8_0' ${{ matrix.split }} e out b13852
+            [ -z "$lora" ] && sed -i '1s/vllm-d3-lite-GGUF/lite-b13852/' out || sed -i '1s/vllm-d3-lite-GGUF/lite-lora/' out
             echo RAWBEGIN; gzip -c out | base64 -w 900; echo RAWEND
           done
         env: {GITHUB_TOKEN: '${{ github.token }}'}
@@ -42,6 +53,6 @@ jobs:
       - shell: pwsh
         run: |
           $file = (Resolve-Path adapter/lucy-b.gguf).Path.Replace('\', '/')
-          @{ suites = @('steps', 'unseen.jsonl'); repeats = 1; variants = @(@{ name = 'd3-lite with adapter'; role = 'steps'; args = "--lora $file" }) } | ConvertTo-Json -Depth 5 | Set-Content tests/bench/runs/adapter.json
+          @{ suites = @('speed', 'steps', 'unseen.jsonl'); repeats = 1; variants = @(@{ name = 'd3-lite'; role = 'steps' }, @{ name = 'd3-lite with adapter'; role = 'steps'; args = "--lora $file" }) } | ConvertTo-Json -Depth 5 | Set-Content tests/bench/runs/adapter.json
           & bin/Bench.exe "$env:RUNNER_TEMP/bench" tests/bench/runs/adapter.json
           exit $LASTEXITCODE
