@@ -14,6 +14,7 @@ namespace LucyAI
     {
         private const string Mini = "https://huggingface.co/Xenova/paraphrase-multilingual-MiniLM-L12-v2/resolve/2c4055b12046f11709e9df2c122e59ffbdc2f900/";
         private const string ModelHash = "66fc00f5f29afcaff34092e1bdd20008ca3918265a82fb9695a551e510cc4ebc";
+        private const string Paddle = "https://huggingface.co/PaddlePaddle/";
         private const string TokenHash = "b60b6b43406a48bf3638526314f3d232d97058bc93472ff2de930d43686fa441";
         internal const long SherpaSize = 5487616, RuntimeSize = 15818040, ProviderSize = 21816; // ONNX Runtime 1.28.2, from Microsoft's release.
         private const string RuntimeHash = "1becbd71adbf49609d33195e29c9214969db3c3de69c81425bebe5a4b69aef97";
@@ -109,7 +110,13 @@ namespace LucyAI
             Fetch(Mini + "tokenizer.json", Path.Combine(folder, "tokenizer.json"), 17082913, TokenHash,
                   token, n => progress((int)(n * 12 / 17082913)));
             Fetch(Mini + "onnx/model_quantized.onnx", Path.Combine(folder, "model_quantized.onnx"), 118308126, ModelHash,
-                  token, n => progress(12 + (int)(n * 87 / 118308126)));
+                  token, n => progress(12 + (int)(n * 68 / 118308126)));
+            // 1.13: reads the screen. PP-OCRv6 small by PaddlePaddle, Apache-2.0.
+            folder = Path.Combine(root, "models", ScreenReader.Folder);
+            Fetch(Paddle + "PP-OCRv6_small_det_onnx/resolve/28fe5895c24fd108c19eb3e8479f4ab385fbfc62/inference.onnx", Path.Combine(folder, ScreenReader.Finder),
+                  ScreenReader.FinderSize, "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e", token, n => progress(80 + (int)(n * 6 / ScreenReader.FinderSize)));
+            Fetch(Paddle + "PP-OCRv6_small_rec_onnx/resolve/b8f84f0b80c529de40b4fbb3544b84fa7233a513/inference.onnx", Path.Combine(folder, ScreenReader.Words),
+                  ScreenReader.WordsSize, "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634", token, n => progress(86 + (int)(n * 13 / ScreenReader.WordsSize)));
             token.ThrowIfCancellationRequested();
             using (var engine = new OnnxDecisionEngine(root))
             {

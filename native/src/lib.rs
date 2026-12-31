@@ -68,7 +68,7 @@ impl Encoder {
         #[cfg(windows)]
         let (library, hash) = (
             "onnxruntime.dll",
-            "dec964ab1ee36cc9b0ae247d13b376627992fc57dec0454354017ab8fd84f1ea",
+            "1becbd71adbf49609d33195e29c9214969db3c3de69c81425bebe5a4b69aef97",
         );
         #[cfg(not(windows))]
         let (library, hash) = (

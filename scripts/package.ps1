@@ -12,7 +12,8 @@ $include = @(
     'bin/onnxruntime.dll', 'bin/onnxruntime_providers_shared.dll',
     'bin/sherpa-onnx-c-api.dll', 'models/ears/encoder.onnx', 'models/ears/decoder.onnx', 'models/ears/joiner.onnx',
     'models/ears/tokens.txt', 'models/ears/vad.onnx',
-    'models/decision/tokenizer.json', 'models/decision/model_quantized.onnx'
+    'models/decision/tokenizer.json', 'models/decision/model_quantized.onnx',
+    'models/ocr/PP-OCRv6_small_det.onnx', 'models/ocr/PP-OCRv6_small_rec.onnx'
 )
 try {
     $manifest = foreach ($file in $include) {

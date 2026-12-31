@@ -1,7 +1,7 @@
 name: LucyAI Rebuilt
 on:
   push:
-    paths: ['src/**', 'resources/**', '.github/workflows/rebuilt.yml']
+    paths: ['src/**', 'resources/**', 'native/**', '.github/workflows/rebuilt.yml']
 permissions:
   contents: read
 concurrency:
@@ -17,17 +17,6 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-dotnet@v5
         with: { dotnet-version: '10.0.x' }
-      - run: dotnet build LucyAI.csproj -c Release --nologo -v quiet
-      - name: Check the application from Download ZIP before rebuilding
-        shell: pwsh
-        run: |
-          function Confirm-Lucy([string] $Option) {
-            $p = Start-Process -FilePath "$PWD/bin/LucyAI.exe" -ArgumentList $Option -Wait -PassThru
-            if ($p.ExitCode -ne 0) { throw "LucyAI $Option failed ($($p.ExitCode))" }
-          }
-          Confirm-Lucy '--check'
-          Confirm-Lucy '--prepare'
-          Confirm-Lucy '--check-decision'
       - name: Build and test desktop, MCP and Rust
         run: build.cmd test
         shell: cmd

@@ -41,7 +41,7 @@ namespace LucyAI
             body.Children.Add(Label(Lang.T("Chat e comandi di base restano disponibili durante i download.",
                 "Chat and built-in commands stay available during downloads."), 13, Muted));
             var basic = Card(body);
-            basic.Children.Add(Label(Lang.T("MiniLM   ·   Comandi", "MiniLM   ·   Commands"), 16, Mint));
+            basic.Children.Add(Label(Lang.T("Comandi e lettura dello schermo", "Commands and screen reading"), 16, Mint));
             basic.Children.Add(status = Label("", 13, White));
             basic.Children.Add(verify = ButtonFor("", () => Begin(Commands)));
             var speech = Card(body);
@@ -112,8 +112,9 @@ namespace LucyAI
                 Lang.T("Consigliato · 1,11 GB da Hugging Face e GitHub. Capisce cosa serve per una richiesta e quale comando usare.",
                        "Recommended · 1.11 GB from Hugging Face and GitHub. It works out what a request needs and which command to use.");
             addSteps.Visibility = chooses ? Visibility.Collapsed : Visibility.Visible;
-            status.Text = installed ? Lang.T("Installato. Le stime non eseguono azioni.", "Installed. Estimates cannot run actions.")
-                : Lang.T("Da completare · 135 MB da Hugging Face", "Setup needed · 135 MB from Hugging Face");
+            status.Text = installed && !ScreenReader.Installed(Voice.Root) ? Lang.T("Installato. Con «Verifica modello» aggiungi la lettura precisa dello schermo · 31 MB.", "Installed. “Check model” adds accurate screen reading · 31 MB.")
+                : installed ? Lang.T("Installato. Le stime non eseguono azioni.", "Installed. Estimates cannot run actions.")
+                : Lang.T("Da completare · 165 MB da Hugging Face", "Setup needed · 165 MB from Hugging Face");
             verify.Content = installed ? Lang.T("Verifica modello", "Check model") : Lang.T("Completa installazione", "Finish setup");
             note.Text = NativeBrain.Configured ? Lang.T("Modello locale configurato.", "Local model configured.") :
                 configured ? Lang.T("Controlla il file models\\llm.json.", "Check models\\llm.json.") :

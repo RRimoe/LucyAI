@@ -2464,7 +2464,7 @@ namespace LucyAI
         private ReadRequest reading;
         private DispatcherTimer readingTimer;
 
-        private bool CanReadText { get { return WindowsOcr.Available; } }
+        private bool CanReadText { get { return ScreenReader.Installed(Voice.Root) || WindowsOcr.Available; } }
 
         // kind: "here" (around the pointer), "error" (the foreground dialog), "find" (Guide me fallback),
         // "see" (vision model, around the pointer).
@@ -2526,7 +2526,7 @@ namespace LucyAI
                         hidden.AddRange(passwords);
                         using (var shot = Capture.Grab(job.Region, hidden))
                         {
-                            if (kind != "see") lines = WindowsOcr.Recognize(shot, lang);
+                            if (kind != "see") lines = ScreenReader.Recognize(Voice.Root, shot, lang);
                             job.Image = shot.Size;
                             if (lines == null && kind == "see")
                             {
