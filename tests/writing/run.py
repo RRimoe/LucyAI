@@ -37,7 +37,7 @@ if "-00001-of-" in file: fetch(repo, file.replace("-00001-of-", "-00002-of-"))
 speed = {"candidate": bench(model)}
 base = fetch(*BASE); speed["qwen3.5-2b"] = bench(base) if base != model else speed["candidate"]
 log = open("server.log", "w")
-server = subprocess.Popen([tool("llama-server"), "-m", model, "--host", "127.0.0.1", "--port", "8080", "-c", "4096", "-np", "1", "--no-webui"], stdout=log, stderr=log)
+server = subprocess.Popen([tool("llama-server"), "-m", model, "--host", "127.0.0.1", "--port", "8080", "-c", "4096", "-np", "1", "--no-webui"] + os.environ.get("EXTRA", "").split(), stdout=log, stderr=log)
 if not ready("http://127.0.0.1:8080/health", 420):
     print("FAILED TO LOAD", name, open("server.log").read()[-3000:]); sys.exit(1)
 talk = "talk" in sys.argv[4:]
@@ -81,6 +81,7 @@ server.kill()
 kinds = {k: "%d/%d" % (sum(r["ok"] for r in rows if r["kind"] == k), sum(r["kind"] == k for r in rows)) for k in ("mail", "prose", "chat", "sum", "table")}
 for tag in ("@old", "@new") if talk else (): kinds[tag] = "%d/%d" % (sum(r["ok"] for r in rows if r["id"].endswith(tag)), sum(r["id"].endswith(tag) for r in rows))
 words = sum(r["words"] for r in rows if r["kind"] != "table" and r["id"] != "mail-english")
-print("TOTAL " + json.dumps(dict(model=name, repo=repo, file=file, gb=round(os.path.getsize(model) / 1e9, 2), ok=sum(r["ok"] for r in rows), of=len(rows), kinds=kinds,
+print(subprocess.run([tool("llama-server"), "--version"], capture_output=True, text=True).stderr[:200])
+print("TOTAL " + json.dumps(dict(model=name, extra=os.environ.get("EXTRA", ""), repo=repo, file=file, gb=round(os.path.getsize(model) / 1e9, 2), ok=sum(r["ok"] for r in rows), of=len(rows), kinds=kinds,
       lt_per_100_words=round(100 * sum(len(r["lt"]) for r in rows) / max(1, words), 2), words=words, thought=sum(r["thought"] for r in rows), rss_gb=round(peak, 2), bench=speed,
       seconds=round(time.time() - start))))

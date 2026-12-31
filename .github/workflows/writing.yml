@@ -14,24 +14,29 @@ jobs:
       fail-fast: false
       max-parallel: 10
       matrix:
-        model:
-          - talk-qwen3.5-2b unsloth/Qwen3.5-2B-GGUF Qwen3.5-2B-Q4_K_M.gguf 30 talk
-          - talk-qwen3.5-4b unsloth/Qwen3.5-4B-GGUF Qwen3.5-4B-Q4_K_M.gguf 30 talk
-          - talk-gemma4-e2b unsloth/gemma-4-E2B-it-qat-GGUF gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf 30 talk
-          - gemma4-e2b-qat-q2 unsloth/gemma-4-E2B-it-qat-GGUF gemma-4-E2B-it-qat-UD-Q2_K_XL.gguf
-          - gemma4-e2b-google google/gemma-4-E2B-it-qat-q4_0-gguf gemma-4-E2B_q4_0-it.gguf
-          - qwen3.5-4b-iq3xxs unsloth/Qwen3.5-4B-GGUF Qwen3.5-4B-UD-IQ3_XXS.gguf
-          - villanova2-2b VillanovaAI/Villanova2-2B-GGUF Villanova2-2B-Q4_K_M.gguf
-          - eurollm-9b mradermacher/EuroLLM-9B-Instruct-2512-GGUF EuroLLM-9B-Instruct-2512.Q4_K_M.gguf
-          - bonsai2.5-27b prism-ml/Ternary-Bonsai-2.5-27B-GGUF Ternary-Bonsai-2.5-27B-Q2_0.gguf 60
+        include:
+          - model: gemma4-e4b-nothink unsloth/gemma-4-E4B-it-qat-GGUF gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf
+            extra: --reasoning-budget 0 --cache-ram 0
+          - model: gemma4-e2b-nocache unsloth/gemma-4-E2B-it-qat-GGUF gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf
+            extra: --reasoning-budget 0 --cache-ram 0
+          - model: qwen3.5-2b-nocache unsloth/Qwen3.5-2B-GGUF Qwen3.5-2B-Q4_K_M.gguf
+            extra: --cache-ram 0
+          - model: qwen4-35b-a3b-new unsloth/Qwen4-35B-A3B-GGUF UD-IQ2_XXS/Qwen4-35B-A3B-UD-IQ2_XXS-00001-of-00002.gguf 55
+            extra: --cache-ram 0
+            build: latest
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: llama.cpp (Lucy's pinned build) and LanguageTool
         run: |
-          mkdir llama && curl -sSfL https://github.com/ggml-org/llama.cpp/releases/download/b12939/llama-b12939-bin-ubuntu-x64.tar.gz | tar xz -C llama
+          BUILD=${{ matrix.build || 'b12939' }}
+          if [ $BUILD = latest ]; then BUILD=$(curl -sSf -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=1" | jq -r '.[0].tag_name'); fi
+          echo "llama.cpp $BUILD"
+          mkdir llama && curl -sSfL https://github.com/ggml-org/llama.cpp/releases/download/$BUILD/llama-$BUILD-bin-ubuntu-x64.tar.gz | tar xz -C llama
           curl -sSfL -o lt.zip https://languagetool.org/download/LanguageTool-stable.zip && unzip -q lt.zip && rm lt.zip
           (cd LanguageTool-*/ && nohup java -Xmx1g -cp languagetool-server.jar org.languagetool.server.HTTPServer --port 8081 > ../lt.log 2>&1 &)
           lscpu | grep -E 'Model name|Flags' | cut -c1-60; free -g | head -2; df -h . | tail -1
       - run: python3 -u tests/writing/run.py ${{ matrix.model }}
+        env:
+          EXTRA: ${{ matrix.extra }}
