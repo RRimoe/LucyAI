@@ -204,6 +204,12 @@ namespace LucyAI
             }
             finally { try { Directory.Delete(folder, true); } catch (IOException) { } }
 
+            check(Sight.Clean("Lucy, vedo un gatto.\n\nLucy") == "Vedo un gatto." && Sight.Clean(" ") == null && Sight.Clean("<think>x</think>") == null && Sight.Clean("734,20") == "734,20" &&
+                Sight.Clean(new string('a', 200) + ". " + new string('b', 200)).Length == 201, "sight: words to say");
+            string look = MiniJson.Write(Sight.Messages(new byte[] { 1, 2, 3 }, "", false));
+            check(look.Contains("data:image/png;base64,AQID") && look.Contains("Cosa vedi?"), "sight: request");
+            check(Sight.See(Path.Combine(Path.GetTempPath(), "none.png"), "", false, null, System.Threading.CancellationToken.None) == "seen-none", "sight: no picture");
+
             // Every outcome has a spoken explanation in both languages.
             bool english = Lang.English;
             foreach (bool language in new[] { false, true })

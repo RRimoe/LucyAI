@@ -27,9 +27,18 @@ CASES = [
  (screen('tabella'), 'Qual è il saldo di marzo?', r'734[.,]20'), (screen('tabella'), 'In quale mese le uscite sono più alte?', r'febbraio'),
  (screen('scuro'), 'Chi mi ha scritto per la cucina?', r'marta|bianchi'), (screen('impostazioni'), 'La luce notturna è attiva?', r'disattiv|non è attiv|^no'),
  (screen('terminale'), 'Perché la compilazione non è riuscita?', r'conteggio'),
+ (screen('fattura'), 'Quanto è l’IVA?', r'30[.,]99'), (screen('fattura'), 'Quante cartucce sono state comprate?', r'\b(3|tre)\b'),
+ (screen('accesso'), 'Perché non riesco a entrare?', r'password'), (screen('english'), 'Perché l’aggiornamento non è riuscito?', r'spazio'), (screen('articolo'), 'Di cosa parla?', r'botteg|negoz|comuni|attività|città'),
 ]
-for limit in (0, 256):
-    args = ['llama/llama-server.exe', '-m', model, '--mmproj', eye, '-c', '4096', '--port', '8099', '--host', '127.0.0.1', '-t', '4', '--reasoning-budget', '0'] + (['--image-max-tokens', str(limit)] if limit else [])
+from rapidocr import RapidOCR
+import numpy as np
+reader = RapidOCR(params={'Global.use_cls': False, 'Global.log_level': 'critical'})
+def hint(image):  # What Lucy's own reader finds, given to the model beside the picture.
+    lines = [t for t, p in zip(reader(np.array(image)[:, :, ::-1]).txts or [], reader(np.array(image)[:, :, ::-1]).scores or []) if len(t) > 1]
+    return 'Testo letto nell’immagine:\n' + '\n'.join(lines)[:1500] + '\n\n' if lines else ''
+hints = [hint(c[0]) for c in CASES]
+for limit in (0, 256, 257):
+    args = ['llama/llama-server.exe', '-m', model, '--mmproj', eye, '-c', '4096', '--port', '8099', '--host', '127.0.0.1', '-t', '4', '--reasoning-budget', '0'] + (['--image-max-tokens', '256'] if limit else [])
     server = subprocess.Popen(args, stdout=open(f'{which}-{limit}.log', 'w'), stderr=subprocess.STDOUT)
     start = time.time()
     while True:
@@ -38,10 +47,10 @@ for limit in (0, 256):
             if server.poll() is not None or time.time() - start > 180: print(open(f'{which}-{limit}.log').read()[-1500:]); sys.exit(1)
             time.sleep(1)
     good = 0; times = []
-    for image, question, want in CASES:
+    for (image, question, want), extra in zip(CASES, hints):
         image.thumbnail((1024, 1024)); b = io.BytesIO(); image.save(b, 'PNG')
         body = {'messages': [{'role': 'system', 'content': 'Sei Lucy. Rispondi in italiano, con una o due frasi brevi, solo su ciò che si vede.'}, {'role': 'user', 'content': [
-            {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(b.getvalue()).decode()}}, {'type': 'text', 'text': question}]}],
+            {'type': 'image_url', 'image_url': {'url': 'data:image/png;base64,' + base64.b64encode(b.getvalue()).decode()}}, {'type': 'text', 'text': (extra if limit == 257 else '') + question}]}],
             'max_tokens': 90, 'temperature': 0, 'chat_template_kwargs': {'enable_thinking': False}}
         t = time.time()
         r = json.load(urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8099/v1/chat/completions', json.dumps(body).encode(), {'Content-Type': 'application/json'}), timeout=300))
@@ -49,5 +58,5 @@ for limit in (0, 256):
         ok = bool(re.search(want, text.lower())); good += ok
         print(f'  {"ok " if ok else "NO "} {times[-1]:.0f}s {question} -> {text!r}', flush=True)
     memory = psutil.Process(server.pid).memory_info().peak_wset >> 20
-    print(f'LAB see {which} image tokens {limit or "default"}: right {good}/{len(CASES)}, {sum(times) / len(times):.0f} s an answer, peak {memory} MB, download {sum(os.path.getsize(f) for f in (model, eye)) >> 20} MB', flush=True)
+    print(f'LAB see {which} {'default tokens' if not limit else '256 tokens' if limit == 256 else '256 tokens and the text read'}: right {good}/{len(CASES)}, {sum(times) / len(times):.0f} s an answer, peak {memory} MB, download {sum(os.path.getsize(f) for f in (model, eye)) >> 20} MB', flush=True)
     server.kill(); server.wait()

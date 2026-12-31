@@ -1,0 +1,10 @@
+{
+  "suites": ["speed", "steps", "words"],
+  "repeats": 1,
+  "variants": [
+    { "name": "steps today", "role": "steps" },
+    { "name": "steps b13815 vulkan build", "role": "steps", "engine": "https://github.com/ggml-org/llama.cpp/releases/download/b13815/llama-b13815-bin-win-vulkan-x64.zip" },
+    { "name": "words today", "role": "words" },
+    { "name": "words b13815 vulkan build", "role": "words", "engine": "https://github.com/ggml-org/llama.cpp/releases/download/b13815/llama-b13815-bin-win-vulkan-x64.zip" }
+  ]
+}

@@ -3,6 +3,9 @@ name: LucyAI Vision lab
 on:
   push:
     paths: ['tests/visionlab/**', '.github/workflows/visionlab.yml']
+concurrency:
+  group: visionlab-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -22,6 +25,9 @@ jobs:
         with: { python-version: '3.12' }
       - run: pip install -q pillow numpy psutil rapidocr onnxruntime scikit-image winrt-runtime winrt-Windows.Media.Ocr winrt-Windows.Graphics.Imaging winrt-Windows.Globalization winrt-Windows.Storage.Streams winrt-Windows.Foundation winrt-Windows.Foundation.Collections
       - run: python ocr.py
+      - run: python ocr.py > fresh.txt
+        env: { FRESH: '1' }
+        if: always()
       - run: python see.py ${{ matrix.what }}
         if: always()
   # The Italian reader of Windows, as on an Italian PC, and screens written after the first comparison.

@@ -175,7 +175,14 @@ namespace LucyAI
 
         // Native preview uses Windows OCR and a text-only local model. No external providers.
         internal void Read(string png, string lang) { receive("ocr-none"); }
-        internal void See(string png, string lang, string question) { receive("seen-none"); }
+        internal void See(string png, string lang, string question)
+        {
+            long id = BeginNative(Sight.Seconds + 5);
+            inference = new CancellationTokenSource();
+            var token = inference.Token;
+            Task.Run(() => Sight.See(png, question, lang == "en", NativeBrain.Load(), token)).ContinueWith(task =>
+                ui.BeginInvoke(new Action(() => CompleteNative(id, task.Status == TaskStatus.RanToCompletion ? task.Result : "seen-none"))), TaskScheduler.Default);
+        }
         internal void Probe(string url, string model, string key) { receive("probe-none invalid"); }
     }
 }

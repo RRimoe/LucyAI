@@ -11,9 +11,9 @@ namespace LucyAI
 {
     internal sealed class ModelsWindow : Window
     {
-        private readonly TextBlock status, note, stepsNote, speechNote, voiceNote;
+        private readonly TextBlock status, note, stepsNote, speechNote, voiceNote, engineNote;
         private readonly ProgressBar bar;
-        private readonly Button verify, add, addSteps, addSpeech, addVoice, cancel;
+        private readonly Button verify, add, addSteps, addSpeech, addVoice, addEngine, addSight, cancel;
         private CancellationTokenSource active;
         private readonly Action refresh;
         private bool closing;
@@ -22,7 +22,9 @@ namespace LucyAI
         internal static readonly Brush Muted = new SolidColorBrush(Color.FromRgb(184, 197, 224));
         private static readonly Brush Panel = new SolidColorBrush(Color.FromRgb(34, 39, 68));
 
-        internal const int Commands = 0, Talk = 1, Steps = 2, Speech = 3, Speak = 4;
+        internal const int Commands = 0, Talk = 1, Steps = 2, Speech = 3, Speak = 4, Motor = 5, See = 6;
+        internal Action Sees = delegate { }; // The model that talks has to start again: it now has the projector.
+        private readonly StackPanel engine;
 
         internal ModelsWindow(Action refreshMenu)
         {
@@ -60,6 +62,12 @@ namespace LucyAI
             extra.Children.Add(Label(Lang.T("Conversazione locale", "Local conversation"), 16, Mint));
             extra.Children.Add(note = Label("", 13, White));
             extra.Children.Add(add = ButtonFor(Lang.T("Scarica Qwen 3.5 2B", "Download Qwen 3.5 2B"), () => Begin(Talk)));
+            extra.Children.Add(addSight = ButtonFor(Lang.T("Aggiungi la vista", "Add sight"), () => Begin(See)));
+            // 1.13: only for models installed by an older Lucy, or after a new graphics card.
+            engine = Card(body);
+            engine.Children.Add(Label(Lang.T("Velocità", "Speed"), 16, Mint));
+            engine.Children.Add(engineNote = Label("", 13, White));
+            engine.Children.Add(addEngine = ButtonFor(Lang.T("Ottimizza per questo PC", "Tune for this PC"), () => Begin(Motor)));
             body.Children.Add(bar = new ProgressBar { Height = 6, Foreground = Mint, Margin = new Thickness(0, 16, 0, 0) });
             body.Children.Add(cancel = ButtonFor(Lang.T("Annulla download", "Cancel download"), () => active?.Cancel()));
             body.Children.Add(Label(Lang.T("Ctrl + Alt + C   apre la chat", "Ctrl + Alt + C   opens chat"), 12, Muted));
@@ -116,12 +124,22 @@ namespace LucyAI
                 : installed ? Lang.T("Installato. Le stime non eseguono azioni.", "Installed. Estimates cannot run actions.")
                 : Lang.T("Da completare · 165 MB da Hugging Face", "Setup needed · 165 MB from Hugging Face");
             verify.Content = installed ? Lang.T("Verifica modello", "Check model") : Lang.T("Completa installazione", "Finish setup");
-            note.Text = NativeBrain.Configured ? Lang.T("Modello locale configurato.", "Local model configured.") :
+            var eye = configured ? Sight.Missing(Voice.Root) : null;
+            addSight.Visibility = eye == null ? Visibility.Collapsed : Visibility.Visible;
+            note.Text = NativeBrain.Configured ? Lang.T("Modello locale configurato.", "Local model configured.") + (eye == null ? "" : " " + Lang.T("Con altri ", "With another ") + eye.Size / 1000000 +
+                    Lang.T(" MB può anche guardare le immagini: punta il mouse e chiedi «cosa vedi?».", " MB it can also look at pictures: point the mouse and ask “what do you see?”.")) :
                 configured ? Lang.T("Controlla il file models\\llm.json.", "Check models\\llm.json.") :
                 Lang.T("Facoltativo · 1,31 GB da Hugging Face e GitHub. Serve quando Lucy deve conversare o scrivere un testo.",
                        "Optional · 1.31 GB from Hugging Face and GitHub. Used when Lucy has to talk or write a text.");
             add.Visibility = configured ? Visibility.Collapsed : Visibility.Visible;
-            verify.IsEnabled = add.IsEnabled = addSteps.IsEnabled = addSpeech.IsEnabled = addVoice.IsEnabled = active == null;
+            bool old = ModelStore.EngineOld(Voice.Root, NativeDecision.ConfigName) || ModelStore.EngineOld(Voice.Root, "llm.json");
+            bool untuned = old || Engine.Pending(Voice.Root, NativeDecision.ConfigName) || Engine.Pending(Voice.Root, "llm.json");
+            engineNote.Text = old ? Lang.T("È pronto un motore più recente (31 MB da GitHub). Lucy prova la scheda grafica e il processore e usa il più veloce. Serve qualche minuto.",
+                                           "A newer engine is ready (31 MB from GitHub). Lucy tries the graphics card and the processor and uses the faster one. It takes a few minutes.") :
+                Lang.T("Lucy prova la scheda grafica e il processore e usa il più veloce. Serve qualche minuto.",
+                       "Lucy tries the graphics card and the processor and uses the faster one. It takes a few minutes.");
+            ((FrameworkElement)engine.Parent).Visibility = untuned ? Visibility.Visible : Visibility.Collapsed;
+            verify.IsEnabled = add.IsEnabled = addSteps.IsEnabled = addSpeech.IsEnabled = addVoice.IsEnabled = addSight.IsEnabled = addEngine.IsEnabled = active == null;
             cancel.Visibility = bar.Visibility = active == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
@@ -134,7 +152,7 @@ namespace LucyAI
         {
             if (closing || active != null) return;
             bool ready = Failed = false;
-            var target = kind == Talk ? note : kind == Steps ? stepsNote : kind == Speech ? speechNote : kind == Speak ? voiceNote : status;
+            var target = kind == Talk || kind == See ? note : kind == Steps ? stepsNote : kind == Speech ? speechNote : kind == Speak ? voiceNote : kind == Motor ? engineNote : status;
             var operation = active = new CancellationTokenSource();
             UpdateState();
             bar.Value = 0;
@@ -143,7 +161,7 @@ namespace LucyAI
             var progress = new Progress<int>(n => {
                 if (active != operation || closing) return;
                 bar.Value = n;
-                target.Text = (kind == Talk ? "Qwen 3.5" : kind == Steps ? "d3-lite" : kind == Speech ? "Parakeet" : kind == Speak ? "Supertonic" : "MiniLM") + "   ·   " + n + "%";
+                target.Text = (kind == Talk ? "Qwen 3.5" : kind == See ? Lang.T("Vista", "Sight") : kind == Steps ? "d3-lite" : kind == Speech ? "Parakeet" : kind == Speak ? "Supertonic" : kind == Motor ? Lang.T("Motore", "Engine") : "MiniLM") + "   ·   " + n + "%";
             });
             try
             {
@@ -153,13 +171,18 @@ namespace LucyAI
                     else if (kind == Steps) ModelStore.AddSteps(Voice.Root, operation.Token, report);
                     else if (kind == Speech) ModelStore.AddSpeech(Voice.Root, operation.Token, report);
                     else if (kind == Speak) ModelStore.AddVoice(Voice.Root, operation.Token, report);
+                    else if (kind == Motor) ModelStore.UpdateEngine(Voice.Root, operation.Token, report);
+                    else if (kind == See) ModelStore.AddSight(Voice.Root, operation.Token, report);
                     else ModelStore.Prepare(Voice.Root, operation.Token, report);
                 });
                 ready = true;
+                if (kind == See) Sees();
                 message = kind == Talk ? Lang.T("Qwen configurato. Scrivimi in chat.", "Qwen configured. Send me a message.")
                     : kind == Steps ? Lang.T("Modello decisionale pronto. Chiedimi un’attività.", "Decision model ready. Give me a task.")
                     : kind == Speech ? Lang.T("Voce pronta. Premi Ctrl + Alt + V e parla.", "Voice ready. Press Ctrl + Alt + V and speak.")
                     : kind == Speak ? Lang.T("Ora parlo con la mia voce.", "Now I speak with my own voice.")
+                    : kind == See ? Lang.T("Ora vedo. Punta il mouse su un’immagine e chiedi «cosa vedi?».", "Now I can see. Point at a picture and ask “what do you see?”.")
+                    : kind == Motor ? Lang.T("Fatto: vale dal prossimo avvio dei modelli.", "Done: it applies the next time the models start.")
                                : Lang.T("MiniLM verificato e pronto.", "MiniLM verified and ready.");
             }
             catch (Exception ex)

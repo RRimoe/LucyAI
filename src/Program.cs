@@ -188,7 +188,7 @@ namespace LucyAI
         {
             if (modelsWindow == null)
             {
-                modelsWindow = new ModelsWindow(LocalizeMenu);
+                modelsWindow = new ModelsWindow(LocalizeMenu) { Sees = localModel.Stop };
                 modelsWindow.Closed += delegate { modelsWindow = null; };
                 modelsWindow.Show();
             }
@@ -2563,12 +2563,12 @@ namespace LucyAI
                         readingTimer.Tick += delegate { EndReading(); };
                     }
                     readingTimer.Stop();
-                    readingTimer.Interval = TimeSpan.FromSeconds(voice.ExternalBrain ? Voice.ExternalThinkSeconds + 5 : 50);
+                    readingTimer.Interval = TimeSpan.FromSeconds(voice.ExternalBrain ? Voice.ExternalThinkSeconds + 5 : kind == "see" ? Sight.Seconds + 10 : 50);
                     readingTimer.Start();
                     if (kind == "see")
                     {
                         overlay.Message("LUCY", app, Lang.T("Guardo l’immagine…", "Looking at the picture…"), BrainLabel(true), 40);
-                        if (!ExternalVision) localModel.Start();
+                        if (!ExternalVision) StartWords();
                         voice.See(file, lang, job.Heard);
                     }
                     else voice.Read(file, lang);
@@ -2665,7 +2665,7 @@ namespace LucyAI
                 case "refused:own": return Lang.T("Non leggo le mie finestre.", "I don’t read my own windows.");
                 case "refused:private": return Lang.T("Questa app può contenere dati privati: non la leggo.", "This app may hold private data, so I won’t read it.");
                 case "unsafe": return Lang.T("Non riesco a controllare i campi password di questa finestra, quindi non la leggo.", "I can’t check this window for password fields, so I won’t read it.");
-                case "vision-off": return Lang.T("La descrizione immagini non è inclusa in Native.", "Image descriptions are unavailable in Native.");
+                case "vision-off": return Lang.T("Per guardare le immagini mi serve un file in più: lo trovi in Modelli, sotto «Conversazione locale».", "To look at pictures I need one more file: find it in Models, under “Local conversation”.");
                 case "vision-failed": return Lang.T("Il modello locale non è riuscito a descrivere l’immagine.", "The local model couldn’t describe the picture.");
                 case "ocr-off": return Lang.T("OCR di Windows non disponibile per questa lingua.", "Windows OCR is unavailable for this language.");
                 case "outside": return Lang.T("Punta il mouse sul testo, dentro la finestra, e riprova.", "Point at the text inside the window and try again.");

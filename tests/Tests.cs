@@ -43,6 +43,7 @@ namespace LucyAI
             if (args.Length > 1 && args[0] == "--ears") { EarsTests.Run(Check); EarsTests.Measure(args, Check); return; }
             if (args.Length > 1 && args[0] == "--mic") { PerchTests.Mic(args[1], Check); return; }
             if (args.Length > 1 && args[0] == "--shots") { PerchTests.Shots(args[1]); return; }
+            if (args.Length > 1 && args[0] == "--engine") { EngineTests.Measure(args[1]); return; }
             if (args.Length > 1 && args[0] == "--mails") { PlanTests.MeasureMails(args); return; }
             if (args.Length > 1 && args[0] == "--decide")
             {
@@ -149,6 +150,8 @@ namespace LucyAI
             BrainTests.Run(Check);
             BackgroundTests.Run(Check);
             SpeedTests.Run(Check);
+            HardwareTests.Run(Check);
+            EngineTests.Run(Check);
             WhyTests.Run(Check); // 1.1 why
             SensorsTests.Run(Check);
             FilesTests.Run(Check); // 1.2 files
