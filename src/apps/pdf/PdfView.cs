@@ -48,8 +48,6 @@ namespace LucyAI.Apps.Pdf
         internal PdfView(IMiniHost host)
         {
             this.host = host;
-            // What follows an await touches the window: it must come back to this thread whoever calls.
-            if (SynchronizationContext.Current == null) SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(body.Dispatcher));
             pageBox = MiniUi.Box(Lang.T("Pagina", "Page"), 46);
             findBox = MiniUi.Box(Lang.T("Cerca nel PDF", "Find in the PDF"), 150);
             total = MiniUi.Text("");
